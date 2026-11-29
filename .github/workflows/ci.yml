@@ -102,8 +102,12 @@ jobs:
           NODE_ENV: "test"
         run: npm test
 
-      # 7. Cài đặt Playwright và chạy thật 6/6 kịch bản E2E
-      - name: Install & Run Playwright E2E Tests (6/6 Real Scenarios)
+      # 7. Kiểm tra cú pháp cấu hình Docker Compose Staging v1.0 & Nginx
+      - name: Validate Staging Docker Compose Config
+        run: docker compose -f docker-compose.staging.yml config --quiet
+      
+      # 8. Cài đặt Playwright và chạy thật 18/18 kịch bản E2E hồi quy
+      - name: Install & Run Playwright E2E Tests (18/18 Full Regression)
         env:
           NODE_ENV: "development"
         run: |
@@ -112,7 +116,7 @@ jobs:
           npx playwright install --with-deps chromium
           BACKEND_URL=http://localhost:3000 npm run test:e2e
 
-      # 8. Upload báo cáo Playwright E2E lên GitHub Actions Artifacts
+      # 9. Upload báo cáo Playwright E2E lên GitHub Actions Artifacts
       - name: Upload Playwright E2E Report
         if: always()
         uses: actions/upload-artifact@v4
