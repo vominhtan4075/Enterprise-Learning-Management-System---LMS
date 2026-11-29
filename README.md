@@ -111,11 +111,12 @@ git push -u origin feature/chuc-nang-cua-ban
 
 ## 6. Quy Trình Kiểm Thử Tự Động (CI)
 
-GitHub Actions workflow tại `.github/workflows/ci.yml` chạy khi có push hoặc Pull Request vào `main` hay `develop`.
+GitHub Actions workflow tại `.github/workflows/ci.yml` tự động chạy trên `ubuntu-latest` (Node.js 22) kèm dịch vụ thật **PostgreSQL 16** và **Redis 7** mỗi khi có push hoặc Pull Request vào `main` / `develop`:
 
-- **Môi trường:** Ubuntu latest, Node.js 20.
-- **Frontend:** Nếu thư mục `frontend` tồn tại, cài dependencies bằng `npm install` và chạy `npm run lint --if-present`.
-- **Backend:** Nếu thư mục `backend` tồn tại, cài dependencies bằng `npm install` và chạy `npm run build --if-present`.
+- **Frontend:** Cài thư viện, kiểm tra lint và biên dịch production (`npm run build`).
+- **Backend:** Cài thư viện, chạy `oxlint` (0 lỗi), sinh Prisma Client, chạy `prisma migrate deploy`, nạp Master Seed Data (`prisma/seed.ts`), biên dịch NestJS (`npx nest build`) và chạy toàn bộ **164/164 Jest Unit Tests**.
+- **Staging Config:** Kiểm tra cú pháp tệp đóng gói `docker-compose.staging.yml`.
+- **Playwright E2E:** Chạy tự động **18/18 kịch bản hồi quy** trực tiếp trên Backend và PostgreSQL thật, đồng thời lưu báo cáo HTML lên GitHub Actions Artifacts.
 
 ---
 
