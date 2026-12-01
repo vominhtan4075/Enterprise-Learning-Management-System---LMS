@@ -4,7 +4,7 @@ const TOKEN_STORAGE_KEY = 'novatech_lms_access_token';
 const USER_STORAGE_KEY = 'novatech_lms_user';
 
 export const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1'
+  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api/v1'
 ).replace(/\/+$/, '');
 
 export class ApiError extends Error {
