@@ -22,7 +22,8 @@ async function bootstrap() {
 
   // Cấu hình CORS theo biến môi trường CORS_ORIGINS
   const corsOrigins = (
-    process.env.CORS_ORIGINS ?? 'http://localhost:3000,http://127.0.0.1:3000'
+    process.env.CORS_ORIGINS ??
+    'http://localhost:3000,http://localhost:3001,http://localhost:3002,http://127.0.0.1:3000,http://127.0.0.1:3001'
   )
     .split(',')
     .map((origin) => origin.trim())
@@ -73,7 +74,7 @@ async function bootstrap() {
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('api/docs', app, document);
 
-  const port = process.env.PORT ?? 5000;
+  const port = process.env.PORT ?? 3000;
   await app.listen(port);
   console.log(`📑 Swagger Documentation:       http://localhost:${port}/api/docs`);
   console.log(`🩺 Healthcheck API (Public):    http://localhost:${port}/api/v1/health`);
