@@ -4,15 +4,15 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
-  AlertCircle,
   ArrowDown,
   ArrowLeft,
+  ArrowRight,
   ArrowUp,
-  CheckCircle2,
-  ExternalLink,
+  Check,
+  ChevronDown,
+  ChevronRight,
   Lock,
   Plus,
-  ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
@@ -27,11 +27,8 @@ import type {
   PathValidationResult,
 } from '@/types/api.types';
 import {
-  Badge,
   Button,
-  Card,
   EmptyState,
-  PageHeader,
   Select,
   Skeleton,
 } from '@/components/ui/primitives';
@@ -47,11 +44,18 @@ export default function LearningPathDetailPage() {
   );
   const [availableCourses, setAvailableCourses] = useState<CourseSummary[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState('');
+  const [collapsedStepIds, setCollapsedStepIds] = useState<
+    Record<string, boolean>
+  >({});
   const [loading, setLoading] = useState(true);
   const [mutating, setMutating] = useState(false);
 
   const isEmployee = user?.role === 'EMPLOYEE';
   const canEditStructure = user?.role === 'HR' || user?.role === 'ADMIN';
+
+  const toggleStepCollapse = (id: string) => {
+    setCollapsedStepIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -64,11 +68,11 @@ export default function LearningPathDetailPage() {
           learningPathsService.validate(detail.id).catch(() => null),
           canEditStructure
             ? coursesService
-                .getAll({
-                  limit: 100,
-                  isPublished: user?.role === 'ADMIN' ? '' : true,
-                })
-                .catch(() => null)
+              .getAll({
+                limit: 100,
+                isPublished: user?.role === 'ADMIN' ? '' : true,
+              })
+              .catch(() => null)
             : Promise.resolve(null),
         ]);
         setValidation(valRes);
@@ -146,7 +150,7 @@ export default function LearningPathDetailPage() {
     setMutating(true);
     try {
       await learningPathsService.reorderCourses(path.id, orderedIds);
-      success('Đã cập nhật thứ tự các chặng trong lộ trình.');
+      success('Đã cập nhật thứ tự chặng học.');
       await loadData();
     } catch (err) {
       showError(
@@ -160,9 +164,10 @@ export default function LearningPathDetailPage() {
 
   if (loading) {
     return (
-      <div className="space-y-5">
-        <Skeleton className="h-14 w-1/2" />
-        <Skeleton className="h-96 w-full" />
+      <div className="mx-auto max-w-4xl space-y-5">
+        <Skeleton className="h-10 w-1/2" />
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-24 w-full" />
       </div>
     );
   }
@@ -170,7 +175,7 @@ export default function LearningPathDetailPage() {
   if (!path) {
     return (
       <EmptyState
-        title="Không tìm thấy lộ trình học tập"
+        title="Không tìm thấy lộ trình"
         action={
           <Link href={isEmployee ? '/my-learning' : '/learning-paths'}>
             <Button variant="secondary">Quay lại</Button>
@@ -180,141 +185,290 @@ export default function LearningPathDetailPage() {
     );
   }
 
+  const totalSteps = path.pathCourses.length;
+  const completedSteps = path.pathCourses.filter(
+    (pc) => pc.course.state === 'COMPLETED',
+  ).length;
+  const stepPct =
+    totalSteps > 0 ? Math.round((completedSteps / totalSteps) * 100) : 0;
+
+  // ===========================================================================
+  // 1. LEARNER VIEW: Editorial Hairline Syllabus (No Rounded Card Boxes)
+  // ===========================================================================
+  if (isEmployee) {
+    return (
+      <div className="mx-auto max-w-4xl">
+
+        {/* Crisp Architectural Header */}
+
+        {/* Continuous Hairline Syllabus List */}
+        {totalSteps === 0 ? (
+          <p className="py-12 text-sm text-[#6E7C75]">
+            Lộ trình hiện chưa có khóa học nào.
+          </p>
+        ) : (
+          <div className="divide-y divide-[#DCE3DA] border-b border-[#CFD8D0]">
+            {path.pathCourses.map((pc) => {
+              const c = pc.course;
+              const isDone = c.state === 'COMPLETED';
+              const isUnlocked = c.state === 'UNLOCKED';
+              const isLocked = !isDone && !isUnlocked;
+              const isCollapsed = Boolean(collapsedStepIds[pc.id]);
+              const modules = c.modules ?? [];
+              const lessonCount = modules.reduce(
+                (sum, m) => sum + (m.lessons?.length ?? 0),
+                0,
+              );
+              const stepNumber = String(pc.stepOrder).padStart(2, '0');
+
+              return (
+                <article
+                  key={pc.id}
+                  className={`py-5 transition-colors ${isUnlocked
+                    ? 'border-l-[3px] border-l-[#176552] bg-white pl-5 pr-4'
+                    : isLocked
+                      ? 'opacity-65'
+                      : ''
+                    }`}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <button
+                      type="button"
+                      onClick={() => toggleStepCollapse(pc.id)}
+                      className="flex min-w-0 flex-1 items-start gap-4 text-left cursor-pointer group"
+                    >
+                      {/* Tabular Step Index */}
+                      <span
+                        className={`mt-0.5 w-7 shrink-0 font-mono text-sm font-semibold tabular-nums ${isDone || isUnlocked
+                          ? 'text-[#176552]'
+                          : 'text-[#8A9891]'
+                          }`}
+                      >
+                        {stepNumber}
+                      </span>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <h2 className="text-base sm:text-[17px] font-semibold leading-snug text-[#15221C] group-hover:text-[#176552]">
+                            {c.title}
+                          </h2>
+
+                          {isDone && (
+                            <span className="inline-flex items-center gap-1 text-xs font-medium text-[#176552]">
+                              <Check className="h-3.5 w-3.5" strokeWidth={2} />
+                              Đã hoàn thành
+                            </span>
+                          )}
+                          {isUnlocked && (
+                            <span className="text-xs font-semibold uppercase tracking-wider text-[#176552]">
+                              · Đang mở
+                            </span>
+                          )}
+                          {isLocked && (
+                            <span className="inline-flex items-center gap-1 text-xs text-[#76857E]">
+                              <Lock className="h-3 w-3" strokeWidth={1.75} />
+                              Chưa mở
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="mt-1 flex items-center gap-2 text-xs text-[#6E7C75] tabular-nums">
+                          <span>{modules.length} học phần</span>
+                          {modules.length > 0 && (
+                            <span className="inline-flex items-center gap-0.5 text-[#586760] group-hover:text-[#15221C]">
+                              {isCollapsed ? (
+                                <ChevronRight
+                                  className="h-3.5 w-3.5"
+                                  strokeWidth={1.75}
+                                />
+                              ) : (
+                                <ChevronDown
+                                  className="h-3.5 w-3.5"
+                                  strokeWidth={1.75}
+                                />
+                              )}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </button>
+
+                    {!isLocked && (
+                      <Link
+                        href={`/courses/${c.id}?pathId=${path.id}`}
+                        className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[4px] px-4 text-xs font-semibold transition-colors ${isUnlocked
+                          ? 'bg-[#176552] text-white hover:bg-[#125041]'
+                          : 'border border-[#C8D3CA] bg-transparent text-[#15221C] hover:bg-white'
+                          }`}
+                      >
+                        <span>{isDone ? 'Xem lại' : 'Vào học'}</span>
+                        <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      </Link>
+                    )}
+                  </div>
+
+                  {/* Indented Typographic Module Tree */}
+                  {!isCollapsed && modules.length > 0 && (
+                    <div className="mt-3.5 ml-11 border-l border-[#CFD8D0] pl-4 space-y-2">
+                      {modules.map((mod) => {
+                        const modDone = mod.state === 'COMPLETED';
+                        const modLocked = mod.state === 'LOCKED';
+                        return (
+                          <div
+                            key={mod.id}
+                            className="flex items-baseline justify-between gap-4 text-xs"
+                          >
+                            <div className="flex min-w-0 items-baseline gap-2">
+                              <span className="font-mono text-[11px] text-[#7A8881] tabular-nums">
+                                {pc.stepOrder}.{mod.moduleOrder}
+                              </span>
+                              <span
+                                className={`truncate ${modLocked
+                                  ? 'text-[#7A8881]'
+                                  : 'font-medium text-[#24332C]'
+                                  }`}
+                              >
+                                {mod.title}
+                              </span>
+                              {modDone && (
+                                <Check
+                                  className="h-3 w-3 shrink-0 self-center text-[#176552]"
+                                  strokeWidth={2.25}
+                                />
+                              )}
+                            </div>
+
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ===========================================================================
+  // 2. STAFF VIEW (HR / ADMIN / TRAINER): Sharp Architectural Structure Builder
+  // ===========================================================================
   return (
-    <div className="space-y-4">
-      <div className="space-y-1.5">
+    <div className="space-y-5">
+      <div className="border-b border-[var(--border-default)] pb-4">
         <Link
-          href={isEmployee ? '/my-learning' : '/learning-paths'}
+          href="/learning-paths"
           className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent)]"
         >
           <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
-          {isEmployee ? 'Học tập của tôi' : 'Danh sách lộ trình 5 cấp bậc'}
+          Lộ trình đào tạo
         </Link>
 
-        <PageHeader
-          title={path.title}
-          description={
-            path.description ||
-            `Mã lộ trình: ${path.code} · Thời gian hoàn thành khuyến nghị: ${path.estimatedDays} ngày`
-          }
-          badge={
-            <Badge tone="accent">{POSITION_LABELS[path.targetPosition]}</Badge>
-          }
-        />
+        <div className="mt-2 flex flex-wrap items-baseline justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+              {POSITION_LABELS[path.targetPosition]} · {path.estimatedDays} ngày
+            </p>
+            <h1 className="mt-0.5 text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+              {path.title}
+            </h1>
+          </div>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Main Steps Timeline / Builder */}
-        <div className="space-y-4 lg:col-span-8">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+        {/* Left 8 Cols: Add Course Toolbar + Hairline Syllabus */}
+        <div className="space-y-5 lg:col-span-8">
           {canEditStructure && (
-            <Card
-              tinted
-              title="Thêm khóa học vào lộ trình"
-              subtitle={
-                user?.role === 'ADMIN'
-                  ? 'Quyền ADMIN: Cho phép thêm/gỡ/đổi thứ tự không giới hạn số lượng khóa học bất kỳ lúc nào.'
-                  : 'Thêm số lượng khóa học đã xuất bản tùy ý; chỉ cần học phần cuối lộ trình có bài kiểm tra Quiz đã xuất bản.'
-              }
-            >
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                <div className="flex-1">
-                  <Select
-                    label="Khóa học khả dụng"
-                    value={selectedCourseId}
-                    onChange={(e) => setSelectedCourseId(e.target.value)}
-                    options={
-                      availableCourses.length === 0
-                        ? [
-                            {
-                              value: '',
-                              label:
-                                '— Không còn khóa học khả dụng chưa thêm —',
-                            },
-                          ]
-                        : availableCourses.map((c) => ({
-                            value: c.id,
-                            label: `[${c.code}] ${c.title}`,
-                          }))
-                    }
-                  />
-                </div>
-                <Button
-                  disabled={!selectedCourseId}
-                  loading={mutating}
-                  onClick={handleAddCourse}
-                  leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
-                >
-                  Thêm chặng
-                </Button>
+            <div className="flex flex-col gap-2.5 border-b border-[var(--border-default)] pb-5 sm:flex-row sm:items-center">
+              <div className="flex-1">
+                <Select
+                  value={selectedCourseId}
+                  onChange={(e) => setSelectedCourseId(e.target.value)}
+                  className="rounded-[4px]"
+                  options={
+                    availableCourses.length === 0
+                      ? [
+                        {
+                          value: '',
+                          label: '— Đã thêm hết khóa học khả dụng —',
+                        },
+                      ]
+                      : availableCourses.map((c) => ({
+                        value: c.id,
+                        label: c.title,
+                      }))
+                  }
+                />
               </div>
-            </Card>
+              <Button
+                disabled={!selectedCourseId}
+                loading={mutating}
+                onClick={handleAddCourse}
+                className="rounded-[4px]"
+                leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
+              >
+                Thêm chặng
+              </Button>
+            </div>
           )}
 
-          {path.pathCourses.length === 0 ? (
-            <EmptyState
-              title="Lộ trình chưa có khóa học nào"
-              description="Hãy thêm các khóa học theo thứ tự học tập từ cơ bản tới bài thi tổng hợp cuối khóa."
-            />
+          {totalSteps === 0 ? (
+            <p className="py-8 text-sm text-[var(--text-muted)]">
+              Lộ trình chưa có khóa học nào.
+            </p>
           ) : (
-            <div className="space-y-4">
+            <div className="divide-y divide-[var(--border-default)] border-b border-[var(--border-default)]">
               {path.pathCourses.map((pc, idx) => {
                 const c = pc.course;
-                const courseLocked =
-                  isEmployee &&
-                  c.state !== 'UNLOCKED' &&
-                  c.state !== 'COMPLETED';
-                const courseDone = c.state === 'COMPLETED';
+                const isCollapsed = Boolean(collapsedStepIds[pc.id]);
+                const modules = c.modules ?? [];
 
                 return (
-                  <div
-                    key={pc.id}
-                    className={`rounded-lg border bg-white p-5 ${
-                      courseLocked
-                        ? 'border-slate-200 opacity-75'
-                        : 'border-[var(--border-default)]'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge tone="accent">Chặng {pc.stepOrder}</Badge>
-                          <span className="font-mono text-xs text-[var(--text-muted)]">
-                            {c.code}
-                          </span>
-                          {courseDone && (
-                            <Badge tone="success">Đã hoàn thành</Badge>
-                          )}
-                          {courseLocked && (
-                            <Badge
-                              tone="neutral"
-                              icon={
-                                <Lock
-                                  className="h-3 w-3"
-                                  strokeWidth={1.75}
-                                />
-                              }
-                            >
-                              Đang khóa (BR-02)
-                            </Badge>
-                          )}
+                  <article key={pc.id} className="py-4 first:pt-1">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() => toggleStepCollapse(pc.id)}
+                        className="flex min-w-0 flex-1 items-center gap-3.5 text-left cursor-pointer group"
+                      >
+                        <span className="w-6 shrink-0 font-mono text-sm font-semibold text-[var(--accent)] tabular-nums">
+                          {String(pc.stepOrder).padStart(2, '0')}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="truncate text-base font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)]">
+                            {c.title}
+                          </h3>
+                          <p className="text-xs text-[var(--text-muted)] tabular-nums">
+                            {modules.length} học phần
+                          </p>
                         </div>
-                        <h3 className="text-base font-semibold text-[var(--text-primary)]">
-                          {c.title}
-                        </h3>
-                      </div>
-
-                      <div className="flex items-center gap-1.5">
-                        {!courseLocked && (
-                          <Link href={`/courses/${c.id}`}>
-                            <Button size="sm" variant="secondary">
-                              <ExternalLink
-                                className="h-3.5 w-3.5"
+                        {modules.length > 0 && (
+                          <span className="text-[var(--text-muted)] group-hover:text-[var(--text-primary)]">
+                            {isCollapsed ? (
+                              <ChevronRight
+                                className="h-4 w-4"
                                 strokeWidth={1.75}
                               />
-                              {isEmployee ? 'Vào học' : 'Mở khóa học'}
-                            </Button>
-                          </Link>
+                            ) : (
+                              <ChevronDown
+                                className="h-4 w-4"
+                                strokeWidth={1.75}
+                              />
+                            )}
+                          </span>
                         )}
+                      </button>
+
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Link
+                          href={`/courses/${c.id}?pathId=${path.id}`}
+                          className="mr-1 inline-flex h-8 items-center rounded-[4px] border border-[var(--border-default)] bg-white px-3 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)]"
+                        >
+                          Mở khóa học
+                        </Link>
                         {canEditStructure && (
                           <>
                             <Button
@@ -322,6 +476,7 @@ export default function LearningPathDetailPage() {
                               variant="ghost"
                               disabled={idx === 0 || mutating}
                               onClick={() => handleMoveCourse(idx, -1)}
+                              title="Chuyển lên"
                             >
                               <ArrowUp
                                 className="h-3.5 w-3.5"
@@ -331,10 +486,9 @@ export default function LearningPathDetailPage() {
                             <Button
                               size="sm"
                               variant="ghost"
-                              disabled={
-                                idx === path.pathCourses.length - 1 || mutating
-                              }
+                              disabled={idx === totalSteps - 1 || mutating}
                               onClick={() => handleMoveCourse(idx, 1)}
+                              title="Chuyển xuống"
                             >
                               <ArrowDown
                                 className="h-3.5 w-3.5"
@@ -346,7 +500,7 @@ export default function LearningPathDetailPage() {
                               variant="ghost"
                               disabled={mutating}
                               onClick={() => handleRemoveCourse(c.id)}
-                              title="Gỡ khóa học khỏi lộ trình"
+                              title="Gỡ khỏi lộ trình"
                             >
                               <Trash2
                                 className="h-3.5 w-3.5 text-rose-700"
@@ -358,153 +512,89 @@ export default function LearningPathDetailPage() {
                       </div>
                     </div>
 
-                    {/* Modules preview inside Step */}
-                    {c.modules && c.modules.length > 0 && (
-                      <div className="mt-4 space-y-2 border-t border-[var(--border-default)] pt-3">
-                        {c.modules.map((mod) => {
-                          const modQuiz = mod.quiz;
-                          return (
-                            <div
-                              key={mod.id}
-                              className="flex flex-wrap items-center justify-between gap-2 rounded bg-[var(--bg-subtle)]/65 px-3 py-2 text-xs"
-                            >
-                              <div className="flex items-center gap-2">
-                                {mod.state === 'COMPLETED' ? (
-                                  <CheckCircle2
-                                    className="h-3.5 w-3.5 text-emerald-600"
-                                    strokeWidth={1.75}
-                                  />
-                                ) : mod.state === 'LOCKED' ? (
-                                  <Lock
-                                    className="h-3.5 w-3.5 text-slate-400"
-                                    strokeWidth={1.75}
-                                  />
-                                ) : null}
-                                <span className="font-medium text-[var(--text-primary)]">
-                                  Học phần {mod.moduleOrder}: {mod.title}
-                                </span>
-                                <span className="text-[var(--text-muted)]">
-                                  ({mod.lessons?.length ?? 0} bài giảng)
-                                </span>
-                              </div>
-
-                              {modQuiz && (
-                                <Badge
-                                  tone={
-                                    modQuiz.isPublished ? 'info' : 'warning'
-                                  }
-                                >
-                                  {modQuiz.isPublished
-                                    ? 'Bài kiểm tra'
-                                    : 'Quiz nháp'}
-                                </Badge>
-                              )}
-                            </div>
-                          );
-                        })}
+                    {!isCollapsed && modules.length > 0 && (
+                      <div className="mt-3 ml-9.5 border-l border-[var(--border-default)] pl-4 space-y-1.5">
+                        {modules.map((mod) => (
+                          <div
+                            key={mod.id}
+                            className="flex items-baseline justify-between gap-3 text-xs"
+                          >
+                            <span className="truncate text-[var(--text-primary)]">
+                              <span className="mr-2 font-mono text-[11px] text-[var(--text-muted)]">
+                                {pc.stepOrder}.{mod.moduleOrder}
+                              </span>
+                              {mod.title}
+                            </span>
+                            <span className="shrink-0 text-[11px] text-[var(--text-muted)] tabular-nums">
+                              {mod.lessons?.length ?? 0} bài
+                              {mod.quiz
+                                ? mod.quiz.isPublished
+                                  ? ' · Quiz'
+                                  : ' · Quiz nháp'
+                                : ''}
+                            </span>
+                          </div>
+                        ))}
                       </div>
                     )}
-                  </div>
+                  </article>
                 );
               })}
             </div>
           )}
         </div>
 
-        {/* Right Column: Structure Validator or Learner Rules Guide */}
-        <aside className="lg:col-span-4">
-          {isEmployee ? (
-            <Card
-              tinted
-              title="Quy tắc mở khóa tuần tự (BR-02)"
-              subtitle="Hướng dẫn hoàn thành lộ trình chuẩn"
-            >
-              <ul className="space-y-2.5 text-xs text-[var(--text-secondary)] leading-relaxed">
-                <li>
-                  • Hoàn thành toàn bộ các bài giảng bắt buộc trong học phần để
-                  mở khóa bài kiểm tra trắc nghiệm tương ứng.
-                </li>
-                <li>
-                  • Đạt từ <strong>70% trở lên (BR-01)</strong> ở bài kiểm tra
-                  học phần để mở khóa chặng tiếp theo.
-                </li>
-                <li>
-                  • Bài kiểm tra ở cuối lộ trình sẽ tự động mở khóa khi toàn bộ
-                  các học phần phía trước đã hoàn thành.
-                </li>
-              </ul>
-            </Card>
+        {/* Right 4 Cols: Sharp Left-Bordered Status Spec (No Rounded Box) */}
+        <aside className="border-l-2 border-[var(--border-strong)] pl-5 lg:col-span-4 space-y-4">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+            Trạng thái lộ trình
+          </p>
+
+          {!validation ? (
+            <p className="text-xs text-[var(--text-muted)]">Đang kiểm tra...</p>
           ) : (
-            <Card
-              title="Kiểm định điều kiện lộ trình"
-              subtitle="Thêm tùy ý số khóa học — yêu cầu cuối lộ trình có bài Quiz đã xuất bản"
-            >
-              {!validation ? (
-                <p className="text-xs text-[var(--text-muted)]">
-                  Đang kiểm tra cấu trúc lộ trình...
-                </p>
-              ) : (
-                <div className="space-y-4">
-                  <div
-                    className={`flex items-center gap-2.5 rounded-md border p-3 text-xs font-medium ${
-                      validation.valid
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                        : 'border-amber-200 bg-amber-50 text-amber-900'
+            <>
+              <div className="flex items-center gap-2 text-sm font-semibold">
+                <span
+                  className={`h-2 w-2 shrink-0 ${validation.valid ? 'bg-emerald-600' : 'bg-amber-500'
                     }`}
-                  >
-                    {validation.valid ? (
-                      <ShieldCheck
-                        className="h-5 w-5 shrink-0 text-emerald-700"
-                        strokeWidth={1.75}
-                      />
-                    ) : (
-                      <AlertCircle
-                        className="h-5 w-5 shrink-0 text-amber-700"
-                        strokeWidth={1.75}
-                      />
-                    )}
-                    <span>
-                      {validation.valid
-                        ? 'Cấu trúc lộ trình hợp lệ, sẵn sàng giao cho học viên!'
-                        : 'Cấu trúc lộ trình chưa đủ điều kiện (cần có bài Quiz đã xuất bản ở cuối lộ trình).'}
-                    </span>
-                  </div>
+                />
+                <span
+                  className={
+                    validation.valid
+                      ? 'text-emerald-800'
+                      : 'text-amber-800'
+                  }
+                >
+                  {validation.valid
+                    ? 'Đủ điều kiện giao bài'
+                    : 'Chưa đủ điều kiện giao bài'}
+                </span>
+              </div>
 
-                  <div className="space-y-2 text-xs">
-                    <div className="flex items-center justify-between py-1 border-b border-[var(--border-default)]">
-                      <span className="text-[var(--text-secondary)]">
-                        Quy mô lộ trình
-                      </span>
-                      <strong className="tabular-nums">
-                        {path.pathCourses.length} khóa · {validation.unitCount}{' '}
-                        học phần
-                      </strong>
-                    </div>
-                    <div className="flex items-center justify-between py-1">
-                      <span className="text-[var(--text-secondary)]">
-                        Có bài Quiz ở cuối lộ trình
-                      </span>
-                      <strong>
-                        {validation.hasFinal ? 'Đã có' : 'Chưa có'}
-                      </strong>
-                    </div>
-                  </div>
-
-                  {validation.issues.length > 0 && (
-                    <div className="space-y-2 rounded-md border border-rose-200 bg-rose-50/70 p-3">
-                      <p className="text-xs font-semibold text-rose-900">
-                        Chi tiết cần bổ sung:
-                      </p>
-                      <ul className="space-y-1.5 text-xs text-rose-800">
-                        {validation.issues.map((issue, i) => (
-                          <li key={i}>• {formatValidationIssue(issue)}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
+              <div className="divide-y divide-[var(--border-default)] border-y border-[var(--border-default)] text-xs">
+                <div className="flex items-center justify-between py-2.5">
+                  <span className="text-[var(--text-secondary)]">Quy mô</span>
+                  <strong className="font-mono tabular-nums">
+                    {totalSteps} khóa · {validation.unitCount} phần
+                  </strong>
                 </div>
+                <div className="flex items-center justify-between py-2.5">
+                  <span className="text-[var(--text-secondary)]">
+                    Quiz cuối lộ trình
+                  </span>
+                  <strong>{validation.hasFinal ? 'Đã có' : 'Chưa có'}</strong>
+                </div>
+              </div>
+
+              {validation.issues.length > 0 && (
+                <ul className="space-y-1.5 border-l-2 border-rose-500 pl-3 text-xs text-rose-800">
+                  {validation.issues.map((issue, i) => (
+                    <li key={i}>{formatValidationIssue(issue)}</li>
+                  ))}
+                </ul>
               )}
-            </Card>
+            </>
           )}
         </aside>
       </div>

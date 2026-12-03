@@ -379,15 +379,15 @@ export default function EnrollmentsManagementPage() {
       const res =
         assignMode === 'COURSE'
           ? await enrollmentsService.assignCourse({
-              courseId: selectedCourseId,
-              deadline,
-              ...targetFields,
-            })
+            courseId: selectedCourseId,
+            deadline,
+            ...targetFields,
+          })
           : await enrollmentsService.assignPath({
-              pathId: selectedPathId,
-              deadline,
-              ...targetFields,
-            });
+            pathId: selectedPathId,
+            deadline,
+            ...targetFields,
+          });
 
       success(
         `Đã giao bài thành công cho ${res.createdCount} học viên`,
@@ -690,22 +690,20 @@ export default function EnrollmentsManagementPage() {
               <button
                 type="button"
                 onClick={() => setAssignMode('COURSE')}
-                className={`rounded py-2 text-xs font-semibold cursor-pointer ${
-                  assignMode === 'COURSE'
+                className={`rounded py-2 text-xs font-semibold cursor-pointer ${assignMode === 'COURSE'
                     ? 'bg-white text-[var(--accent)] border border-[var(--border-default)]'
                     : 'text-[var(--text-secondary)]'
-                }`}
+                  }`}
               >
                 Giao Khóa học lẻ
               </button>
               <button
                 type="button"
                 onClick={() => setAssignMode('PATH')}
-                className={`rounded py-2 text-xs font-semibold cursor-pointer ${
-                  assignMode === 'PATH'
+                className={`rounded py-2 text-xs font-semibold cursor-pointer ${assignMode === 'PATH'
                     ? 'bg-white text-[var(--accent)] border border-[var(--border-default)]'
                     : 'text-[var(--text-secondary)]'
-                }`}
+                  }`}
               >
                 Giao Lộ trình
               </button>
@@ -755,11 +753,10 @@ export default function EnrollmentsManagementPage() {
               <button
                 type="button"
                 onClick={() => setRecipientMode('USERS')}
-                className={`inline-flex items-center justify-center gap-1.5 rounded py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                  recipientMode === 'USERS'
+                className={`inline-flex items-center justify-center gap-1.5 rounded py-1.5 text-xs font-medium transition-colors cursor-pointer ${recipientMode === 'USERS'
                     ? 'bg-white font-semibold text-[var(--accent)] shadow-2xs border border-[var(--border-default)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
+                  }`}
               >
                 <UserCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
                 <span>Chọn nhân viên</span>
@@ -772,11 +769,10 @@ export default function EnrollmentsManagementPage() {
               <button
                 type="button"
                 onClick={() => setRecipientMode('DEPARTMENT')}
-                className={`inline-flex items-center justify-center gap-1.5 rounded py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                  recipientMode === 'DEPARTMENT'
+                className={`inline-flex items-center justify-center gap-1.5 rounded py-1.5 text-xs font-medium transition-colors cursor-pointer ${recipientMode === 'DEPARTMENT'
                     ? 'bg-white font-semibold text-[var(--accent)] shadow-2xs border border-[var(--border-default)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
+                  }`}
               >
                 <Building2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                 <span>Cả Phòng ban</span>
@@ -784,11 +780,10 @@ export default function EnrollmentsManagementPage() {
               <button
                 type="button"
                 onClick={() => setRecipientMode('POSITION')}
-                className={`inline-flex items-center justify-center gap-1.5 rounded py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                  recipientMode === 'POSITION'
+                className={`inline-flex items-center justify-center gap-1.5 rounded py-1.5 text-xs font-medium transition-colors cursor-pointer ${recipientMode === 'POSITION'
                     ? 'bg-white font-semibold text-[var(--accent)] shadow-2xs border border-[var(--border-default)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
+                  }`}
               >
                 <Users className="h-3.5 w-3.5" strokeWidth={1.75} />
                 <span>Theo Cấp bậc</span>
@@ -955,11 +950,10 @@ export default function EnrollmentsManagementPage() {
                     return (
                       <label
                         key={u.id}
-                        className={`flex items-center justify-between gap-3 px-3 py-2 text-xs transition-colors cursor-pointer ${
-                          checked
+                        className={`flex items-center justify-between gap-3 px-3 py-2 text-xs transition-colors cursor-pointer ${checked
                             ? 'bg-[var(--accent-soft)]/45'
                             : 'hover:bg-[var(--bg-subtle)]'
-                        }`}
+                          }`}
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
                           <input
@@ -1024,11 +1018,10 @@ export default function EnrollmentsManagementPage() {
                           key={dept}
                           type="button"
                           onClick={() => setTargetDept(dept)}
-                          className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                            active
+                          className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${active
                               ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
                               : 'border-[var(--border-default)] bg-white text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]'
-                          }`}
+                            }`}
                         >
                           {dept}
                         </button>

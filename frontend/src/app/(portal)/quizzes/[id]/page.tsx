@@ -30,6 +30,7 @@ function QuizExamInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const autoStart = searchParams.get('start') === '1';
+  const requestedPathId = searchParams.get('pathId');
 
   const { user } = useAuth();
   const { success, error: showError, warning } = useToast();
@@ -75,8 +76,9 @@ function QuizExamInner() {
           if (!active) return;
 
           const targetCourseId = data.module?.courseId;
+          const pathQuery = requestedPathId ? `&pathId=${requestedPathId}` : '';
           const fallbackHref = targetCourseId
-            ? `/courses/${targetCourseId}?quizId=${data.id}`
+            ? `/courses/${targetCourseId}?quizId=${data.id}${pathQuery}`
             : isEmployee
               ? '/my-learning'
               : '/courses';
@@ -123,11 +125,12 @@ function QuizExamInner() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [user, params.id, autoStart, isEmployee, router]);
+  }, [user, params.id, autoStart, requestedPathId, isEmployee, router]);
 
   const courseId = quiz?.module?.courseId;
+  const pathSuffix = requestedPathId ? `&pathId=${requestedPathId}` : '';
   const backHref = courseId && quiz
-    ? `/courses/${courseId}?quizId=${quiz.id}`
+    ? `/courses/${courseId}?quizId=${quiz.id}${pathSuffix}`
     : isEmployee
       ? '/my-learning'
       : '/courses';
@@ -196,7 +199,9 @@ function QuizExamInner() {
 
         const targetCourseId = quiz.module?.courseId;
         const destination = targetCourseId
-          ? `/courses/${targetCourseId}?quizId=${quiz.id}`
+          ? `/courses/${targetCourseId}?quizId=${quiz.id}${
+              requestedPathId ? `&pathId=${requestedPathId}` : ''
+            }`
           : isEmployee
             ? '/my-learning'
             : '/courses';
@@ -214,6 +219,7 @@ function QuizExamInner() {
       submitting,
       isEmployee,
       answers,
+      requestedPathId,
       router,
       warning,
       showError,
