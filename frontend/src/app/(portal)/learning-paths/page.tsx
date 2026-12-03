@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import {
   Archive,
   ArrowRight,
-  CheckCircle2,
   Compass,
   Pencil,
   Plus,
@@ -19,12 +18,9 @@ import { POSITION_LABELS, POSITION_LEVELS } from '@/lib/formatters';
 import { learningPathsService } from '@/services/learning-paths.service';
 import type { LearningPathSummary, PositionLevel } from '@/types/api.types';
 import {
-  Badge,
   Button,
-  Card,
   EmptyState,
   Input,
-  PageHeader,
   Select,
   Skeleton,
   Textarea,
@@ -162,173 +158,165 @@ export default function LearningPathsPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Lộ trình đào tạo"
-        description="Thiết kế linh hoạt số lượng khóa học không giới hạn theo từng cấp bậc nghề nghiệp, kết thúc bằng bài kiểm tra đánh giá cuối lộ trình."
-        action={
-          canManage ? (
-            <Button
-              onClick={openCreateModal}
-              leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
-            >
-              Tạo lộ trình mới
-            </Button>
-          ) : undefined
-        }
-      />
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+          Lộ trình đào tạo
+        </h1>
+        {canManage && (
+          <Button
+            onClick={openCreateModal}
+            className="rounded-[4px]"
+            leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
+          >
+            Tạo lộ trình mới
+          </Button>
+        )}
+      </div>
 
-      {/* Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border-default)] bg-white p-4">
-        <div className="flex flex-wrap items-center gap-1.5">
+      {/* Hairline Filter Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-default)] pb-2">
+        <div className="flex flex-wrap items-center gap-5">
           <button
             type="button"
             onClick={() => setPositionFilter('')}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium cursor-pointer ${positionFilter === ''
-                ? 'bg-[var(--accent)] text-white'
-                : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
+            className={`border-b-2 pb-2 text-xs font-semibold transition-colors cursor-pointer ${
+              positionFilter === ''
+                ? 'border-[var(--accent)] text-[var(--accent)]'
+                : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
           >
-            Tất cả cấp bậc
+            Tất cả
           </button>
           {POSITION_LEVELS.map((lvl) => (
             <button
               key={lvl}
               type="button"
               onClick={() => setPositionFilter(lvl)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium cursor-pointer ${positionFilter === lvl
-                  ? 'bg-[var(--accent)] text-white'
-                  : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
+              className={`border-b-2 pb-2 text-xs font-semibold transition-colors cursor-pointer ${
+                positionFilter === lvl
+                  ? 'border-[var(--accent)] text-[var(--accent)]'
+                  : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
             >
-              {lvl}
+              {POSITION_LABELS[lvl]}
             </button>
           ))}
         </div>
 
-        <div className="relative w-full sm:w-64">
+        <div className="relative w-full sm:w-60 pb-1">
           <Search
-            className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+            className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
             strokeWidth={1.75}
           />
           <input
             type="text"
-            placeholder="Tìm theo mã hoặc tên lộ trình..."
+            placeholder="Tìm lộ trình..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="h-9 w-full rounded-md border border-[var(--border-default)] pl-9 pr-3 text-sm focus:border-[var(--accent)] focus:outline-none"
+            className="h-8 w-full rounded-[4px] border border-[var(--border-default)] bg-white pl-8 pr-3 text-xs focus:border-[var(--accent)] focus:outline-none"
           />
         </div>
       </div>
 
+      {/* Clean Editorial Directory List (No Rounded Card Grid) */}
       {loading ? (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          <Skeleton className="h-48 w-full" />
-          <Skeleton className="h-48 w-full" />
-          <Skeleton className="h-48 w-full" />
+        <div className="space-y-2">
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-16 w-full" />
         </div>
       ) : paths.length === 0 ? (
         <EmptyState
           icon={<Compass className="h-5 w-5" strokeWidth={1.75} />}
           title="Chưa có lộ trình nào phù hợp"
-          description="Thử xóa bộ lọc hoặc khởi tạo lộ trình mới cho vị trí tương ứng."
         />
       ) : (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {paths.map((p) => {
+        <div className="divide-y divide-[var(--border-default)] border-y border-[var(--border-default)] bg-white">
+          {paths.map((p, index) => {
             const structureReady =
               (p.totalCourses ?? 0) > 0 && Boolean(p.hasFinal);
             return (
-              <Card key={p.id} className="flex flex-col justify-between">
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <Badge tone="accent">
-                      {POSITION_LABELS[p.targetPosition]}
-                    </Badge>
-                    <Badge tone={structureReady ? 'success' : 'warning'}>
-                      {structureReady ? 'Sẵn sàng giao' : 'Thiếu Quiz cuối'}
-                    </Badge>
-                  </div>
+              <div
+                key={p.id}
+                className="flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-[var(--bg-subtle)]/45 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="flex min-w-0 items-baseline gap-4">
+                  <span className="w-6 shrink-0 font-mono text-xs text-[var(--text-muted)] tabular-nums">
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
 
-                  <div>
-                    <p className="font-mono text-xs text-[var(--text-muted)]">
-                      {p.code}
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <Link
+                        href={`/learning-paths/${p.id}`}
+                        className="truncate text-[15px] font-semibold text-[var(--text-primary)] hover:text-[var(--accent)]"
+                      >
+                        {p.title}
+                      </Link>
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">
+                        {POSITION_LABELS[p.targetPosition]}
+                      </span>
+                    </div>
+
+                    <p className="mt-0.5 text-xs text-[var(--text-muted)] tabular-nums">
+                      {p.totalCourses ?? 0} khóa học · {p.totalUnits ?? 0} học
+                      phần · {p.estimatedDays} ngày
                     </p>
-                    <h3 className="mt-0.5 text-base font-semibold text-[var(--text-primary)]">
-                      {p.title}
-                    </h3>
-                    {p.description && (
-                      <p className="mt-1 text-xs text-[var(--text-secondary)] line-clamp-2">
-                        {p.description}
-                      </p>
-                    )}
                   </div>
+                </div>
 
-                  <div className="grid grid-cols-3 gap-2 rounded-md border border-[var(--border-default)] bg-[var(--bg-subtle)]/65 p-2.5 text-center text-xs">
-                    <div>
-                      <p className="text-[var(--text-muted)]">Khóa học</p>
-                      <p className="font-semibold text-[var(--text-primary)] tabular-nums">
-                        {p.totalCourses ?? 0}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[var(--text-muted)]">Học phần</p>
-                      <p className="font-semibold text-[var(--text-primary)] tabular-nums">
-                        {p.totalUnits ?? 0}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[var(--text-muted)]">Quiz cuối</p>
-                      <p className="font-semibold text-[var(--text-primary)]">
-                        {p.hasFinal ? (
-                          <CheckCircle2
-                            className="mx-auto h-4 w-4 text-emerald-600 mt-0.5"
+                <div className="flex shrink-0 items-center justify-between gap-5 sm:justify-end">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium">
+                    <span
+                      className={`h-1.5 w-1.5 ${
+                        structureReady ? 'bg-emerald-600' : 'bg-amber-500'
+                      }`}
+                    />
+                    <span
+                      className={
+                        structureReady ? 'text-emerald-800' : 'text-amber-800'
+                      }
+                    >
+                      {structureReady ? 'Sẵn sàng' : 'Thiếu Quiz cuối'}
+                    </span>
+                  </span>
+
+                  <div className="flex items-center gap-1">
+                    {canManage && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => openEditModal(p)}
+                          title="Sửa thông tin"
+                        >
+                          <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setArchivingPath(p)}
+                          title="Lưu trữ lộ trình"
+                        >
+                          <Archive
+                            className="h-3.5 w-3.5 text-rose-700"
                             strokeWidth={1.75}
                           />
-                        ) : (
-                          'Chưa có'
-                        )}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between border-t border-[var(--border-default)] pt-3">
-                    <div className="flex items-center gap-1">
-                      {canManage && (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => openEditModal(p)}
-                            title="Sửa thông tin"
-                          >
-                            <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => setArchivingPath(p)}
-                            title="Lưu trữ lộ trình"
-                          >
-                            <Archive
-                              className="h-3.5 w-3.5 text-rose-700"
-                              strokeWidth={1.75}
-                            />
-                          </Button>
-                        </>
-                      )}
-                    </div>
-
+                        </Button>
+                      </>
+                    )}
                     <Link
                       href={`/learning-paths/${p.id}`}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)] hover:underline"
+                      className="ml-1 inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)] hover:underline"
                     >
-                      {canManage ? 'Thiết kế cấu trúc' : 'Xem chi tiết'}
+                      {canManage ? 'Cấu hình' : 'Chi tiết'}
                       <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
                     </Link>
                   </div>
                 </div>
-              </Card>
+              </div>
             );
           })}
         </div>
@@ -338,14 +326,14 @@ export default function LearningPathsPage() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editingPath ? 'Cập nhật Lộ trình' : 'Tạo Lộ trình đào tạo mới'}
+        title={editingPath ? 'Cập nhật Lộ trình' : 'Tạo Lộ trình mới'}
         footer={
           <>
             <Button variant="secondary" onClick={() => setModalOpen(false)}>
               Hủy
             </Button>
             <Button onClick={handleSave} loading={saving}>
-              {editingPath ? 'Lưu cập nhật' : 'Tạo & Cấu hình chặng'}
+              {editingPath ? 'Lưu cập nhật' : 'Tạo & Cấu hình'}
             </Button>
           </>
         }
@@ -354,13 +342,13 @@ export default function LearningPathsPage() {
           <Input
             label="Tên lộ trình *"
             required
-            placeholder="VD: Lộ trình Onboarding Kỹ sư Backend Fresher"
+            placeholder="VD: Lộ trình Kỹ sư Backend Fresher"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Select
-              label="Vị trí cấp bậc mục tiêu *"
+              label="Vị trí cấp bậc *"
               value={targetPosition}
               onChange={(e) =>
                 setTargetPosition(e.target.value as PositionLevel)
@@ -379,14 +367,14 @@ export default function LearningPathsPage() {
             />
           </div>
           <Input
-            label="Mã định danh slug (để trống tự sinh)"
+            label="Mã định danh (tùy chọn)"
             placeholder="VD: path-fresher-backend"
             value={code}
             onChange={(e) => setCode(e.target.value.toLowerCase())}
           />
           <Textarea
-            label="Mô tả lộ trình"
-            rows={3}
+            label="Mô tả (tùy chọn)"
+            rows={2}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
           />
@@ -397,7 +385,7 @@ export default function LearningPathsPage() {
               onChange={(e) => setIsMandatory(e.target.checked)}
               className="accent-[var(--accent)]"
             />
-            Lộ trình bắt buộc cho nhân sự thuộc cấp bậc này
+            Lộ trình bắt buộc cho cấp bậc này
           </label>
         </form>
       </Modal>
@@ -407,9 +395,9 @@ export default function LearningPathsPage() {
         onClose={() => setArchivingPath(null)}
         onConfirm={handleArchive}
         loading={archiving}
-        title={`Lưu trữ lộ trình "${archivingPath?.title}"?`}
-        description="Lộ trình sẽ ngừng hiển thị trong danh sách giao mới. Với HR, hệ thống sẽ chặn lưu trữ nếu đang có nhân viên theo học (IN_PROGRESS)."
-        confirmLabel="Lưu trữ lộ trình"
+        title="Lưu trữ lộ trình này?"
+        description="Lộ trình sẽ ẩn khỏi danh sách giao mới nhưng vẫn giữ nguyên tiến độ của học viên đã được giao."
+        confirmLabel="Lưu trữ"
       />
     </div>
   );

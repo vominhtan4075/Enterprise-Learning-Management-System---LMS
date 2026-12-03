@@ -25,7 +25,7 @@ import type {
   MyProgressResponse,
   PersonalCompetencyResponse,
 } from '@/types/api.types';
-import { EmptyState, ProgressBar, Skeleton } from '@/components/ui/primitives';
+import { EmptyState, Skeleton } from '@/components/ui/primitives';
 
 interface DonutSegment {
   key: string;
@@ -33,32 +33,42 @@ interface DonutSegment {
   pct: number;
   color: string;
   dotClass: string;
-  countText: string;
+  renderOnRing: boolean;
 }
 
 function ProgressDonutChart({
   overallPct,
   segments,
   hasPrograms,
+  completedCoursesCount,
+  totalCoursesCount,
 }: {
   overallPct: number;
   segments: DonutSegment[];
   hasPrograms: boolean;
+  completedCoursesCount: number;
+  totalCoursesCount: number;
 }) {
-  const size = 168;
-  const strokeWidth = 20;
+  const size = 164;
+  const strokeWidth = 18;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
 
-  const activeSegments = segments.filter((s) => s.pct > 0.2);
+  // Only draw active colored foreground arcs (completed & overdue); remaining sits cleanly as the neutral track
+  const ringSegments = segments.filter((s) => s.renderOnRing && s.pct > 0);
+  const useRoundCap =
+    ringSegments.length === 1 && ringSegments[0].pct < 100 && segments.every((s) => !s.renderOnRing || s.key === ringSegments[0].key || s.pct === 0);
+  const gapPx = ringSegments.length > 1 ? 3 : 0;
 
-  // Precompute cumulative dash offsets cleanly without mutating during render
-  const renderedArcs = activeSegments.reduce<
+  const renderedArcs = ringSegments.reduce<
     Array<DonutSegment & { length: number; offset: number }>
   >((acc, seg) => {
     const prevEnd =
-      acc.length > 0 ? acc[acc.length - 1].offset - acc[acc.length - 1].length : 0;
-    const length = (seg.pct / 100) * circumference;
+      acc.length > 0
+        ? acc[acc.length - 1].offset - acc[acc.length - 1].length - gapPx
+        : 0;
+    const rawLength = (seg.pct / 100) * circumference;
+    const length = Math.max(2, rawLength - gapPx);
     acc.push({
       ...seg,
       length,
@@ -68,7 +78,7 @@ function ProgressDonutChart({
   }, []);
 
   return (
-    <div className="flex flex-col items-center gap-6 sm:flex-row sm:justify-around">
+    <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center sm:justify-between">
       <div
         className="relative inline-flex shrink-0 items-center justify-center"
         style={{ width: size, height: size }}
@@ -79,7 +89,7 @@ function ProgressDonutChart({
             cy={size / 2}
             r={radius}
             fill="none"
-            stroke="#ECEFE9"
+            stroke="#E6ECE7"
             strokeWidth={strokeWidth}
           />
           {hasPrograms &&
@@ -94,7 +104,7 @@ function ProgressDonutChart({
                 strokeWidth={strokeWidth}
                 strokeDasharray={`${arc.length} ${circumference}`}
                 strokeDashoffset={arc.offset}
-                strokeLinecap={renderedArcs.length === 1 ? 'round' : 'butt'}
+                strokeLinecap={useRoundCap ? 'round' : 'butt'}
                 className="transition-all duration-500"
               />
             ))}
@@ -109,21 +119,32 @@ function ProgressDonutChart({
         </div>
       </div>
 
-      <div className="w-full sm:w-auto space-y-2.5">
+      <div className="w-full flex-1 space-y-2.5 sm:max-w-[230px]">
         {segments.map((seg) => (
           <div
             key={seg.key}
-            className="flex items-center justify-between gap-5 text-xs sm:justify-start"
+            className="flex items-center justify-between gap-4 text-xs"
           >
             <span className="inline-flex items-center gap-2 text-[#4B5A53]">
-              <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${seg.dotClass}`} />
+              <span
+                className={`h-2.5 w-2.5 shrink-0 rounded-full ${seg.dotClass}`}
+              />
               <span>{seg.label}</span>
             </span>
-            <strong className="font-semibold text-[#15221C] tabular-nums sm:ml-auto">
-              {seg.countText}
+            <strong className="font-semibold text-[#15221C] tabular-nums">
+              {seg.pct}%
             </strong>
           </div>
         ))}
+
+        {hasPrograms && (
+          <div className="flex items-center justify-between gap-4 border-t border-[#EBEEE8] pt-2.5 text-xs">
+            <span className="text-[#6E7C75]">Khóa học hoàn thành</span>
+            <strong className="font-semibold text-[#15221C] tabular-nums">
+              {completedCoursesCount}/{totalCoursesCount} khóa
+            </strong>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -306,84 +327,106 @@ export default function LearnerProgressPage() {
 
   const paths = progress?.paths ?? [];
   const courses = progress?.courses ?? [];
-  const allEnrollments = [...paths, ...courses];
-  const totalPrograms = allEnrollments.length;
+  const totalPrograms = paths.length + courses.length;
 
-  const completedPrograms = allEnrollments.filter(
-    (item) => item.status === 'COMPLETED',
-  ).length;
-  const overduePrograms = allEnrollments.filter((item) => {
-    if (item.status === 'COMPLETED') return false;
-    return (
-      item.status === 'OVERDUE' ||
-      formatDaysRemaining(item.deadline).tone === 'danger'
-    );
-  }).length;
-  const inProgressPrograms = Math.max(
-    0,
-    totalPrograms - completedPrograms - overduePrograms,
-  );
+  // Weight each Learning Path by its number of courses and each standalone Course as 1 course
+  const weightedUnits = [
+    ...paths.map((p) => ({
+      weight: Math.max(1, p.totalCourses || 1),
+      pct: Math.min(100, Math.max(0, Number(p.progressPercentage ?? 0))),
+      status: p.status,
+      deadline: p.deadline,
+    })),
+    ...courses.map((c) => ({
+      weight: 1,
+      pct: Math.min(100, Math.max(0, Number(c.progressPercentage ?? 0))),
+      status: c.status,
+      deadline: c.deadline,
+    })),
+  ];
 
-  // Compute proportional shares for the Donut chart so partial completion is accurately reflected
-  let completedShare = 0;
-  let overdueRemainingShare = 0;
-  let activeRemainingShare = 0;
+  const totalCoursesCount =
+    paths.reduce((sum, p) => sum + Math.max(0, p.totalCourses ?? 0), 0) +
+    courses.length;
+  const completedCoursesCount =
+    paths.reduce((sum, p) => sum + Math.max(0, p.completedCourses ?? 0), 0) +
+    courses.filter((c) => c.status === 'COMPLETED').length;
 
-  if (totalPrograms > 0) {
-    let sumCompleted = 0;
-    let sumOverdueRem = 0;
-    let sumActiveRem = 0;
+  const totalWeight = weightedUnits.reduce((sum, u) => sum + u.weight, 0);
+  const allProgramsCompleted =
+    totalPrograms > 0 && weightedUnits.every((u) => u.status === 'COMPLETED');
 
-    for (const item of allEnrollments) {
-      const pct = Math.min(100, Math.max(0, Number(item.progressPercentage ?? 0)));
-      const rem = 100 - pct;
-      sumCompleted += pct;
+  let rawCompletedShare = 0;
+  let rawOverdueRemShare = 0;
+
+  if (totalWeight > 0) {
+    let weightedCompleted = 0;
+    let weightedOverdueRem = 0;
+
+    for (const unit of weightedUnits) {
+      const rem = 100 - unit.pct;
+      weightedCompleted += unit.pct * unit.weight;
 
       const isOverdue =
-        item.status !== 'COMPLETED' &&
-        (item.status === 'OVERDUE' ||
-          formatDaysRemaining(item.deadline).tone === 'danger');
+        unit.status !== 'COMPLETED' &&
+        (unit.status === 'OVERDUE' ||
+          formatDaysRemaining(unit.deadline).tone === 'danger');
 
       if (isOverdue) {
-        sumOverdueRem += rem;
-      } else {
-        sumActiveRem += rem;
+        weightedOverdueRem += rem * unit.weight;
       }
     }
 
-    completedShare = sumCompleted / totalPrograms;
-    overdueRemainingShare = sumOverdueRem / totalPrograms;
-    activeRemainingShare = sumActiveRem / totalPrograms;
+    rawCompletedShare = weightedCompleted / totalWeight;
+    rawOverdueRemShare = weightedOverdueRem / totalWeight;
   }
 
-  const overallProgress = Math.round(completedShare);
+  const overallProgress =
+    totalPrograms === 0
+      ? 0
+      : allProgramsCompleted
+        ? 100
+        : rawCompletedShare > 0 && Math.round(rawCompletedShare) === 0
+          ? 1
+          : Math.min(99, Math.round(rawCompletedShare));
+
+  const overduePct =
+    rawOverdueRemShare > 0
+      ? Math.min(100 - overallProgress, Math.max(1, Math.round(rawOverdueRemShare)))
+      : 0;
+  const remainingOnTrackPct =
+    totalPrograms === 0 ? 0 : Math.max(0, 100 - overallProgress - overduePct);
 
   const donutSegments: DonutSegment[] = [
     {
       key: 'completed',
       label: 'Đã hoàn thành',
-      pct: completedShare,
+      pct: overallProgress,
       color: '#176552',
       dotClass: 'bg-[#176552]',
-      countText: `${completedPrograms} chương trình`,
+      renderOnRing: true,
     },
-    {
-      key: 'in-progress',
-      label: 'Đang theo học',
-      pct: activeRemainingShare,
-      color: '#88C9A8',
-      dotClass: 'bg-[#88C9A8]',
-      countText: `${inProgressPrograms} chương trình`,
-    },
-    ...(overduePrograms > 0 || overdueRemainingShare > 0
+    ...(overduePct > 0
       ? [
           {
             key: 'overdue',
-            label: 'Quá hạn',
-            pct: overdueRemainingShare,
+            label: 'Quá hạn chưa xong',
+            pct: overduePct,
             color: '#E05A5A',
             dotClass: 'bg-[#E05A5A]',
-            countText: `${overduePrograms} chương trình`,
+            renderOnRing: true,
+          },
+        ]
+      : []),
+    ...(totalPrograms === 0 || remainingOnTrackPct > 0 || overduePct === 0
+      ? [
+          {
+            key: 'remaining',
+            label: overduePct > 0 ? 'Còn lại trong hạn' : 'Chưa hoàn thành',
+            pct: remainingOnTrackPct,
+            color: '#E6ECE7',
+            dotClass: 'bg-[#DCE4DE] ring-1 ring-inset ring-[#B8C5BD]',
+            renderOnRing: false,
           },
         ]
       : []),
@@ -398,21 +441,15 @@ export default function LearnerProgressPage() {
   const skills = competency?.competencies ?? [];
 
   return (
-    <div className="space-y-4 sm:space-y-5">
-      {/* Compact Page Header */}
-      <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-semibold leading-snug tracking-tight text-[#15221C]">
-            Tiến độ học tập
-          </h1>
-          <p className="mt-0.5 text-xs sm:text-sm text-[#63726B]">
-            Biểu đồ tổng hợp tỷ lệ hoàn thành chương trình và điểm kỹ năng theo
-            vị trí của bạn.
-          </p>
-        </div>
+    <div className="space-y-5">
+      {/* Minimal Page Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#15221C]">
+          Tiến độ học tập
+        </h1>
 
         {user && (
-          <span className="inline-flex w-fit shrink-0 items-center rounded-md bg-[#ECEFE8] px-3 py-1 text-xs font-medium text-[#4B5A53]">
+          <span className="text-xs font-medium text-[#586760]">
             Vị trí: {POSITION_LABELS[user.position]}
           </span>
         )}
@@ -421,20 +458,17 @@ export default function LearnerProgressPage() {
       {/* Top Row: Donut Chart (5 cols) + Skill Vertical Bar Chart (7 cols) */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left 5 Cols: Donut Chart Card */}
-        <section className="lg:col-span-5 rounded-xl border border-[#E2E7DF] bg-white p-6 flex flex-col justify-between space-y-6">
-          <div>
-            <h2 className="text-base font-semibold text-[#15221C]">
-              Tổng quan tiến độ
-            </h2>
-            <p className="mt-0.5 text-xs text-[#6E7C75]">
-              Tỷ trọng hoàn thành trên {totalPrograms} chương trình được giao
-            </p>
-          </div>
+        <section className="lg:col-span-5 rounded-lg border border-[#E2E7DF] bg-white p-6 flex flex-col justify-between space-y-6">
+          <h2 className="text-base font-semibold text-[#15221C]">
+            Tổng quan tiến độ
+          </h2>
 
           <ProgressDonutChart
             overallPct={overallProgress}
             segments={donutSegments}
             hasPrograms={totalPrograms > 0}
+            completedCoursesCount={completedCoursesCount}
+            totalCoursesCount={totalCoursesCount}
           />
 
           <div className="grid grid-cols-3 divide-x divide-[#EBEEE8] border-t border-[#EBEEE8] pt-4 text-center">
@@ -460,25 +494,20 @@ export default function LearnerProgressPage() {
         </section>
 
         {/* Right 7 Cols: Vertical Bar Chart Card */}
-        <section className="lg:col-span-7 rounded-xl border border-[#E2E7DF] bg-white p-6 flex flex-col justify-between space-y-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className="text-base font-semibold text-[#15221C]">
-                Điểm kỹ năng theo vị trí
-              </h2>
-              <p className="mt-0.5 text-xs text-[#6E7C75]">
-                So sánh điểm đạt được với mức chuẩn yêu cầu ({requiredScore}%)
-              </p>
-            </div>
+        <section className="lg:col-span-7 rounded-lg border border-[#E2E7DF] bg-white p-6 flex flex-col justify-between space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-[#15221C]">
+              Điểm kỹ năng
+            </h2>
 
             {skills.length > 0 && (
               <div className="flex flex-wrap items-center gap-3 text-xs text-[#586760]">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-[#176552]" />
+                  <span className="h-2.5 w-2.5 bg-[#176552]" />
                   Đạt chuẩn
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-[#E59A28]" />
+                  <span className="h-2.5 w-2.5 bg-[#E59A28]" />
                   Cần củng cố
                 </span>
                 <span className="inline-flex items-center gap-1.5">
@@ -490,16 +519,13 @@ export default function LearnerProgressPage() {
           </div>
 
           {skills.length === 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-[#DCE3DA] bg-[#FAFBF9] px-6 py-10 text-center">
-              <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-lg bg-[#EEF4F0] text-[#176552]">
-                <Award className="h-5 w-5" strokeWidth={1.75} />
-              </div>
-              <p className="text-sm font-semibold text-[#15221C]">
-                Chưa có dữ liệu biểu đồ kỹ năng
-              </p>
-              <p className="mt-1 max-w-sm text-xs text-[#6E7C75]">
-                Hoàn thành các bài kiểm tra trong khóa học để hiển thị cột điểm
-                cho từng nhóm kỹ năng tại đây.
+            <div className="flex flex-1 flex-col items-center justify-center border border-dashed border-[#DCE3DA] bg-[#FAFBF9] px-6 py-10 text-center">
+              <Award
+                className="mb-2 h-5 w-5 text-[#76857E]"
+                strokeWidth={1.75}
+              />
+              <p className="text-sm font-medium text-[#586760]">
+                Chưa có dữ liệu điểm kỹ năng
               </p>
             </div>
           ) : (
@@ -509,21 +535,16 @@ export default function LearnerProgressPage() {
       </div>
 
       {/* Bottom Row: Clean Assigned Programs List */}
-      <section className="space-y-3.5">
-        <div className="flex items-end justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold text-[#15221C]">
-              Chi tiết từng chương trình
-            </h2>
-            <p className="text-xs text-[#6A7871]">
-              Nhấn vào lộ trình hoặc khóa học bất kỳ để tiếp tục học
-            </p>
-          </div>
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-base font-semibold text-[#15221C]">
+            Chi tiết chương trình
+          </h2>
           <Link
             href="/my-learning"
             className="inline-flex items-center gap-1 text-xs font-semibold text-[#176552] hover:underline"
           >
-            Mở Khóa học của tôi
+            Khóa học của tôi
             <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
           </Link>
         </div>
@@ -531,44 +552,47 @@ export default function LearnerProgressPage() {
         {totalPrograms === 0 ? (
           <EmptyState
             icon={<Compass className="h-5 w-5" strokeWidth={1.75} />}
-            title="Chưa có chương trình học nào được giao"
-            description="Khi bộ phận Nhân sự phân công lộ trình hoặc khóa học mới, danh sách sẽ hiển thị tại đây."
+            title="Chưa có chương trình học nào"
           />
         ) : (
-          <div className="divide-y divide-[#EBEEE8] overflow-hidden rounded-xl border border-[#E2E7DF] bg-white">
+          <div className="divide-y divide-[#EBEEE8] border-y border-[#E2E7DF] bg-white">
             {paths.map((p) => {
               const due = formatDaysRemaining(p.deadline);
               const isCompleted = p.status === 'COMPLETED';
               const isOverdue = p.status === 'OVERDUE' || due.tone === 'danger';
+              const pct = Math.min(
+                100,
+                Math.max(0, Math.round(p.progressPercentage ?? 0)),
+              );
 
               return (
                 <Link
                   key={p.enrollmentId}
                   href={`/learning-paths/${p.pathId}`}
-                  className="flex flex-col gap-4 p-5 transition-colors hover:bg-[#F8FAF8] sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-[#F8FAF8] sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <div className="flex min-w-0 items-start gap-3.5">
-                    <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#EEF4F0] text-[#176552]">
-                      {isCompleted ? (
-                        <CheckCircle2 className="h-5 w-5" strokeWidth={1.75} />
-                      ) : (
-                        <Compass className="h-5 w-5" strokeWidth={1.75} />
-                      )}
-                    </span>
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    {isCompleted ? (
+                      <CheckCircle2
+                        className="h-4 w-4 shrink-0 text-[#176552]"
+                        strokeWidth={1.75}
+                      />
+                    ) : (
+                      <Compass
+                        className="h-4 w-4 shrink-0 text-[#176552]"
+                        strokeWidth={1.75}
+                      />
+                    )}
 
-                    <div className="min-w-0 space-y-1">
-                      <span className="inline-block text-[11px] font-semibold uppercase tracking-wide text-[#176552]">
-                        Lộ trình đào tạo
-                      </span>
-                      <h3 className="truncate text-[15px] font-semibold text-[#15221C]">
+                    <div className="min-w-0">
+                      <h3 className="truncate text-sm sm:text-[15px] font-semibold text-[#15221C]">
                         {p.title}
                       </h3>
-                      <p className="text-xs text-[#6E7C75]">
-                        Đã xong {p.completedCourses}/{p.totalCourses} khóa học
-                        {' · '}
+                      <p className="mt-0.5 text-xs text-[#6E7C75] tabular-nums">
+                        {p.completedCourses}/{p.totalCourses} khóa ·{' '}
                         {isCompleted ? (
                           <span className="font-medium text-[#145343]">
-                            Đã hoàn thành
+                            Hoàn thành
                           </span>
                         ) : (
                           <span
@@ -583,20 +607,16 @@ export default function LearnerProgressPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3 sm:w-52 sm:shrink-0">
-                    <div className="flex-1 space-y-1.5">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-[#6E7C75]">Tiến độ</span>
-                        <span className="font-semibold text-[#15221C] tabular-nums">
-                          {Math.round(p.progressPercentage)}%
-                        </span>
-                      </div>
-                      <ProgressBar
-                        value={p.progressPercentage}
-                        size="sm"
-                        tone={isCompleted ? 'success' : 'accent'}
+                  <div className="flex items-center gap-3 sm:w-48 sm:shrink-0">
+                    <div className="h-1.5 flex-1 overflow-hidden bg-[#EAEFE8]">
+                      <div
+                        className="h-full bg-[#176552] transition-all duration-500"
+                        style={{ width: `${pct}%` }}
                       />
                     </div>
+                    <span className="w-9 text-right text-xs font-semibold text-[#15221C] tabular-nums">
+                      {pct}%
+                    </span>
                     <ChevronRight
                       className="h-4 w-4 shrink-0 text-[#8A9891]"
                       strokeWidth={1.75}
@@ -610,45 +630,43 @@ export default function LearnerProgressPage() {
               const due = formatDaysRemaining(c.deadline);
               const isCompleted = c.status === 'COMPLETED';
               const isOverdue = c.status === 'OVERDUE' || due.tone === 'danger';
+              const pct = Math.min(
+                100,
+                Math.max(0, Math.round(c.progressPercentage ?? 0)),
+              );
 
               return (
                 <Link
                   key={c.enrollmentId}
                   href={`/courses/${c.courseId}`}
-                  className="flex flex-col gap-4 p-5 transition-colors hover:bg-[#F8FAF8] sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-[#F8FAF8] sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <div className="flex min-w-0 items-start gap-3.5">
-                    <span
-                      className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
-                        isCompleted
-                          ? 'bg-[#EEF4F0] text-[#176552]'
-                          : 'bg-[#F1F3EE] text-[#4B5A53]'
-                      }`}
-                    >
-                      {isCompleted ? (
-                        <CheckCircle2 className="h-5 w-5" strokeWidth={1.75} />
-                      ) : (
-                        <BookOpen className="h-5 w-5" strokeWidth={1.75} />
-                      )}
-                    </span>
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    {isCompleted ? (
+                      <CheckCircle2
+                        className="h-4 w-4 shrink-0 text-[#176552]"
+                        strokeWidth={1.75}
+                      />
+                    ) : (
+                      <BookOpen
+                        className="h-4 w-4 shrink-0 text-[#586760]"
+                        strokeWidth={1.75}
+                      />
+                    )}
 
-                    <div className="min-w-0 space-y-1">
-                      <span className="inline-block text-[11px] font-semibold uppercase tracking-wide text-[#6A7871]">
-                        Khóa học chuyên đề
-                      </span>
-                      <h3 className="truncate text-[15px] font-semibold text-[#15221C]">
+                    <div className="min-w-0">
+                      <h3 className="truncate text-sm sm:text-[15px] font-semibold text-[#15221C]">
                         {c.title}
                       </h3>
-                      <p className="text-xs text-[#6E7C75]">
+                      <p className="mt-0.5 text-xs text-[#6E7C75] tabular-nums">
                         {c.totalModules !== undefined && (
                           <>
-                            Đã xong {c.completedModules ?? 0}/{c.totalModules}{' '}
-                            học phần ·{' '}
+                            {c.completedModules ?? 0}/{c.totalModules} phần ·{' '}
                           </>
                         )}
                         {isCompleted ? (
                           <span className="font-medium text-[#145343]">
-                            Đã hoàn thành
+                            Hoàn thành
                           </span>
                         ) : (
                           <span
@@ -663,20 +681,16 @@ export default function LearnerProgressPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3 sm:w-52 sm:shrink-0">
-                    <div className="flex-1 space-y-1.5">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-[#6E7C75]">Tiến độ</span>
-                        <span className="font-semibold text-[#15221C] tabular-nums">
-                          {Math.round(c.progressPercentage)}%
-                        </span>
-                      </div>
-                      <ProgressBar
-                        value={c.progressPercentage}
-                        size="sm"
-                        tone={isCompleted ? 'success' : 'accent'}
+                  <div className="flex items-center gap-3 sm:w-48 sm:shrink-0">
+                    <div className="h-1.5 flex-1 overflow-hidden bg-[#EAEFE8]">
+                      <div
+                        className="h-full bg-[#176552] transition-all duration-500"
+                        style={{ width: `${pct}%` }}
                       />
                     </div>
+                    <span className="w-9 text-right text-xs font-semibold text-[#15221C] tabular-nums">
+                      {pct}%
+                    </span>
                     <ChevronRight
                       className="h-4 w-4 shrink-0 text-[#8A9891]"
                       strokeWidth={1.75}

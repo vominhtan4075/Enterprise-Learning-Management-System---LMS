@@ -23,7 +23,7 @@ export interface NavItemConfig {
 
 export const NAV_ITEMS: NavItemConfig[] = [
   {
-    label: 'Tổng quan',
+    label: 'Trang chủ',
     href: '/dashboard',
     icon: 'dashboard',
     roles: ['EMPLOYEE', 'TRAINER', 'HR', 'ADMIN'],

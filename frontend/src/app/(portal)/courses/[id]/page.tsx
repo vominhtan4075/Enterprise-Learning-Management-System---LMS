@@ -29,6 +29,7 @@ import {
   getYoutubeEmbedUrl,
 } from '@/lib/formatters';
 import { coursesService } from '@/services/courses.service';
+import { learningPathsService } from '@/services/learning-paths.service';
 import { progressService } from '@/services/progress.service';
 import { quizzesService } from '@/services/quizzes.service';
 import type {
@@ -50,10 +51,12 @@ function ClassroomInner() {
   const searchParams = useSearchParams();
   const requestedLessonId = searchParams.get('lessonId');
   const requestedQuizId = searchParams.get('quizId');
+  const requestedPathId = searchParams.get('pathId');
   const { user } = useAuth();
   const { success, error: showError } = useToast();
 
   const [course, setCourse] = useState<CourseDetail | null>(null);
+  const [autoPathId, setAutoPathId] = useState<string | null>(null);
   const [loadingCourse, setLoadingCourse] = useState(true);
   const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
   const [selectedQuizId, setSelectedQuizId] = useState<string | null>(null);
@@ -73,6 +76,64 @@ function ClassroomInner() {
   const canEdit =
     user?.role === 'ADMIN' ||
     (user?.role === 'TRAINER' && course?.createdById === user.id);
+
+  useEffect(() => {
+    if (requestedPathId || !isEmployee) {
+      return;
+    }
+
+    let active = true;
+    progressService
+      .getMyProgress()
+      .then(async (prog) => {
+        if (!active) return;
+        const isStandalone = (prog.courses ?? []).some(
+          (c) => c.courseId === params.id,
+        );
+        if (isStandalone) {
+          setAutoPathId(null);
+          return;
+        }
+
+        const userPaths = prog.paths ?? [];
+        if (userPaths.length === 1) {
+          setAutoPathId(userPaths[0].pathId);
+          return;
+        }
+
+        if (userPaths.length > 1) {
+          const details = await Promise.all(
+            userPaths.map((p) =>
+              learningPathsService.getById(p.pathId).catch(() => null),
+            ),
+          );
+          if (!active) return;
+          const matched = details.find((d) =>
+            d?.pathCourses.some((pc) => pc.courseId === params.id),
+          );
+          setAutoPathId(matched?.id ?? userPaths[0].pathId);
+        }
+      })
+      .catch(() => {
+        // fallback gracefully
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [requestedPathId, isEmployee, params.id]);
+
+  const resolvedPathId = requestedPathId || autoPathId;
+  const backHref = resolvedPathId
+    ? `/learning-paths/${resolvedPathId}`
+    : isEmployee
+      ? '/my-learning'
+      : '/courses';
+  const backLabel = resolvedPathId
+    ? 'Quay về lộ trình'
+    : isEmployee
+      ? 'Khóa học của tôi'
+      : 'Kho khóa học';
 
   const selectLesson = useCallback((lessonId: string) => {
     setSelectedQuizId(null);
@@ -310,8 +371,8 @@ function ClassroomInner() {
           title="Không tìm thấy khóa học hoặc chưa được ghi danh"
           description="Vui lòng kiểm tra lại danh sách khóa học được phân công."
           action={
-            <Link href={isEmployee ? '/my-learning' : '/courses'}>
-              <Button variant="secondary">Quay lại danh sách</Button>
+            <Link href={backHref}>
+              <Button variant="secondary">{backLabel}</Button>
             </Link>
           }
         />
@@ -415,11 +476,11 @@ function ClassroomInner() {
         <div className="shrink-0 border-b border-[var(--border-default)] px-4 py-3.5 space-y-2">
           <div className="flex items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
             <Link
-              href={isEmployee ? '/my-learning' : '/courses'}
+              href={backHref}
               className="inline-flex items-center gap-1 font-medium hover:text-[var(--accent)]"
             >
               <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
-              {isEmployee ? 'Khóa học của tôi' : 'Kho khóa học'}
+              {backLabel}
             </Link>
             <div className="flex items-center gap-2">
               <span className="font-mono text-[11px] text-[var(--text-muted)]">
@@ -646,14 +707,14 @@ function ClassroomInner() {
           {isEmployee && course.state === 'LOCKED' ? (
             <EmptyState
               icon={<Lock className="h-5 w-5" strokeWidth={1.75} />}
-              title="Khóa học đang bị khóa theo lộ trình (BR-02)"
+              title="Khóa học chưa được mở khóa"
               description={
                 course.lockedReason ||
                 'Bạn cần hoàn thành đầy đủ các khóa học và bài kiểm tra ở các chặng phía trước trong lộ trình trước khi học khóa học này.'
               }
               action={
-                <Link href="/my-learning">
-                  <Button variant="secondary">Quay về Khóa học của tôi</Button>
+                <Link href={backHref}>
+                  <Button variant="secondary">{backLabel}</Button>
                 </Link>
               }
             />
@@ -719,7 +780,11 @@ function ClassroomInner() {
                       Đã hết lượt làm bài ({quizMaxAttempts}/{quizMaxAttempts})
                     </Badge>
                   ) : (
-                    <Link href={`/quizzes/${selectedQuizBrief.id}?start=1`}>
+                    <Link
+                      href={`/quizzes/${selectedQuizBrief.id}?start=1${
+                        resolvedPathId ? `&pathId=${resolvedPathId}` : ''
+                      }`}
+                    >
                       <Button
                         size="md"
                         disabled={Boolean(
