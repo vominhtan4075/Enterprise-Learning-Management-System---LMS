@@ -44,7 +44,7 @@ export default function LearningPathDetailPage() {
   );
   const [availableCourses, setAvailableCourses] = useState<CourseSummary[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState('');
-  const [collapsedStepIds, setCollapsedStepIds] = useState<
+  const [expandedStepIds, setExpandedStepIds] = useState<
     Record<string, boolean>
   >({});
   const [loading, setLoading] = useState(true);
@@ -53,8 +53,8 @@ export default function LearningPathDetailPage() {
   const isEmployee = user?.role === 'EMPLOYEE';
   const canEditStructure = user?.role === 'HR' || user?.role === 'ADMIN';
 
-  const toggleStepCollapse = (id: string) => {
-    setCollapsedStepIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  const toggleStepExpand = (id: string) => {
+    setExpandedStepIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
   const loadData = useCallback(async () => {
@@ -189,8 +189,6 @@ export default function LearningPathDetailPage() {
   const completedSteps = path.pathCourses.filter(
     (pc) => pc.course.state === 'COMPLETED',
   ).length;
-  const stepPct =
-    totalSteps > 0 ? Math.round((completedSteps / totalSteps) * 100) : 0;
 
   // ===========================================================================
   // 1. LEARNER VIEW: Editorial Hairline Syllabus (No Rounded Card Boxes)
@@ -198,8 +196,14 @@ export default function LearningPathDetailPage() {
   if (isEmployee) {
     return (
       <div className="mx-auto max-w-4xl">
-
         {/* Crisp Architectural Header */}
+        <header className="border-b border-[#CFD8D0] pb-4">
+          <div className="mt-2 flex flex-wrap items-baseline justify-between gap-3">
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#15221C]">
+              {path.title}
+            </h1>
+          </div>
+        </header>
 
         {/* Continuous Hairline Syllabus List */}
         {totalSteps === 0 ? (
@@ -213,12 +217,8 @@ export default function LearningPathDetailPage() {
               const isDone = c.state === 'COMPLETED';
               const isUnlocked = c.state === 'UNLOCKED';
               const isLocked = !isDone && !isUnlocked;
-              const isCollapsed = Boolean(collapsedStepIds[pc.id]);
+              const isCollapsed = !expandedStepIds[pc.id];
               const modules = c.modules ?? [];
-              const lessonCount = modules.reduce(
-                (sum, m) => sum + (m.lessons?.length ?? 0),
-                0,
-              );
               const stepNumber = String(pc.stepOrder).padStart(2, '0');
 
               return (
@@ -234,7 +234,7 @@ export default function LearningPathDetailPage() {
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <button
                       type="button"
-                      onClick={() => toggleStepCollapse(pc.id)}
+                      onClick={() => toggleStepExpand(pc.id)}
                       className="flex min-w-0 flex-1 items-start gap-4 text-left cursor-pointer group"
                     >
                       {/* Tabular Step Index */}
@@ -423,7 +423,7 @@ export default function LearningPathDetailPage() {
             <div className="divide-y divide-[var(--border-default)] border-b border-[var(--border-default)]">
               {path.pathCourses.map((pc, idx) => {
                 const c = pc.course;
-                const isCollapsed = Boolean(collapsedStepIds[pc.id]);
+                const isCollapsed = !expandedStepIds[pc.id];
                 const modules = c.modules ?? [];
 
                 return (
@@ -431,7 +431,7 @@ export default function LearningPathDetailPage() {
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <button
                         type="button"
-                        onClick={() => toggleStepCollapse(pc.id)}
+                        onClick={() => toggleStepExpand(pc.id)}
                         className="flex min-w-0 flex-1 items-center gap-3.5 text-left cursor-pointer group"
                       >
                         <span className="w-6 shrink-0 font-mono text-sm font-semibold text-[var(--accent)] tabular-nums">

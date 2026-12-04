@@ -82,12 +82,12 @@ export default function CourseBuilderStudioPage() {
   const [dayEnd, setDayEnd] = useState('');
   const [savingModule, setSavingModule] = useState(false);
   const [deletingModuleId, setDeletingModuleId] = useState<string | null>(null);
-  const [collapsedModuleIds, setCollapsedModuleIds] = useState<
+  const [expandedModuleIds, setExpandedModuleIds] = useState<
     Record<string, boolean>
   >({});
 
-  const toggleModuleCollapse = (moduleId: string) => {
-    setCollapsedModuleIds((prev) => ({
+  const toggleModuleExpand = (moduleId: string) => {
+    setExpandedModuleIds((prev) => ({
       ...prev,
       [moduleId]: !prev[moduleId],
     }));
@@ -217,12 +217,13 @@ export default function CourseBuilderStudioPage() {
         });
         success('Đã cập nhật học phần.');
       } else {
-        await coursesService.createModule(course.id, {
+        const created = await coursesService.createModule(course.id, {
           title: modTitle.trim(),
           description: modDesc.trim() || undefined,
           dayStart: dayStart ? Number(dayStart) : undefined,
           dayEnd: dayEnd ? Number(dayEnd) : undefined,
         });
+        setExpandedModuleIds((prev) => ({ ...prev, [created.id]: true }));
         success('Đã thêm học phần mới.');
       }
       setModuleModalOpen(false);
@@ -549,13 +550,13 @@ export default function CourseBuilderStudioPage() {
                 variant="secondary"
                 size="sm"
                 onClick={() => {
-                  const allCollapsed = course.modules.every(
-                    (m) => collapsedModuleIds[m.id],
+                  const allExpanded = course.modules.every(
+                    (m) => expandedModuleIds[m.id],
                   );
-                  if (allCollapsed) {
-                    setCollapsedModuleIds({});
+                  if (allExpanded) {
+                    setExpandedModuleIds({});
                   } else {
-                    setCollapsedModuleIds(
+                    setExpandedModuleIds(
                       Object.fromEntries(
                         course.modules.map((m) => [m.id, true]),
                       ),
@@ -563,9 +564,9 @@ export default function CourseBuilderStudioPage() {
                   }
                 }}
               >
-                {course.modules.every((m) => collapsedModuleIds[m.id])
-                  ? 'Mở rộng tất cả'
-                  : 'Thu gọn tất cả'}
+                {course.modules.every((m) => expandedModuleIds[m.id])
+                  ? 'Thu gọn tất cả'
+                  : 'Mở rộng tất cả'}
               </Button>
             )}
             <Button
@@ -587,7 +588,7 @@ export default function CourseBuilderStudioPage() {
           />
         ) : (
           course.modules.map((mod, modIdx) => {
-            const isCollapsed = Boolean(collapsedModuleIds[mod.id]);
+            const isCollapsed = !expandedModuleIds[mod.id];
             return (
               <section
                 key={mod.id}
@@ -602,7 +603,7 @@ export default function CourseBuilderStudioPage() {
                 >
                   <button
                     type="button"
-                    onClick={() => toggleModuleCollapse(mod.id)}
+                    onClick={() => toggleModuleExpand(mod.id)}
                     className="flex min-w-0 flex-1 items-start gap-2.5 text-left cursor-pointer group"
                     title={
                       isCollapsed ? 'Mở rộng học phần' : 'Thu gọn học phần'
