@@ -9,6 +9,8 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   ClipboardCheck,
   Clock,
   Download,
@@ -71,6 +73,16 @@ function ClassroomInner() {
 
   const [quizDetail, setQuizDetail] = useState<QuizForTaking | null>(null);
   const [loadingQuizDetail, setLoadingQuizDetail] = useState(false);
+  const [expandedModuleIds, setExpandedModuleIds] = useState<
+    Record<string, boolean>
+  >({});
+
+  const toggleModuleExpand = (moduleId: string) => {
+    setExpandedModuleIds((prev) => ({
+      ...prev,
+      [moduleId]: !prev[moduleId],
+    }));
+  };
 
   const isEmployee = user?.role === 'EMPLOYEE';
   const canEdit =
@@ -138,6 +150,7 @@ function ClassroomInner() {
   const selectLesson = useCallback((lessonId: string) => {
     setSelectedQuizId(null);
     setSelectedLessonId(lessonId);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
   const selectQuiz = useCallback((quizId: string) => {
@@ -536,165 +549,194 @@ function ClassroomInner() {
         </div>
 
         {/* Modules & Lessons List */}
-        <div className="flex-1 space-y-3 overflow-y-auto px-2.5 py-3">
+        <div className="flex-1 space-y-1.5 overflow-y-auto px-2.5 py-3">
           {course.modules.map((mod) => {
             const modLocked = isEmployee && mod.state === 'LOCKED';
+            const isExpanded = Boolean(expandedModuleIds[mod.id]);
+            const hasActiveItem =
+              mod.lessons.some(
+                (l) => !selectedQuizId && selectedLessonId === l.id,
+              ) || Boolean(mod.quiz && selectedQuizId === mod.quiz.id);
+
             return (
               <div key={mod.id} className="space-y-1">
-                <div className="flex items-center justify-between gap-2 px-2 pb-0.5">
-                  <div className="min-w-0">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] leading-tight">
-                      Học phần {mod.moduleOrder}
-                      {mod.dayStart && mod.dayEnd
-                        ? ` · Ngày ${mod.dayStart}-${mod.dayEnd}`
-                        : ''}
-                    </p>
-                    <h3 className="truncate text-[13px] font-semibold text-[var(--text-primary)] leading-snug">
-                      {mod.title}
-                    </h3>
+                <button
+                  type="button"
+                  onClick={() => toggleModuleExpand(mod.id)}
+                  className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                    hasActiveItem && !isExpanded
+                      ? 'bg-white ring-1 ring-inset ring-[var(--border-strong)]'
+                      : 'hover:bg-white/80'
+                  }`}
+                >
+                  <div className="flex min-w-0 items-start gap-2">
+                    <span className="mt-0.5 shrink-0 text-[var(--text-muted)]">
+                      {isExpanded ? (
+                        <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      ) : (
+                        <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] leading-tight">
+                        Học phần {mod.moduleOrder} · {mod.lessons.length} bài
+                      </p>
+                      <h3 className="truncate text-[13px] font-semibold text-[var(--text-primary)] leading-snug">
+                        {mod.title}
+                      </h3>
+                    </div>
                   </div>
-                  {mod.state === 'COMPLETED' && (
+
+                  {mod.state === 'COMPLETED' ? (
                     <CheckCircle2
                       className="h-3.5 w-3.5 shrink-0 text-emerald-600"
                       strokeWidth={1.75}
                     />
-                  )}
-                  {modLocked && (
+                  ) : modLocked ? (
                     <Lock
                       className="h-3.5 w-3.5 shrink-0 text-slate-400"
                       strokeWidth={1.75}
                     />
-                  )}
-                </div>
+                  ) : null}
+                </button>
 
-                <div className="space-y-0.5">
-                  {mod.lessons.map((les) => {
-                    const locked = isEmployee && les.state === 'LOCKED';
-                    const done = les.state === 'COMPLETED' || les.isCompleted;
-                    const selected =
-                      !selectedQuizId && selectedLessonId === les.id;
+                {isExpanded && (
+                  <div className="space-y-0.5 pl-2">
+                    {mod.lessons.map((les) => {
+                      const locked = isEmployee && les.state === 'LOCKED';
+                      const done = les.state === 'COMPLETED' || les.isCompleted;
+                      const selected =
+                        !selectedQuizId && selectedLessonId === les.id;
 
-                    return (
-                      <button
-                        key={les.id}
-                        type="button"
-                        disabled={locked}
-                        title={
-                          locked ? les.lockedReason || 'Đang khóa' : les.title
-                        }
-                        onClick={() => selectLesson(les.id)}
-                        className={`flex w-full items-start gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors ${locked
-                          ? 'cursor-not-allowed opacity-55 text-slate-500'
-                          : selected
-                            ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent-text)] cursor-pointer'
-                            : 'text-[var(--text-primary)] hover:bg-white/80 cursor-pointer'
-                          }`}
-                      >
-                        <span className="mt-0.5 shrink-0">
-                          {locked ? (
-                            <Lock className="h-3.5 w-3.5" strokeWidth={1.75} />
-                          ) : done ? (
-                            <CheckCircle2
-                              className="h-3.5 w-3.5 text-emerald-600"
-                              strokeWidth={1.75}
-                            />
-                          ) : les.contentType === 'VIDEO' ? (
-                            <Video className="h-3.5 w-3.5" strokeWidth={1.75} />
-                          ) : (
-                            <FileText className="h-3.5 w-3.5" strokeWidth={1.75} />
-                          )}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="line-clamp-2 text-[13px] leading-snug">
-                            {les.lessonOrder}. {les.title}
-                          </p>
-                          <p className="text-[11px] leading-tight text-[var(--text-muted)]">
-                            {CONTENT_TYPE_LABELS[les.contentType]} ·{' '}
-                            {les.durationMinutes} phút
-                            {!les.isRequired ? ' · Tự chọn' : ''}
-                          </p>
-                          {locked && les.lockedReason && (
-                            <p className="mt-0.5 text-[11px] text-amber-700">
-                              {les.lockedReason}
-                            </p>
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })}
-
-                  {/* Module Quiz Entry */}
-                  {mod.quiz && (mod.quiz.isPublished || !isEmployee) && (
-                    <div className="mt-1">
-                      {isEmployee && mod.quiz.state === 'LOCKED' ? (
-                        <div className="rounded-md border border-dashed border-[var(--border-strong)] bg-white/55 px-2.5 py-1.5 space-y-0.5 text-xs text-slate-500">
-                          <div className="flex items-center gap-1.5 font-medium">
-                            <Lock
-                              className="h-3.5 w-3.5 shrink-0"
-                              strokeWidth={1.75}
-                            />
-                            <span className="truncate">{mod.quiz.title}</span>
-                          </div>
-                          {mod.quiz.lockedReason && (
-                            <p className="text-[11px] text-amber-700">
-                              {mod.quiz.lockedReason}
-                            </p>
-                          )}
-                        </div>
-                      ) : (
+                      return (
                         <button
+                          key={les.id}
                           type="button"
-                          onClick={() => selectQuiz(mod.quiz!.id)}
-                          className={`flex w-full items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-left text-xs transition-colors cursor-pointer ${
-                            selectedQuizId === mod.quiz.id
-                              ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-semibold text-[var(--accent-text)]'
-                              : 'border-dashed border-[var(--border-strong)] bg-white/75 text-[var(--text-primary)] hover:bg-white'
+                          disabled={locked}
+                          title={
+                            locked ? les.lockedReason || 'Đang khóa' : les.title
+                          }
+                          onClick={() => selectLesson(les.id)}
+                          className={`flex w-full items-start gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors ${
+                            locked
+                              ? 'cursor-not-allowed opacity-55 text-slate-500'
+                              : selected
+                                ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent-text)] cursor-pointer'
+                                : 'text-[var(--text-primary)] hover:bg-white/80 cursor-pointer'
                           }`}
                         >
-                          <span className="flex min-w-0 items-start gap-1.5">
-                            {mod.quiz.state === 'COMPLETED' ? (
+                          <span className="mt-0.5 shrink-0">
+                            {locked ? (
+                              <Lock className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            ) : done ? (
                               <CheckCircle2
-                                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600"
+                                className="h-3.5 w-3.5 text-emerald-600"
+                                strokeWidth={1.75}
+                              />
+                            ) : les.contentType === 'VIDEO' ? (
+                              <Video
+                                className="h-3.5 w-3.5"
                                 strokeWidth={1.75}
                               />
                             ) : (
-                              <ClipboardCheck
-                                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)]"
+                              <FileText
+                                className="h-3.5 w-3.5"
                                 strokeWidth={1.75}
                               />
                             )}
-                            <span className="min-w-0">
-                              <span className="block truncate font-semibold">
-                                {mod.quiz.title}
-                              </span>
-                              <span className="block text-[11px] font-normal text-[var(--text-muted)]">
-                                Bài kiểm tra ·{' '}
-                                {mod.quiz.timeLimitMin &&
-                                mod.quiz.timeLimitMin > 0
-                                  ? `${mod.quiz.timeLimitMin} phút`
-                                  : 'Không giới hạn'}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="line-clamp-2 text-[13px] leading-snug">
+                              {les.lessonOrder}. {les.title}
+                            </p>
+                            <p className="text-[11px] leading-tight text-[var(--text-muted)]">
+                              {CONTENT_TYPE_LABELS[les.contentType]} ·{' '}
+                              {les.durationMinutes} phút
+                              {!les.isRequired ? ' · Tự chọn' : ''}
+                            </p>
+                            {locked && les.lockedReason && (
+                              <p className="mt-0.5 text-[11px] text-amber-700">
+                                {les.lockedReason}
+                              </p>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+
+                    {/* Module Quiz Entry */}
+                    {mod.quiz && (mod.quiz.isPublished || !isEmployee) && (
+                      <div className="mt-1">
+                        {isEmployee && mod.quiz.state === 'LOCKED' ? (
+                          <div className="rounded-md border border-dashed border-[var(--border-strong)] bg-white/55 px-2.5 py-1.5 space-y-0.5 text-xs text-slate-500">
+                            <div className="flex items-center gap-1.5 font-medium">
+                              <Lock
+                                className="h-3.5 w-3.5 shrink-0"
+                                strokeWidth={1.75}
+                              />
+                              <span className="truncate">{mod.quiz.title}</span>
+                            </div>
+                            {mod.quiz.lockedReason && (
+                              <p className="text-[11px] text-amber-700">
+                                {mod.quiz.lockedReason}
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => selectQuiz(mod.quiz!.id)}
+                            className={`flex w-full items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-left text-xs transition-colors cursor-pointer ${
+                              selectedQuizId === mod.quiz.id
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-semibold text-[var(--accent-text)]'
+                                : 'border-dashed border-[var(--border-strong)] bg-white/75 text-[var(--text-primary)] hover:bg-white'
+                            }`}
+                          >
+                            <span className="flex min-w-0 items-start gap-1.5">
+                              {mod.quiz.state === 'COMPLETED' ? (
+                                <CheckCircle2
+                                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600"
+                                  strokeWidth={1.75}
+                                />
+                              ) : (
+                                <ClipboardCheck
+                                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)]"
+                                  strokeWidth={1.75}
+                                />
+                              )}
+                              <span className="min-w-0">
+                                <span className="block truncate font-semibold">
+                                  {mod.quiz.title}
+                                </span>
+                                <span className="block text-[11px] font-normal text-[var(--text-muted)]">
+                                  Bài kiểm tra ·{' '}
+                                  {mod.quiz.timeLimitMin &&
+                                  mod.quiz.timeLimitMin > 0
+                                    ? `${mod.quiz.timeLimitMin} phút`
+                                    : 'Không giới hạn'}
+                                </span>
                               </span>
                             </span>
-                          </span>
-                          <Badge
-                            tone={
-                              mod.quiz.state === 'COMPLETED'
-                                ? 'success'
-                                : 'accent'
-                            }
-                            className="shrink-0"
-                          >
-                            {mod.quiz.state === 'COMPLETED'
-                              ? 'Đã đạt'
-                              : isEmployee
-                                ? 'Kiểm tra'
-                                : 'Xem đề'}
-                          </Badge>
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
+                            <Badge
+                              tone={
+                                mod.quiz.state === 'COMPLETED'
+                                  ? 'success'
+                                  : 'accent'
+                              }
+                              className="shrink-0"
+                            >
+                              {mod.quiz.state === 'COMPLETED'
+                                ? 'Đã đạt'
+                                : isEmployee
+                                  ? 'Kiểm tra'
+                                  : 'Xem đề'}
+                            </Badge>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}
@@ -702,8 +744,8 @@ function ClassroomInner() {
       </aside>
 
       {/* Right Column: Quiz Basic Info OR Open Lesson Content */}
-      <section className="min-w-0 flex-1">
-        <div className="mx-auto w-full max-w-6xl px-5 py-5 sm:px-7 lg:px-9 space-y-4">
+      <section className="relative flex min-w-0 flex-1 flex-col">
+        <div className="mx-auto w-full max-w-6xl flex-1 px-5 pt-5 pb-8 sm:px-7 lg:px-9 space-y-4">
           {isEmployee && course.state === 'LOCKED' ? (
             <EmptyState
               icon={<Lock className="h-5 w-5" strokeWidth={1.75} />}
@@ -1029,14 +1071,14 @@ function ClassroomInner() {
                       <iframe
                         src={pdfBlobUrl}
                         title={lessonDetail.title}
-                        className="h-[78vh] min-h-[640px] w-full rounded-xl border border-[var(--border-default)] bg-white"
+                        className="h-[calc(100vh-13.5rem)] min-h-[520px] w-full rounded-xl border border-[var(--border-default)] bg-white"
                       />
                     </>
                   ) : lessonDetail.contentUrl?.startsWith('http') ? (
                     <iframe
                       src={lessonDetail.contentUrl}
                       title={lessonDetail.title}
-                      className="h-[78vh] min-h-[640px] w-full rounded-xl border border-[var(--border-default)] bg-white"
+                      className="h-[calc(100vh-13.5rem)] min-h-[520px] w-full rounded-xl border border-[var(--border-default)] bg-white"
                     />
                   ) : (
                     <p className="py-12 text-center text-sm text-[var(--text-muted)]">
@@ -1055,94 +1097,101 @@ function ClassroomInner() {
                   </ReactMarkdown>
                 </article>
               )}
-
-              {/* Bottom Lesson Complete & Prev/Next Bar */}
-              {(isEmployee ||
-                prevLesson ||
-                nextLesson ||
-                canOpenModuleQuizFromLesson) && (
-                <div className="grid grid-cols-1 gap-3 border-t border-[var(--border-default)] pt-4 sm:grid-cols-3 sm:items-center">
-                  <div className="flex justify-center sm:justify-start">
-                    {prevLesson && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={!canOpenPrev}
-                        onClick={() => selectLesson(prevLesson.id)}
-                        leftIcon={
-                          <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
-                        }
-                      >
-                        Bài trước
-                      </Button>
-                    )}
-                  </div>
-
-                  <div className="flex justify-center">
-                    {isEmployee &&
-                      (lessonDetail.isCompleted ||
-                        lessonDetail.state === 'COMPLETED' ? (
-                        <span className="inline-flex h-9 items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-3.5 text-xs font-semibold text-emerald-700">
-                          <CheckCircle2
-                            className="h-4 w-4"
-                            strokeWidth={1.75}
-                          />
-                          Đã hoàn thành bài học
-                        </span>
-                      ) : (
-                        <Button
-                          size="sm"
-                          onClick={handleCompleteLesson}
-                          loading={completing}
-                        >
-                          <CheckCircle2
-                            className="h-4 w-4"
-                            strokeWidth={1.75}
-                          />
-                          Đánh dấu hoàn thành
-                        </Button>
-                      ))}
-                  </div>
-
-                  <div className="flex justify-center sm:justify-end">
-                    {canOpenModuleQuizFromLesson && currentModule?.quiz ? (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => selectQuiz(currentModule.quiz!.id)}
-                      >
-                        Bài kiểm tra học phần
-                        <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
-                      </Button>
-                    ) : (
-                      nextLesson && (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          disabled={!canOpenNext}
-                          title={
-                            !canOpenNext
-                              ? 'Hoàn thành bài học hiện tại để mở bài tiếp theo'
-                              : nextLesson.title
-                          }
-                          onClick={() => selectLesson(nextLesson.id)}
-                        >
-                          Bài tiếp theo
-                          <ArrowRight
-                            className="h-3.5 w-3.5"
-                            strokeWidth={1.75}
-                          />
-                        </Button>
-                      )
-                    )}
-                  </div>
-                </div>
-              )}
             </div>
           )}
             </>
           )}
         </div>
+
+        {/* Sticky Floating Bottom Action Bar for Active Lesson */}
+        {!(isEmployee && course.state === 'LOCKED') &&
+          !selectedQuizBrief &&
+          !loadingLesson &&
+          !lessonError &&
+          lessonDetail &&
+          (isEmployee ||
+            prevLesson ||
+            nextLesson ||
+            canOpenModuleQuizFromLesson) && (
+            <div className="sticky bottom-0 z-20 border-t border-[var(--border-default)] bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/90">
+              <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:grid sm:grid-cols-3 sm:px-7 lg:px-9">
+                <div className="flex justify-start">
+                  {prevLesson && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={!canOpenPrev}
+                      onClick={() => selectLesson(prevLesson.id)}
+                      leftIcon={
+                        <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      }
+                    >
+                      Bài trước
+                    </Button>
+                  )}
+                </div>
+
+                <div className="flex justify-center">
+                  {isEmployee &&
+                    (lessonDetail.isCompleted ||
+                    lessonDetail.state === 'COMPLETED' ? (
+                      <span className="inline-flex h-8 items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-700">
+                        <CheckCircle2
+                          className="h-3.5 w-3.5"
+                          strokeWidth={1.75}
+                        />
+                        Đã hoàn thành
+                      </span>
+                    ) : (
+                      <Button
+                        size="sm"
+                        onClick={handleCompleteLesson}
+                        loading={completing}
+                      >
+                        <CheckCircle2
+                          className="h-3.5 w-3.5"
+                          strokeWidth={1.75}
+                        />
+                        Đánh dấu hoàn thành
+                      </Button>
+                    ))}
+                </div>
+
+                <div className="flex justify-end">
+                  {canOpenModuleQuizFromLesson && currentModule?.quiz ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => selectQuiz(currentModule.quiz!.id)}
+                    >
+                      Bài kiểm tra học phần
+                      <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    </Button>
+                  ) : (
+                    nextLesson && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={!canOpenNext}
+                        title={
+                          !canOpenNext
+                            ? 'Hoàn thành bài học hiện tại để mở bài tiếp theo'
+                            : nextLesson.title
+                        }
+                        onClick={() => selectLesson(nextLesson.id)}
+                      >
+                        Bài tiếp theo
+                        <ArrowRight
+                          className="h-3.5 w-3.5"
+                          strokeWidth={1.75}
+                        />
+                      </Button>
+                    )
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
       </section>
     </div>
   );
