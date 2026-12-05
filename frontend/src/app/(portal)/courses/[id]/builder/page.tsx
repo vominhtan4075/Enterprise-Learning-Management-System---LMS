@@ -9,14 +9,16 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  Check,
   ChevronDown,
   ChevronRight,
+  ClipboardCheck,
   Eye,
   FileText,
-  Layers,
   Pencil,
   Plus,
   Save,
+  Settings,
   Trash2,
   Upload,
   Video,
@@ -34,17 +36,13 @@ import type {
   UploadedFileMeta,
 } from '@/types/api.types';
 import {
-  Badge,
   Button,
-  Card,
   EmptyState,
   Input,
-  PageHeader,
-  Select,
   Skeleton,
   Textarea,
 } from '@/components/ui/primitives';
-import { ConfirmDialog, Modal } from '@/components/ui/overlays';
+import { ConfirmDialog } from '@/components/ui/overlays';
 import { QuizManagerPanel } from '@/components/features/quiz-manager-panel';
 
 const SUGGESTED_COURSE_SKILLS = [
@@ -56,6 +54,9 @@ const SUGGESTED_COURSE_SKILLS = [
   'Frontend & TypeScript',
 ];
 
+type ActiveBuilderView = 'SETTINGS' | 'MODULE';
+type ModuleWorkspaceTab = 'LESSONS' | 'QUIZ' | 'CONFIG';
+
 export default function CourseBuilderStudioPage() {
   const params = useParams<{ id: string }>();
   const { user } = useAuth();
@@ -63,6 +64,14 @@ export default function CourseBuilderStudioPage() {
 
   const [course, setCourse] = useState<CourseDetail | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // Studio Navigation State
+  const [activeView, setActiveView] = useState<ActiveBuilderView>('MODULE');
+  const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null);
+  const [moduleTab, setModuleTab] = useState<ModuleWorkspaceTab>('LESSONS');
+  const [outlineExpandedIds, setOutlineExpandedIds] = useState<
+    Record<string, boolean>
+  >({});
 
   // Course General Info form
   const [code, setCode] = useState('');
@@ -73,29 +82,18 @@ export default function CourseBuilderStudioPage() {
   const [savingCourse, setSavingCourse] = useState(false);
   const [publishing, setPublishing] = useState(false);
 
-  // Module Modal
-  const [moduleModalOpen, setModuleModalOpen] = useState(false);
-  const [editingModule, setEditingModule] = useState<ModuleItem | null>(null);
+  // Quick-Add Module in Left Tree + Inline Module Config form
+  const [quickModuleTitle, setQuickModuleTitle] = useState('');
+  const [addingQuickModule, setAddingQuickModule] = useState(false);
   const [modTitle, setModTitle] = useState('');
   const [modDesc, setModDesc] = useState('');
   const [dayStart, setDayStart] = useState('');
   const [dayEnd, setDayEnd] = useState('');
   const [savingModule, setSavingModule] = useState(false);
   const [deletingModuleId, setDeletingModuleId] = useState<string | null>(null);
-  const [expandedModuleIds, setExpandedModuleIds] = useState<
-    Record<string, boolean>
-  >({});
 
-  const toggleModuleExpand = (moduleId: string) => {
-    setExpandedModuleIds((prev) => ({
-      ...prev,
-      [moduleId]: !prev[moduleId],
-    }));
-  };
-
-  // Lesson Modal
-  const [lessonModalOpen, setLessonModalOpen] = useState(false);
-  const [targetModuleId, setTargetModuleId] = useState<string | null>(null);
+  // Inline Lesson Editor state (inside Right Workspace)
+  const [lessonEditorOpen, setLessonEditorOpen] = useState(false);
   const [editingLesson, setEditingLesson] = useState<LessonItem | null>(null);
   const [lesTitle, setLesTitle] = useState('');
   const [lesType, setLesType] = useState<ContentType>('VIDEO');
@@ -112,32 +110,97 @@ export default function CourseBuilderStudioPage() {
 
   const isAdmin = user?.role === 'ADMIN';
 
-  const loadCourse = useCallback(async () => {
-    setLoading(true);
+  const syncModuleConfigForm = useCallback((mod: ModuleItem | undefined) => {
+    if (!mod) return;
+    setModTitle(mod.title);
+    setModDesc(mod.description || '');
+    setDayStart(mod.dayStart ? String(mod.dayStart) : '');
+    setDayEnd(mod.dayEnd ? String(mod.dayEnd) : '');
+  }, []);
+
+  const syncCourseForm = useCallback((detail: CourseDetail) => {
+    setCode(detail.code);
+    setTitle(detail.title);
+    setSkillName(detail.skillName || '');
+    setDescription(detail.description || '');
+    setEstimatedHours(String(detail.estimatedHours ?? 0));
+  }, []);
+
+  // Silent refresh keeps scroll position, active tab, and tree state intact
+  const refreshCourse = useCallback(async (): Promise<CourseDetail | null> => {
     try {
       const detail = await coursesService.getById(params.id);
       setCourse(detail);
-      setCode(detail.code);
-      setTitle(detail.title);
-      setSkillName(detail.skillName || '');
-      setDescription(detail.description || '');
-      setEstimatedHours(String(detail.estimatedHours ?? 0));
+      syncCourseForm(detail);
+      return detail;
     } catch (err) {
       showError(
-        'Không thể tải dữ liệu Studio khóa học',
+        'Không thể đồng bộ dữ liệu khóa học',
         err instanceof ApiError ? err.message : undefined,
       );
-    } finally {
-      setLoading(false);
+      return null;
     }
-  }, [params.id, showError]);
+  }, [params.id, syncCourseForm, showError]);
 
   useEffect(() => {
+    let active = true;
     const t = window.setTimeout(() => {
-      void loadCourse();
+      setLoading(true);
+      coursesService
+        .getById(params.id)
+        .then((detail) => {
+          if (!active) return;
+          setCourse(detail);
+          syncCourseForm(detail);
+
+          if (detail.modules.length > 0) {
+            const firstMod = detail.modules[0];
+            setSelectedModuleId(firstMod.id);
+            syncModuleConfigForm(firstMod);
+            setActiveView('MODULE');
+            setOutlineExpandedIds(
+              Object.fromEntries(detail.modules.map((m) => [m.id, true])),
+            );
+          } else {
+            setActiveView('SETTINGS');
+          }
+        })
+        .catch((err) => {
+          if (!active) return;
+          showError(
+            'Không thể tải dữ liệu Studio khóa học',
+            err instanceof ApiError ? err.message : undefined,
+          );
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
     }, 0);
-    return () => window.clearTimeout(t);
-  }, [loadCourse]);
+
+    return () => {
+      active = false;
+      window.clearTimeout(t);
+    };
+  }, [params.id, syncCourseForm, syncModuleConfigForm, showError]);
+
+  const selectModuleWorkspace = (
+    mod: ModuleItem,
+    tab: ModuleWorkspaceTab = 'LESSONS',
+  ) => {
+    setActiveView('MODULE');
+    setSelectedModuleId(mod.id);
+    setModuleTab(tab);
+    setLessonEditorOpen(false);
+    syncModuleConfigForm(mod);
+    setOutlineExpandedIds((prev) => ({ ...prev, [mod.id]: true }));
+  };
+
+  const toggleOutlineExpand = (moduleId: string) => {
+    setOutlineExpandedIds((prev) => ({
+      ...prev,
+      [moduleId]: !prev[moduleId],
+    }));
+  };
 
   const handleSaveCourseInfo = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -151,7 +214,7 @@ export default function CourseBuilderStudioPage() {
         description: description.trim(),
         estimatedHours: Number(estimatedHours) || 0,
       });
-      await loadCourse();
+      await refreshCourse();
       success('Đã lưu thông tin chung của khóa học.');
     } catch (err) {
       showError(
@@ -168,7 +231,7 @@ export default function CourseBuilderStudioPage() {
     setPublishing(true);
     try {
       await coursesService.setPublished(course.id, !course.isPublished);
-      await loadCourse();
+      await refreshCourse();
       success(
         !course.isPublished
           ? 'Khóa học đã được xuất bản chính thức!'
@@ -184,53 +247,51 @@ export default function CourseBuilderStudioPage() {
     }
   };
 
-  // Module CRUD & Reorder
-  const openCreateModule = () => {
-    setEditingModule(null);
-    setModTitle('');
-    setModDesc('');
-    setDayStart('');
-    setDayEnd('');
-    setModuleModalOpen(true);
-  };
-
-  const openEditModule = (mod: ModuleItem) => {
-    setEditingModule(mod);
-    setModTitle(mod.title);
-    setModDesc(mod.description || '');
-    setDayStart(mod.dayStart ? String(mod.dayStart) : '');
-    setDayEnd(mod.dayEnd ? String(mod.dayEnd) : '');
-    setModuleModalOpen(true);
-  };
-
-  const handleSaveModule = async (e: React.FormEvent) => {
+  // Quick Inline Add Module from Left Outline
+  const handleQuickCreateModule = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!course || !modTitle.trim()) return;
-    setSavingModule(true);
+    if (!course || !quickModuleTitle.trim()) return;
+    setAddingQuickModule(true);
     try {
-      if (editingModule) {
-        await coursesService.updateModule(editingModule.id, {
-          title: modTitle.trim(),
-          description: modDesc.trim(),
-          dayStart: dayStart ? Number(dayStart) : null,
-          dayEnd: dayEnd ? Number(dayEnd) : null,
-        });
-        success('Đã cập nhật học phần.');
-      } else {
-        const created = await coursesService.createModule(course.id, {
-          title: modTitle.trim(),
-          description: modDesc.trim() || undefined,
-          dayStart: dayStart ? Number(dayStart) : undefined,
-          dayEnd: dayEnd ? Number(dayEnd) : undefined,
-        });
-        setExpandedModuleIds((prev) => ({ ...prev, [created.id]: true }));
-        success('Đã thêm học phần mới.');
-      }
-      setModuleModalOpen(false);
-      await loadCourse();
+      const created = await coursesService.createModule(course.id, {
+        title: quickModuleTitle.trim(),
+      });
+      setQuickModuleTitle('');
+      const updated = await refreshCourse();
+      const matched = updated?.modules.find((m) => m.id === created.id);
+      setActiveView('MODULE');
+      setSelectedModuleId(created.id);
+      setModuleTab('LESSONS');
+      setLessonEditorOpen(false);
+      if (matched) syncModuleConfigForm(matched);
+      setOutlineExpandedIds((prev) => ({ ...prev, [created.id]: true }));
+      success('Đã tạo học phần mới.');
     } catch (err) {
       showError(
-        'Không thể lưu học phần',
+        'Không thể tạo học phần',
+        err instanceof ApiError ? err.message : undefined,
+      );
+    } finally {
+      setAddingQuickModule(false);
+    }
+  };
+
+  const handleSaveModuleConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedModuleId || !modTitle.trim()) return;
+    setSavingModule(true);
+    try {
+      await coursesService.updateModule(selectedModuleId, {
+        title: modTitle.trim(),
+        description: modDesc.trim(),
+        dayStart: dayStart ? Number(dayStart) : null,
+        dayEnd: dayEnd ? Number(dayEnd) : null,
+      });
+      await refreshCourse();
+      success('Đã lưu thiết lập học phần.');
+    } catch (err) {
+      showError(
+        'Không thể cập nhật học phần',
         err instanceof ApiError ? err.message : undefined,
       );
     } finally {
@@ -246,8 +307,7 @@ export default function CourseBuilderStudioPage() {
     [ids[index], ids[nextIdx]] = [ids[nextIdx], ids[index]];
     try {
       await coursesService.reorderModules(course.id, ids);
-      await loadCourse();
-      success('Đã cập nhật thứ tự học phần.');
+      await refreshCourse();
     } catch (err) {
       showError(
         'Không thể đổi thứ tự học phần',
@@ -258,10 +318,20 @@ export default function CourseBuilderStudioPage() {
 
   const handleDeleteModule = async () => {
     if (!deletingModuleId) return;
+    const removedId = deletingModuleId;
     try {
-      await coursesService.removeModule(deletingModuleId);
+      await coursesService.removeModule(removedId);
       setDeletingModuleId(null);
-      await loadCourse();
+      const updated = await refreshCourse();
+      if (selectedModuleId === removedId) {
+        const nextFirst = updated?.modules[0];
+        if (nextFirst) {
+          selectModuleWorkspace(nextFirst, 'LESSONS');
+        } else {
+          setSelectedModuleId(null);
+          setActiveView('SETTINGS');
+        }
+      }
       success('Đã xóa học phần.');
     } catch (err) {
       showError(
@@ -271,9 +341,12 @@ export default function CourseBuilderStudioPage() {
     }
   };
 
-  // Lesson CRUD, PDF Upload & Reorder
-  const openCreateLesson = (moduleId: string) => {
-    setTargetModuleId(moduleId);
+  // Inline Lesson Editor Actions
+  const openNewLessonEditor = (mod: ModuleItem) => {
+    setActiveView('MODULE');
+    setSelectedModuleId(mod.id);
+    setModuleTab('LESSONS');
+    syncModuleConfigForm(mod);
     setEditingLesson(null);
     setLesTitle('');
     setLesType('VIDEO');
@@ -282,11 +355,14 @@ export default function CourseBuilderStudioPage() {
     setLesDuration('15');
     setLesRequired(true);
     setUploadedFile(null);
-    setLessonModalOpen(true);
+    setLessonEditorOpen(true);
   };
 
-  const openEditLesson = (lesson: LessonItem) => {
-    setTargetModuleId(lesson.moduleId);
+  const openEditLessonEditor = (mod: ModuleItem, lesson: LessonItem) => {
+    setActiveView('MODULE');
+    setSelectedModuleId(mod.id);
+    setModuleTab('LESSONS');
+    syncModuleConfigForm(mod);
     setEditingLesson(lesson);
     setLesTitle(lesson.title);
     setLesType(lesson.contentType);
@@ -295,10 +371,12 @@ export default function CourseBuilderStudioPage() {
     setLesDuration(String(lesson.durationMinutes ?? 15));
     setLesRequired(lesson.isRequired !== false);
     setUploadedFile(lesson.file ?? null);
-    setLessonModalOpen(true);
+    setLessonEditorOpen(true);
   };
 
-  const handleUploadPdfFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleUploadPdfFile = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 20 * 1024 * 1024) {
@@ -321,9 +399,11 @@ export default function CourseBuilderStudioPage() {
     }
   };
 
-  const handleSaveLesson = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!targetModuleId || !lesTitle.trim()) return;
+  const submitLesson = async (keepOpenForNext: boolean) => {
+    if (!selectedModuleId || !lesTitle.trim()) {
+      showError('Vui lòng nhập tiêu đề bài giảng.');
+      return;
+    }
 
     setSavingLesson(true);
     try {
@@ -333,7 +413,10 @@ export default function CourseBuilderStudioPage() {
         durationMinutes: Number(lesDuration) || 0,
         isRequired: lesRequired,
         ...(lesType === 'VIDEO'
-          ? { contentUrl: lesUrl.trim(), contentText: lesText.trim() || undefined }
+          ? {
+              contentUrl: lesUrl.trim(),
+              contentText: lesText.trim() || undefined,
+            }
           : lesType === 'PDF'
             ? {
                 fileId: uploadedFile?.id || editingLesson?.fileId || undefined,
@@ -346,11 +429,22 @@ export default function CourseBuilderStudioPage() {
         await coursesService.updateLesson(editingLesson.id, payload);
         success('Đã cập nhật bài giảng.');
       } else {
-        await coursesService.createLesson(targetModuleId, payload);
+        await coursesService.createLesson(selectedModuleId, payload);
         success('Đã thêm bài giảng mới.');
       }
-      setLessonModalOpen(false);
-      await loadCourse();
+
+      await refreshCourse();
+      setOutlineExpandedIds((prev) => ({ ...prev, [selectedModuleId]: true }));
+
+      if (keepOpenForNext) {
+        setEditingLesson(null);
+        setLesTitle('');
+        setLesUrl('');
+        setLesText('');
+        setUploadedFile(null);
+      } else {
+        setLessonEditorOpen(false);
+      }
     } catch (err) {
       showError(
         'Lưu bài giảng thất bại',
@@ -372,8 +466,7 @@ export default function CourseBuilderStudioPage() {
     [ids[index], ids[nextIdx]] = [ids[nextIdx], ids[index]];
     try {
       await coursesService.reorderLessons(mod.id, ids);
-      await loadCourse();
-      success('Đã cập nhật thứ tự bài giảng.');
+      await refreshCourse();
     } catch (err) {
       showError(
         'Không thể đổi thứ tự bài giảng',
@@ -384,10 +477,15 @@ export default function CourseBuilderStudioPage() {
 
   const handleDeleteLesson = async () => {
     if (!deletingLessonId) return;
+    const removedId = deletingLessonId;
     try {
-      await coursesService.removeLesson(deletingLessonId);
+      await coursesService.removeLesson(removedId);
       setDeletingLessonId(null);
-      await loadCourse();
+      if (editingLesson?.id === removedId) {
+        setLessonEditorOpen(false);
+        setEditingLesson(null);
+      }
+      await refreshCourse();
       success('Đã xóa bài giảng.');
     } catch (err) {
       showError(
@@ -399,10 +497,12 @@ export default function CourseBuilderStudioPage() {
 
   if (loading) {
     return (
-      <div className="space-y-6">
-        <Skeleton className="h-14 w-1/2" />
-        <Skeleton className="h-44 w-full" />
-        <Skeleton className="h-80 w-full" />
+      <div className="space-y-5">
+        <Skeleton className="h-12 w-1/2" />
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <Skeleton className="h-[520px] lg:col-span-4" />
+          <Skeleton className="h-[520px] lg:col-span-8" />
+        </div>
       </div>
     );
   }
@@ -423,287 +523,765 @@ export default function CourseBuilderStudioPage() {
   const codeLockedForTrainer =
     !isAdmin && (course._count?.courseEnrollments ?? 0) > 0;
 
-  return (
-    <div className="space-y-6">
-      <Link
-        href="/courses"
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent)]"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
-        Quay về Kho khóa học
-      </Link>
+  const totalLessons = course.modules.reduce(
+    (sum, m) => sum + m.lessons.length,
+    0,
+  );
+  const totalQuizzes = course.modules.filter((m) => Boolean(m.quiz)).length;
 
-      <PageHeader
-        title={`Studio Biên soạn: ${course.title}`}
-        description="Thiết kế cấu trúc Học phần, tải lên Bài giảng PDF / Video / Markdown và quản lý Ngân hàng câu hỏi trắc nghiệm Quiz."
-        badge={
-          course.isPublished ? (
-            <Badge tone="success">Đang xuất bản</Badge>
-          ) : (
-            <Badge tone="warning">Bản nháp</Badge>
-          )
-        }
-        secondaryAction={
+  const selectedModule =
+    course.modules.find((m) => m.id === selectedModuleId) ??
+    course.modules[0] ??
+    null;
+
+  const allOutlineExpanded =
+    course.modules.length > 0 &&
+    course.modules.every((m) => outlineExpandedIds[m.id]);
+
+  return (
+    <div className="space-y-4">
+      {/* Compact Top Studio Header Bar */}
+      <header className="flex flex-col justify-between gap-3 border-b border-[var(--border-default)] pb-4 sm:flex-row sm:items-center">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
+            <Link
+              href="/courses"
+              className="inline-flex items-center gap-1 font-medium hover:text-[var(--accent)]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Kho khóa học
+            </Link>
+            <span>·</span>
+            <span className="font-mono text-[11px] text-[var(--text-muted)]">
+              {course.code}
+            </span>
+            <span>·</span>
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  course.isPublished ? 'bg-emerald-600' : 'bg-amber-500'
+                }`}
+              />
+              <span
+                className={
+                  course.isPublished ? 'text-emerald-800' : 'text-amber-800'
+                }
+              >
+                {course.isPublished ? 'Đang xuất bản' : 'Bản nháp'}
+              </span>
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-baseline gap-3">
+            <h1 className="truncate text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+              {course.title}
+            </h1>
+            <span className="text-xs text-[var(--text-muted)] tabular-nums">
+              {course.modules.length} học phần · {totalLessons} bài giảng ·{' '}
+              {totalQuizzes} đề thi
+            </span>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <Link href={`/courses/${course.id}`}>
             <Button
+              size="sm"
               variant="secondary"
-              leftIcon={<Eye className="h-4 w-4" strokeWidth={1.75} />}
+              className="rounded-[4px]"
+              leftIcon={<Eye className="h-3.5 w-3.5" strokeWidth={1.75} />}
             >
-              Xem Phòng học
+              Xem phòng học
             </Button>
           </Link>
-        }
-        action={
           <Button
+            size="sm"
             onClick={handleTogglePublish}
             loading={publishing}
+            className="rounded-[4px]"
             variant={course.isPublished ? 'secondary' : 'primary'}
           >
             {course.isPublished ? 'Chuyển về Bản nháp' : 'Xuất bản khóa học'}
           </Button>
-        }
-      />
+        </div>
+      </header>
 
-      {/* General Course Metadata */}
-      <Card
-        title="Thông tin chung của khóa học"
-        subtitle={
-          isAdmin
-            ? 'Tài khoản ADMIN có toàn quyền chỉnh sửa mọi thông tin và cấu trúc khóa học.'
-            : 'Cập nhật tiêu đề, mô tả và thời lượng ước tính.'
-        }
-      >
-        <form onSubmit={handleSaveCourseInfo} className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-            <Input
-              label="Mã khóa học"
-              value={code}
-              disabled={codeLockedForTrainer}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
-            />
-            <div className="sm:col-span-2">
-              <Input
-                label="Tiêu đề khóa học"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                required
-              />
-            </div>
-            <Input
-              label="Thời lượng (giờ)"
-              type="number"
-              min={0}
-              value={estimatedHours}
-              onChange={(e) => setEstimatedHours(e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Input
-              label="Kỹ năng đánh giá của khóa học (tổng hợp vào Ma trận năng lực)"
-              placeholder="VD: Java Core & OOP"
-              value={skillName}
-              onChange={(e) => setSkillName(e.target.value)}
-            />
-            <div className="flex flex-wrap gap-1.5">
-              {SUGGESTED_COURSE_SKILLS.map((sk) => (
-                <button
-                  key={sk}
-                  type="button"
-                  onClick={() => setSkillName(sk)}
-                  className="rounded border border-[var(--border-default)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)] hover:border-[var(--accent)] cursor-pointer"
-                >
-                  {sk}
-                </button>
-              ))}
-            </div>
-          </div>
-          <Textarea
-            label="Mô tả khóa học"
-            rows={2}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-          <div className="flex justify-end">
-            <Button
-              type="submit"
-              variant="secondary"
-              loading={savingCourse}
-              leftIcon={<Save className="h-4 w-4" strokeWidth={1.75} />}
-            >
-              Lưu thông tin chung
-            </Button>
-          </div>
-        </form>
-      </Card>
+      {/* 2-Pane Master-Detail Studio Workspace */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+        {/* LEFT PANE (4 cols): Bird's-Eye Course Outline & Quick Module Creator */}
+        <aside className="border border-[var(--border-default)] bg-white lg:sticky lg:top-20 lg:col-span-4">
+          {/* Course General Settings Row */}
+          <button
+            type="button"
+            onClick={() => {
+              setActiveView('SETTINGS');
+              setLessonEditorOpen(false);
+            }}
+            className={`flex w-full items-center justify-between gap-2 border-b border-[var(--border-default)] px-4 py-3 text-left transition-colors cursor-pointer ${
+              activeView === 'SETTINGS'
+                ? 'border-l-[3px] border-l-[var(--accent)] bg-[var(--bg-subtle)] font-semibold text-[var(--accent-text)]'
+                : 'text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]/50'
+            }`}
+          >
+            <span className="flex min-w-0 items-center gap-2.5 text-xs sm:text-[13px]">
+              <Settings className="h-4 w-4 shrink-0 text-[var(--accent)]" strokeWidth={1.75} />
+              <span className="truncate">Thông tin chung khóa học</span>
+            </span>
+            <span className="shrink-0 font-mono text-[11px] text-[var(--text-muted)]">
+              {course.estimatedHours}h
+            </span>
+          </button>
 
-      {/* Curriculum Modules + Lessons + Quiz Studio */}
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-[var(--text-primary)] flex items-center gap-2">
-            <Layers className="h-5 w-5 text-[var(--accent)]" strokeWidth={1.75} />
-            Cấu trúc Học phần, Bài giảng & Đề thi ({course.modules.length} học
-            phần)
-          </h2>
-          <div className="flex flex-wrap items-center gap-2">
-            {course.modules.length > 1 && (
-              <Button
-                variant="secondary"
-                size="sm"
+          {/* Outline Tree Toolbar */}
+          <div className="flex items-center justify-between border-b border-[var(--border-default)] bg-[var(--bg-subtle)]/40 px-4 py-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              Sơ đồ học phần ({course.modules.length})
+            </span>
+            {course.modules.length > 0 && (
+              <button
+                type="button"
                 onClick={() => {
-                  const allExpanded = course.modules.every(
-                    (m) => expandedModuleIds[m.id],
-                  );
-                  if (allExpanded) {
-                    setExpandedModuleIds({});
+                  if (allOutlineExpanded) {
+                    setOutlineExpandedIds({});
                   } else {
-                    setExpandedModuleIds(
+                    setOutlineExpandedIds(
                       Object.fromEntries(
                         course.modules.map((m) => [m.id, true]),
                       ),
                     );
                   }
                 }}
+                className="text-[11px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
               >
-                {course.modules.every((m) => expandedModuleIds[m.id])
-                  ? 'Thu gọn tất cả'
-                  : 'Mở rộng tất cả'}
-              </Button>
+                {allOutlineExpanded ? 'Thu gọn cây' : 'Mở toàn bộ cây'}
+              </button>
             )}
-            <Button
-              onClick={openCreateModule}
-              leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
-            >
-              Thêm Học phần (Module)
-            </Button>
           </div>
-        </div>
 
-        {course.modules.length === 0 ? (
-          <EmptyState
-            title="Khóa học chưa có học phần nào"
-            description="Cần ít nhất 1 học phần và 1 bài học trước khi có thể xuất bản khóa học."
-            action={
-              <Button onClick={openCreateModule}>Tạo Học phần đầu tiên</Button>
-            }
-          />
-        ) : (
-          course.modules.map((mod, modIdx) => {
-            const isCollapsed = !expandedModuleIds[mod.id];
-            return (
-              <section
-                key={mod.id}
-                className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)]"
-              >
-                <div
-                  className={`flex flex-wrap items-center justify-between gap-3 px-5 py-4 ${
-                    !isCollapsed
-                      ? 'border-b border-[var(--border-default)]'
-                      : ''
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => toggleModuleExpand(mod.id)}
-                    className="flex min-w-0 flex-1 items-start gap-2.5 text-left cursor-pointer group"
-                    title={
-                      isCollapsed ? 'Mở rộng học phần' : 'Thu gọn học phần'
-                    }
-                  >
-                    <span className="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded text-[var(--text-secondary)] group-hover:bg-[var(--bg-subtle)] group-hover:text-[var(--text-primary)]">
-                      {isCollapsed ? (
-                        <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
-                      ) : (
-                        <ChevronDown className="h-4 w-4" strokeWidth={1.75} />
-                      )}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-[17px] font-semibold text-[var(--text-primary)] leading-snug">
-                          Học phần {mod.moduleOrder}: {mod.title}
-                        </h3>
-                        <Badge tone="neutral">
-                          {mod.lessons.length} bài giảng
-                          {mod.quiz ? ' · Có Quiz' : ''}
-                        </Badge>
+          {/* Full Course Tree */}
+          <div className="max-h-[calc(100vh-18.5rem)] divide-y divide-[var(--border-default)] overflow-y-auto">
+            {course.modules.length === 0 ? (
+              <p className="px-4 py-6 text-center text-xs text-[var(--text-muted)]">
+                Nhập tên học phần ở ô bên dưới để bắt đầu xây dựng đề cương.
+              </p>
+            ) : (
+              course.modules.map((mod, modIdx) => {
+                const isSelectedMod =
+                  activeView === 'MODULE' && selectedModule?.id === mod.id;
+                const isTreeOpen = Boolean(outlineExpandedIds[mod.id]);
+
+                return (
+                  <div key={mod.id} className="bg-white">
+                    <div
+                      className={`group flex items-center justify-between gap-1 px-3 py-2.5 transition-colors ${
+                        isSelectedMod
+                          ? 'border-l-[3px] border-l-[var(--accent)] bg-[var(--accent-soft)]/50'
+                          : 'hover:bg-[var(--bg-subtle)]/45'
+                      }`}
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => toggleOutlineExpand(mod.id)}
+                          className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-[var(--text-muted)] hover:bg-white hover:text-[var(--text-primary)] cursor-pointer"
+                          title={isTreeOpen ? 'Ẩn nhánh con' : 'Hiện nhánh con'}
+                        >
+                          {isTreeOpen ? (
+                            <ChevronDown
+                              className="h-3.5 w-3.5"
+                              strokeWidth={1.75}
+                            />
+                          ) : (
+                            <ChevronRight
+                              className="h-3.5 w-3.5"
+                              strokeWidth={1.75}
+                            />
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => selectModuleWorkspace(mod, 'LESSONS')}
+                          className="min-w-0 flex-1 text-left cursor-pointer"
+                        >
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="font-mono text-xs font-semibold text-[var(--accent)] tabular-nums">
+                              {String(mod.moduleOrder).padStart(2, '0')}
+                            </span>
+                            <span className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
+                              {mod.title}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[var(--text-muted)] tabular-nums">
+                            {mod.lessons.length} bài
+                            {mod.quiz
+                              ? mod.quiz.isPublished
+                                ? ' · Quiz ✓'
+                                : ' · Quiz nháp'
+                              : ' · Chưa có Quiz'}
+                          </p>
+                        </button>
                       </div>
-                      <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                        {mod.description ||
-                          (mod.dayStart && mod.dayEnd
-                            ? `Mốc gợi ý Onboarding: Ngày ${mod.dayStart} – Ngày ${mod.dayEnd}`
-                            : 'Danh sách bài giảng và đề kiểm tra của học phần')}
-                      </p>
-                    </div>
-                  </button>
 
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={modIdx === 0}
-                      onClick={() => handleMoveModule(modIdx, -1)}
-                      title="Đẩy học phần lên trên"
-                    >
-                      <ArrowUp className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={modIdx === course.modules.length - 1}
-                      onClick={() => handleMoveModule(modIdx, 1)}
-                      title="Đẩy học phần xuống dưới"
-                    >
-                      <ArrowDown className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => openEditModule(mod)}
-                    >
-                      <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
-                      Sửa
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="danger"
-                      onClick={() => setDeletingModuleId(mod.id)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    </Button>
+                      {/* Quick Reorder Up/Down */}
+                      <div className="flex shrink-0 items-center opacity-60 group-hover:opacity-100">
+                        <button
+                          type="button"
+                          disabled={modIdx === 0}
+                          onClick={() => handleMoveModule(modIdx, -1)}
+                          title="Chuyển lên"
+                          className="rounded p-1 text-[var(--text-secondary)] hover:bg-white disabled:opacity-30 cursor-pointer"
+                        >
+                          <ArrowUp className="h-3 w-3" strokeWidth={1.75} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={modIdx === course.modules.length - 1}
+                          onClick={() => handleMoveModule(modIdx, 1)}
+                          title="Chuyển xuống"
+                          className="rounded p-1 text-[var(--text-secondary)] hover:bg-white disabled:opacity-30 cursor-pointer"
+                        >
+                          <ArrowDown className="h-3 w-3" strokeWidth={1.75} />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Tree Children: Lessons + Quiz Quick Jump */}
+                    {isTreeOpen && (
+                      <div className="border-t border-[var(--border-default)]/60 bg-[var(--bg-subtle)]/25 py-1.5 pl-8 pr-3 space-y-0.5">
+                        {mod.lessons.map((les) => {
+                          const isEditingThis =
+                            isSelectedMod &&
+                            lessonEditorOpen &&
+                            editingLesson?.id === les.id;
+                          return (
+                            <button
+                              key={les.id}
+                              type="button"
+                              onClick={() => openEditLessonEditor(mod, les)}
+                              className={`flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-xs transition-colors cursor-pointer ${
+                                isEditingThis
+                                  ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent-text)]'
+                                  : 'text-[var(--text-secondary)] hover:bg-white hover:text-[var(--text-primary)]'
+                              }`}
+                            >
+                              <span className="flex min-w-0 items-center gap-1.5">
+                                {les.contentType === 'VIDEO' ? (
+                                  <Video
+                                    className="h-3 w-3 shrink-0 text-[var(--text-muted)]"
+                                    strokeWidth={1.75}
+                                  />
+                                ) : (
+                                  <FileText
+                                    className="h-3 w-3 shrink-0 text-[var(--text-muted)]"
+                                    strokeWidth={1.75}
+                                  />
+                                )}
+                                <span className="truncate">
+                                  {mod.moduleOrder}.{les.lessonOrder}{' '}
+                                  {les.title}
+                                </span>
+                              </span>
+                              <span className="shrink-0 font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+                                {les.durationMinutes}p
+                              </span>
+                            </button>
+                          );
+                        })}
+
+                        <button
+                          type="button"
+                          onClick={() => selectModuleWorkspace(mod, 'QUIZ')}
+                          className={`flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-xs transition-colors cursor-pointer ${
+                            isSelectedMod && moduleTab === 'QUIZ'
+                              ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent-text)]'
+                              : 'text-[var(--text-secondary)] hover:bg-white hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <ClipboardCheck
+                              className="h-3 w-3 shrink-0 text-[var(--accent)]"
+                              strokeWidth={1.75}
+                            />
+                            <span className="truncate">
+                              {mod.quiz ? mod.quiz.title : 'Đề kiểm tra Quiz'}
+                            </span>
+                          </span>
+                          <span className="shrink-0 text-[10px] text-[var(--text-muted)]">
+                            {mod.quiz
+                              ? mod.quiz.isPublished
+                                ? 'Xuất bản'
+                                : 'Nháp'
+                              : '+ Tạo'}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => openNewLessonEditor(mod)}
+                          className="flex w-full items-center gap-1 rounded px-2 py-1 text-left text-[11px] font-medium text-[var(--accent)] hover:bg-white cursor-pointer"
+                        >
+                          <Plus className="h-3 w-3" strokeWidth={2} />
+                          <span>Thêm bài giảng</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Quick Inline Add Module Form */}
+          <form
+            onSubmit={handleQuickCreateModule}
+            className="flex items-center gap-2 border-t border-[var(--border-default)] bg-[var(--bg-subtle)]/55 p-3"
+          >
+            <input
+              type="text"
+              value={quickModuleTitle}
+              onChange={(e) => setQuickModuleTitle(e.target.value)}
+              placeholder="Tên học phần mới... (Enter để tạo)"
+              className="h-8.5 min-w-0 flex-1 rounded-[4px] border border-[var(--border-default)] bg-white px-2.5 text-xs text-[var(--text-primary)] placeholder:text-slate-400 focus:border-[var(--accent)] focus:outline-none"
+            />
+            <Button
+              type="submit"
+              size="sm"
+              loading={addingQuickModule}
+              disabled={!quickModuleTitle.trim()}
+              className="shrink-0 rounded-[4px]"
+            >
+              <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+              Thêm
+            </Button>
+          </form>
+        </aside>
+
+        {/* RIGHT PANE (8 cols): Focused Active Workspace */}
+        <section className="min-w-0 border border-[var(--border-default)] bg-white lg:col-span-8">
+          {/* 1. COURSE GENERAL SETTINGS WORKSPACE */}
+          {activeView === 'SETTINGS' || !selectedModule ? (
+            <div className="p-6 space-y-5">
+              <div className="border-b border-[var(--border-default)] pb-3.5">
+                <h2 className="text-lg font-semibold text-[var(--text-primary)]">
+                  Thông tin chung của khóa học
+                </h2>
+              </div>
+
+              <form onSubmit={handleSaveCourseInfo} className="space-y-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+                  <Input
+                    label="Mã khóa học"
+                    value={code}
+                    disabled={codeLockedForTrainer}
+                    onChange={(e) => setCode(e.target.value.toUpperCase())}
+                  />
+                  <div className="sm:col-span-2">
+                    <Input
+                      label="Tiêu đề khóa học *"
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <Input
+                    label="Thời lượng (giờ)"
+                    type="number"
+                    min={0}
+                    value={estimatedHours}
+                    onChange={(e) => setEstimatedHours(e.target.value)}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Input
+                    label="Kỹ năng đánh giá (Ma trận năng lực)"
+                    placeholder="VD: Java Core & OOP"
+                    value={skillName}
+                    onChange={(e) => setSkillName(e.target.value)}
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    {SUGGESTED_COURSE_SKILLS.map((sk) => (
+                      <button
+                        key={sk}
+                        type="button"
+                        onClick={() => setSkillName(sk)}
+                        className={`rounded-[4px] border px-2 py-0.5 text-[11px] transition-colors cursor-pointer ${
+                          skillName === sk
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-semibold text-[var(--accent-text)]'
+                            : 'border-[var(--border-default)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--accent)]'
+                        }`}
+                      >
+                        {sk}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
-                {!isCollapsed && (
-                  <div className="p-5 space-y-4">
-                    {/* Lessons inside Module */}
-                    <div className="space-y-2">
+                <Textarea
+                  label="Mô tả khóa học"
+                  rows={3}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+
+                <div className="flex justify-end pt-1">
+                  <Button
+                    type="submit"
+                    loading={savingCourse}
+                    className="rounded-[4px]"
+                    leftIcon={<Save className="h-4 w-4" strokeWidth={1.75} />}
+                  >
+                    Lưu thông tin chung
+                  </Button>
+                </div>
+              </form>
+            </div>
+          ) : (
+            /* 2. SELECTED MODULE WORKSPACE */
+            <div>
+              {/* Module Header & Sub-Tabs */}
+              <div className="border-b border-[var(--border-default)] px-6 pt-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">
+                      Học phần {String(selectedModule.moduleOrder).padStart(2, '0')}
+                      {selectedModule.dayStart && selectedModule.dayEnd
+                        ? ` · Ngày ${selectedModule.dayStart}–${selectedModule.dayEnd}`
+                        : ''}
+                    </p>
+                    <h2 className="mt-0.5 text-lg sm:text-xl font-semibold text-[var(--text-primary)]">
+                      {selectedModule.title}
+                    </h2>
+                  </div>
+
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setDeletingModuleId(selectedModule.id)}
+                    title="Xóa học phần này"
+                  >
+                    <Trash2
+                      className="h-3.5 w-3.5 text-rose-700"
+                      strokeWidth={1.75}
+                    />
+                    <span className="text-rose-700">Xóa học phần</span>
+                  </Button>
+                </div>
+
+                {/* Module Workspace Sub-Tabs */}
+                <div className="mt-4 flex flex-wrap gap-6">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModuleTab('LESSONS');
+                      setLessonEditorOpen(false);
+                    }}
+                    className={`border-b-2 pb-2.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                      moduleTab === 'LESSONS'
+                        ? 'border-[var(--accent)] text-[var(--accent)]'
+                        : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    Bài giảng ({selectedModule.lessons.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModuleTab('QUIZ');
+                      setLessonEditorOpen(false);
+                    }}
+                    className={`inline-flex items-center gap-1.5 border-b-2 pb-2.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                      moduleTab === 'QUIZ'
+                        ? 'border-[var(--accent)] text-[var(--accent)]'
+                        : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <span>Đề kiểm tra Quiz</span>
+                    {selectedModule.quiz && (
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          selectedModule.quiz.isPublished
+                            ? 'bg-emerald-600'
+                            : 'bg-amber-500'
+                        }`}
+                      />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModuleTab('CONFIG');
+                      setLessonEditorOpen(false);
+                      syncModuleConfigForm(selectedModule);
+                    }}
+                    className={`border-b-2 pb-2.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                      moduleTab === 'CONFIG'
+                        ? 'border-[var(--accent)] text-[var(--accent)]'
+                        : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    Thiết lập học phần
+                  </button>
+                </div>
+              </div>
+
+              {/* Module Tab Body */}
+              <div className="p-6">
+                {/* TAB 1: LESSONS LIST OR INLINE LESSON EDITOR */}
+                {moduleTab === 'LESSONS' &&
+                  (lessonEditorOpen ? (
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between border-b border-[var(--border-default)] pb-3">
+                        <button
+                          type="button"
+                          onClick={() => setLessonEditorOpen(false)}
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent)] cursor-pointer"
+                        >
+                          <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          Danh sách bài giảng
+                        </button>
+                        <span className="text-xs font-semibold text-[var(--text-primary)]">
+                          {editingLesson
+                            ? `Chỉnh sửa bài giảng #${editingLesson.lessonOrder}`
+                            : 'Thêm bài giảng mới'}
+                        </span>
+                      </div>
+
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void submitLesson(false);
+                        }}
+                        className="space-y-4"
+                      >
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
+                          <div className="sm:col-span-8">
+                            <Input
+                              label="Tiêu đề bài giảng *"
+                              required
+                              placeholder="Nhập tên bài giảng..."
+                              value={lesTitle}
+                              onChange={(e) => setLesTitle(e.target.value)}
+                            />
+                          </div>
+                          <div className="sm:col-span-4">
+                            <Input
+                              label="Thời lượng (phút)"
+                              type="number"
+                              min={0}
+                              value={lesDuration}
+                              onChange={(e) => setLesDuration(e.target.value)}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Clean Segmented Content Type Selector */}
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="space-y-1.5">
+                            <span className="block text-xs font-medium text-[var(--text-secondary)]">
+                              Loại học liệu
+                            </span>
+                            <div className="inline-flex rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-0.5">
+                              {(
+                                [
+                                  { key: 'VIDEO', label: 'Video (URL)' },
+                                  { key: 'PDF', label: 'Tài liệu PDF' },
+                                  { key: 'MARKDOWN', label: 'Bài đọc Markdown' },
+                                ] as const
+                              ).map((opt) => (
+                                <button
+                                  key={opt.key}
+                                  type="button"
+                                  onClick={() => setLesType(opt.key)}
+                                  className={`rounded-[3px] px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                                    lesType === opt.key
+                                      ? 'bg-white text-[var(--accent)] shadow-2xs'
+                                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <label className="flex items-center gap-2 pt-4 text-xs sm:text-sm text-[var(--text-primary)] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={lesRequired}
+                              onChange={(e) => setLesRequired(e.target.checked)}
+                              className="accent-[var(--accent)]"
+                            />
+                            Bài học bắt buộc hoàn thành
+                          </label>
+                        </div>
+
+                        {lesType === 'VIDEO' && (
+                          <div className="space-y-3">
+                            <Input
+                              label="Đường dẫn Video (YouTube hoặc MP4 trực tiếp) *"
+                              placeholder="https://www.youtube.com/watch?v=..."
+                              value={lesUrl}
+                              onChange={(e) => setLesUrl(e.target.value)}
+                              required
+                            />
+                            <Textarea
+                              label="Ghi chú tóm tắt đi kèm video (tùy chọn)"
+                              rows={3}
+                              value={lesText}
+                              onChange={(e) => setLesText(e.target.value)}
+                            />
+                          </div>
+                        )}
+
+                        {lesType === 'PDF' && (
+                          <div className="space-y-3 border border-[var(--border-default)] bg-[var(--bg-subtle)]/50 p-4">
+                            <label className="flex cursor-pointer flex-col items-center justify-center border border-dashed border-[var(--border-strong)] bg-white px-4 py-6 text-center hover:border-[var(--accent)]">
+                              <Upload
+                                className="mb-1.5 h-5 w-5 text-[var(--accent)]"
+                                strokeWidth={1.75}
+                              />
+                              <span className="text-sm font-medium text-[var(--text-primary)]">
+                                {uploadingPdf
+                                  ? 'Đang tải tệp PDF lên...'
+                                  : 'Nhấn để chọn tệp PDF từ máy tính (tối đa 20 MB)'}
+                              </span>
+                              <input
+                                type="file"
+                                accept="application/pdf,.pdf"
+                                onChange={handleUploadPdfFile}
+                                className="hidden"
+                              />
+                            </label>
+
+                            {uploadedFile && (
+                              <p className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-800">
+                                <Check className="h-3.5 w-3.5" strokeWidth={2} />
+                                Đã gắn tệp: {uploadedFile.originalName} (
+                                {formatFileSize(uploadedFile.sizeBytes)})
+                              </p>
+                            )}
+
+                            <Input
+                              label="Hoặc nhập đường dẫn PDF trực tiếp"
+                              value={lesUrl}
+                              onChange={(e) => setLesUrl(e.target.value)}
+                              placeholder="/api/v1/files/... hoặc https://..."
+                            />
+                          </div>
+                        )}
+
+                        {lesType === 'MARKDOWN' && (
+                          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                            <Textarea
+                              label="Nội dung Markdown *"
+                              rows={12}
+                              value={lesText}
+                              onChange={(e) => setLesText(e.target.value)}
+                              placeholder="# Tiêu đề bài học&#10;&#10;- Nội dung chính..."
+                              required
+                            />
+                            <div>
+                              <p className="mb-1.5 text-xs font-medium text-[var(--text-secondary)]">
+                                Xem trước trực tiếp
+                              </p>
+                              <div className="lms-markdown h-[276px] overflow-y-auto border border-[var(--border-default)] bg-[var(--bg-subtle)]/35 p-3.5 text-sm">
+                                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                  {lesText ||
+                                    '_Nhập nội dung bên trái để xem trước..._'}
+                                </ReactMarkdown>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-default)] pt-4">
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            className="rounded-[4px]"
+                            onClick={() => setLessonEditorOpen(false)}
+                          >
+                            Hủy
+                          </Button>
+                          {!editingLesson && (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              className="rounded-[4px]"
+                              loading={savingLesson}
+                              onClick={() => void submitLesson(true)}
+                            >
+                              Lưu & Thêm bài tiếp
+                            </Button>
+                          )}
+                          <Button
+                            type="submit"
+                            className="rounded-[4px]"
+                            loading={savingLesson}
+                          >
+                            {editingLesson ? 'Lưu cập nhật' : 'Lưu bài giảng'}
+                          </Button>
+                        </div>
+                      </form>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
                       <div className="flex items-center justify-between">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
-                          Bài giảng trong học phần ({mod.lessons.length})
-                        </p>
+                        <span className="text-xs font-medium text-[var(--text-secondary)]">
+                          {selectedModule.lessons.length > 0
+                            ? 'Nhấn vào tên bài giảng bất kỳ để chỉnh sửa nội dung'
+                            : 'Chưa có bài giảng nào trong học phần này'}
+                        </span>
                         <Button
                           size="sm"
-                          variant="secondary"
-                          onClick={() => openCreateLesson(mod.id)}
+                          className="rounded-[4px]"
+                          onClick={() => openNewLessonEditor(selectedModule)}
                           leftIcon={
-                            <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
                           }
                         >
                           Thêm bài giảng
                         </Button>
                       </div>
 
-                      {mod.lessons.length === 0 ? (
-                        <p className="rounded-md border border-dashed border-[var(--border-default)] py-5 text-center text-xs text-[var(--text-muted)]">
-                          Chưa có bài giảng nào trong học phần này.
-                        </p>
+                      {selectedModule.lessons.length === 0 ? (
+                        <div className="border border-dashed border-[var(--border-default)] bg-[var(--bg-subtle)]/35 py-10 text-center">
+                          <p className="text-sm text-[var(--text-muted)]">
+                            Bắt đầu thêm Video, tài liệu PDF hoặc bài đọc
+                            Markdown cho học phần này.
+                          </p>
+                          <div className="mt-3">
+                            <Button
+                              size="sm"
+                              className="rounded-[4px]"
+                              onClick={() => openNewLessonEditor(selectedModule)}
+                              leftIcon={
+                                <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                              }
+                            >
+                              Tạo bài giảng đầu tiên
+                            </Button>
+                          </div>
+                        </div>
                       ) : (
-                        <div className="divide-y divide-[var(--border-default)] rounded-md border border-[var(--border-default)]">
-                          {mod.lessons.map((les, lesIdx) => (
+                        <div className="divide-y divide-[var(--border-default)] border-y border-[var(--border-default)]">
+                          {selectedModule.lessons.map((les, lesIdx) => (
                             <div
                               key={les.id}
-                              className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-[var(--bg-subtle)]/50"
+                              className="flex items-center justify-between gap-3 py-3 hover:bg-[var(--bg-subtle)]/35 px-2"
                             >
-                              <div className="flex items-center gap-3 min-w-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openEditLessonEditor(selectedModule, les)
+                                }
+                                className="flex min-w-0 flex-1 items-center gap-3 text-left cursor-pointer group"
+                              >
+                                <span className="w-7 shrink-0 font-mono text-xs font-semibold text-[var(--text-muted)] tabular-nums">
+                                  {selectedModule.moduleOrder}.{les.lessonOrder}
+                                </span>
                                 {les.contentType === 'VIDEO' ? (
                                   <Video
                                     className="h-4 w-4 shrink-0 text-[var(--accent)]"
@@ -716,27 +1294,30 @@ export default function CourseBuilderStudioPage() {
                                   />
                                 )}
                                 <div className="min-w-0">
-                                  <p className="truncate text-sm font-medium text-[var(--text-primary)]">
-                                    Bài {les.lessonOrder}: {les.title}
+                                  <p className="truncate text-sm font-medium text-[var(--text-primary)] group-hover:text-[var(--accent)]">
+                                    {les.title}
                                   </p>
-                                  <p className="text-xs text-[var(--text-muted)]">
+                                  <p className="text-xs text-[var(--text-muted)] tabular-nums">
                                     {CONTENT_TYPE_LABELS[les.contentType]} ·{' '}
                                     {les.durationMinutes} phút ·{' '}
-                                    {les.isRequired
-                                      ? 'Bắt buộc (BR-02)'
-                                      : 'Tham khảo'}
+                                    {les.isRequired ? 'Bắt buộc' : 'Tham khảo'}
                                   </p>
                                 </div>
-                              </div>
+                              </button>
 
-                              <div className="flex items-center gap-1">
+                              <div className="flex shrink-0 items-center gap-1">
                                 <Button
                                   size="sm"
                                   variant="ghost"
                                   disabled={lesIdx === 0}
                                   onClick={() =>
-                                    handleMoveLesson(mod, lesIdx, -1)
+                                    handleMoveLesson(
+                                      selectedModule,
+                                      lesIdx,
+                                      -1,
+                                    )
                                   }
+                                  title="Chuyển lên"
                                 >
                                   <ArrowUp
                                     className="h-3.5 w-3.5"
@@ -746,10 +1327,14 @@ export default function CourseBuilderStudioPage() {
                                 <Button
                                   size="sm"
                                   variant="ghost"
-                                  disabled={lesIdx === mod.lessons.length - 1}
-                                  onClick={() =>
-                                    handleMoveLesson(mod, lesIdx, 1)
+                                  disabled={
+                                    lesIdx ===
+                                    selectedModule.lessons.length - 1
                                   }
+                                  onClick={() =>
+                                    handleMoveLesson(selectedModule, lesIdx, 1)
+                                  }
+                                  title="Chuyển xuống"
                                 >
                                   <ArrowDown
                                     className="h-3.5 w-3.5"
@@ -759,7 +1344,10 @@ export default function CourseBuilderStudioPage() {
                                 <Button
                                   size="sm"
                                   variant="ghost"
-                                  onClick={() => openEditLesson(les)}
+                                  onClick={() =>
+                                    openEditLessonEditor(selectedModule, les)
+                                  }
+                                  title="Chỉnh sửa"
                                 >
                                   <Pencil
                                     className="h-3.5 w-3.5"
@@ -770,6 +1358,7 @@ export default function CourseBuilderStudioPage() {
                                   size="sm"
                                   variant="ghost"
                                   onClick={() => setDeletingLessonId(les.id)}
+                                  title="Xóa bài giảng"
                                 >
                                   <Trash2
                                     className="h-3.5 w-3.5 text-rose-700"
@@ -782,215 +1371,75 @@ export default function CourseBuilderStudioPage() {
                         </div>
                       )}
                     </div>
+                  ))}
 
-                    {/* Integrated Quiz & Multiple-Choice Question Authoring Panel */}
+                {/* TAB 2: MODULE QUIZ STUDIO */}
+                {moduleTab === 'QUIZ' && (
+                  <div className="[&>div]:mt-0">
                     <QuizManagerPanel
-                      moduleId={mod.id}
-                      initialQuiz={mod.quiz}
-                      onChanged={loadCourse}
+                      key={selectedModule.id}
+                      moduleId={selectedModule.id}
+                      initialQuiz={selectedModule.quiz}
+                      onChanged={() => {
+                        void refreshCourse();
+                      }}
                     />
                   </div>
                 )}
-              </section>
-            );
-          })
-        )}
-      </div>
 
-      {/* Module Modal */}
-      <Modal
-        open={moduleModalOpen}
-        onClose={() => setModuleModalOpen(false)}
-        title={editingModule ? 'Chỉnh sửa Học phần' : 'Thêm Học phần mới'}
-        footer={
-          <>
-            <Button
-              variant="secondary"
-              onClick={() => setModuleModalOpen(false)}
-            >
-              Hủy
-            </Button>
-            <Button onClick={handleSaveModule} loading={savingModule}>
-              Lưu học phần
-            </Button>
-          </>
-        }
-      >
-        <form onSubmit={handleSaveModule} className="space-y-4">
-          <Input
-            label="Tên học phần *"
-            required
-            placeholder="VD: Kiến trúc RESTful & Bảo mật JWT"
-            value={modTitle}
-            onChange={(e) => setModTitle(e.target.value)}
-          />
-          <Textarea
-            label="Mô tả ngắn"
-            rows={2}
-            value={modDesc}
-            onChange={(e) => setModDesc(e.target.value)}
-          />
-          <div className="grid grid-cols-2 gap-4">
-            <Input
-              label="Từ ngày Onboarding (tùy chọn)"
-              type="number"
-              min={1}
-              value={dayStart}
-              onChange={(e) => setDayStart(e.target.value)}
-            />
-            <Input
-              label="Đến ngày Onboarding (tùy chọn)"
-              type="number"
-              min={1}
-              value={dayEnd}
-              onChange={(e) => setDayEnd(e.target.value)}
-            />
-          </div>
-        </form>
-      </Modal>
-
-      {/* Lesson Modal (VIDEO / PDF / MARKDOWN) */}
-      <Modal
-        open={lessonModalOpen}
-        onClose={() => setLessonModalOpen(false)}
-        title={editingLesson ? 'Chỉnh sửa Bài giảng' : 'Thêm Bài giảng mới'}
-        maxWidth="max-w-2xl"
-        footer={
-          <>
-            <Button
-              variant="secondary"
-              onClick={() => setLessonModalOpen(false)}
-            >
-              Hủy
-            </Button>
-            <Button onClick={handleSaveLesson} loading={savingLesson}>
-              Lưu bài giảng
-            </Button>
-          </>
-        }
-      >
-        <form onSubmit={handleSaveLesson} className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="sm:col-span-2">
-              <Input
-                label="Tiêu đề bài giảng *"
-                required
-                value={lesTitle}
-                onChange={(e) => setLesTitle(e.target.value)}
-              />
-            </div>
-            <Select
-              label="Định dạng nội dung"
-              value={lesType}
-              onChange={(e) => setLesType(e.target.value as ContentType)}
-              options={[
-                { value: 'VIDEO', label: 'Video bài giảng (URL)' },
-                { value: 'PDF', label: 'Tài liệu PDF (<= 20MB)' },
-                { value: 'MARKDOWN', label: 'Bài đọc Markdown' },
-              ]}
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 items-end">
-            <Input
-              label="Thời lượng học (phút)"
-              type="number"
-              min={0}
-              value={lesDuration}
-              onChange={(e) => setLesDuration(e.target.value)}
-            />
-            <label className="flex h-9.5 items-center gap-2 text-sm text-[var(--text-primary)] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={lesRequired}
-                onChange={(e) => setLesRequired(e.target.checked)}
-                className="accent-[var(--accent)]"
-              />
-              Bài học bắt buộc để mở khóa Quiz (BR-02)
-            </label>
-          </div>
-
-          {lesType === 'VIDEO' && (
-            <>
-              <Input
-                label="Đường dẫn Video (YouTube hoặc MP4 trực tiếp http/https) *"
-                placeholder="https://www.youtube.com/watch?v=..."
-                value={lesUrl}
-                onChange={(e) => setLesUrl(e.target.value)}
-                required
-              />
-              <Textarea
-                label="Ghi chú tóm tắt đi kèm video (tùy chọn)"
-                rows={3}
-                value={lesText}
-                onChange={(e) => setLesText(e.target.value)}
-              />
-            </>
-          )}
-
-          {lesType === 'PDF' && (
-            <div className="space-y-3 rounded-md border border-[var(--border-default)] bg-[var(--bg-subtle)] p-4">
-              <label className="flex cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-[var(--border-strong)] bg-white px-4 py-6 text-center hover:border-[var(--accent)]">
-                <Upload
-                  className="mb-2 h-6 w-6 text-[var(--accent)]"
-                  strokeWidth={1.75}
-                />
-                <span className="text-sm font-medium text-[var(--text-primary)]">
-                  {uploadingPdf
-                    ? 'Đang kiểm tra chữ ký %PDF- & tải tệp lên...'
-                    : 'Nhấn để chọn tệp tài liệu PDF từ máy tính'}
-                </span>
-                <span className="mt-0.5 text-xs text-[var(--text-muted)]">
-                  Chỉ chấp nhận tệp PDF hợp lệ, tối đa 20 MB
-                </span>
-                <input
-                  type="file"
-                  accept="application/pdf,.pdf"
-                  onChange={handleUploadPdfFile}
-                  className="hidden"
-                />
-              </label>
-
-              {uploadedFile && (
-                <p className="text-xs font-medium text-emerald-800">
-                  Đã gắn tệp: {uploadedFile.originalName} (
-                  {formatFileSize(uploadedFile.sizeBytes)})
-                </p>
-              )}
-
-              <Input
-                label="Hoặc đường dẫn tài liệu PDF"
-                value={lesUrl}
-                onChange={(e) => setLesUrl(e.target.value)}
-                placeholder="/api/v1/files/... hoặc https://..."
-              />
-            </div>
-          )}
-
-          {lesType === 'MARKDOWN' && (
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <Textarea
-                label="Mã nguồn Markdown *"
-                rows={10}
-                value={lesText}
-                onChange={(e) => setLesText(e.target.value)}
-                placeholder="# Tiêu đề bài học&#10;&#10;- Ý chính 1&#10;- Ý chính 2"
-                required
-              />
-              <div>
-                <p className="mb-1.5 text-xs font-medium text-[var(--text-secondary)]">
-                  Xem trước trực tiếp
-                </p>
-                <div className="lms-markdown h-[232px] overflow-y-auto rounded-md border border-[var(--border-default)] bg-[var(--bg-subtle)]/40 p-3 text-sm">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                    {lesText || '_Nhập nội dung bên trái để xem trước..._'}
-                  </ReactMarkdown>
-                </div>
+                {/* TAB 3: MODULE INLINE SETTINGS */}
+                {moduleTab === 'CONFIG' && (
+                  <form
+                    onSubmit={handleSaveModuleConfig}
+                    className="max-w-xl space-y-4"
+                  >
+                    <Input
+                      label="Tên học phần *"
+                      required
+                      value={modTitle}
+                      onChange={(e) => setModTitle(e.target.value)}
+                    />
+                    <Textarea
+                      label="Mô tả ngắn (tùy chọn)"
+                      rows={2}
+                      value={modDesc}
+                      onChange={(e) => setModDesc(e.target.value)}
+                    />
+                    <div className="grid grid-cols-2 gap-4">
+                      <Input
+                        label="Từ ngày Onboarding (tùy chọn)"
+                        type="number"
+                        min={1}
+                        value={dayStart}
+                        onChange={(e) => setDayStart(e.target.value)}
+                      />
+                      <Input
+                        label="Đến ngày Onboarding (tùy chọn)"
+                        type="number"
+                        min={1}
+                        value={dayEnd}
+                        onChange={(e) => setDayEnd(e.target.value)}
+                      />
+                    </div>
+                    <div className="pt-1">
+                      <Button
+                        type="submit"
+                        loading={savingModule}
+                        className="rounded-[4px]"
+                        leftIcon={
+                          <Save className="h-4 w-4" strokeWidth={1.75} />
+                        }
+                      >
+                        Lưu thiết lập học phần
+                      </Button>
+                    </div>
+                  </form>
+                )}
               </div>
             </div>
           )}
-        </form>
-      </Modal>
+        </section>
+      </div>
 
       <ConfirmDialog
         open={Boolean(deletingModuleId)}
