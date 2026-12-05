@@ -64,7 +64,7 @@ export function DataTable<T>({
               {columns.map((col) => (
                 <th
                   key={col.key}
-                  className={`px-4 py-3 text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)] ${alignClass(
+                  className={`whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)] ${alignClass(
                     col.align,
                   )} ${col.className || ''}`}
                 >
