@@ -16,6 +16,8 @@ import { ProgressService } from './progress.service.js';
 import { UpdateProgressDto } from './dto/progress.dto.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
+import { Roles } from '../common/decorators/roles.decorator.js';
+import { RoleCode } from '../generated/prisma/enums.js';
 
 @ApiTags('Progress')
 @ApiBearerAuth()
@@ -38,6 +40,7 @@ export class ProgressController {
   }
 
   @Post('progress/update')
+  @Roles(RoleCode.EMPLOYEE)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:

@@ -234,7 +234,9 @@ export class EnrollmentsService {
     const includeCourse =
       (!query.type || query.type === 'COURSE') && !query.pathId;
     const includePath =
-      (!query.type || query.type === 'PATH') && !query.courseId;
+      actor.role !== RoleCode.TRAINER &&
+      (!query.type || query.type === 'PATH') &&
+      !query.courseId;
 
     const userFilter: Prisma.UserWhereInput = { deletedAt: null };
     if (query.department?.trim()) {
@@ -244,27 +246,30 @@ export class EnrollmentsService {
       };
     }
 
-    const baseScope: {
-      userId?: string;
-      assignedById?: string;
-    } = {};
+    const courseScope: Prisma.CourseEnrollmentWhereInput = {};
+    const pathScope: Prisma.PathEnrollmentWhereInput = {};
 
     if (actor.role === RoleCode.EMPLOYEE) {
-      baseScope.userId = actor.id;
+      courseScope.userId = actor.id;
+      pathScope.userId = actor.id;
     } else if (actor.role === RoleCode.TRAINER) {
-      baseScope.assignedById = actor.id;
+      courseScope.OR = [
+        { assignedById: actor.id },
+        { course: { createdById: actor.id } },
+      ];
       if (query.userId) {
-        baseScope.userId = query.userId;
+        courseScope.userId = query.userId;
       }
     } else if (query.userId) {
-      baseScope.userId = query.userId;
+      courseScope.userId = query.userId;
+      pathScope.userId = query.userId;
     }
 
     const [courseEnrollments, pathEnrollments] = await Promise.all([
       includeCourse
         ? this.prisma.courseEnrollment.findMany({
             where: {
-              ...baseScope,
+              ...courseScope,
               ...(query.courseId ? { courseId: query.courseId } : {}),
               user: userFilter,
             },
@@ -296,7 +301,7 @@ export class EnrollmentsService {
       includePath
         ? this.prisma.pathEnrollment.findMany({
             where: {
-              ...baseScope,
+              ...pathScope,
               ...(query.pathId ? { pathId: query.pathId } : {}),
               user: userFilter,
             },
@@ -437,7 +442,11 @@ export class EnrollmentsService {
     const record = await this.findEnrollmentByIdOrThrow(id);
 
     if (actor.role === RoleCode.TRAINER) {
-      if (record.entry.assignedById !== actor.id) {
+      const ownsAssigned = record.entry.assignedById === actor.id;
+      const ownsCourse =
+        record.type === 'COURSE' &&
+        record.entry.course?.createdById === actor.id;
+      if (!ownsAssigned && !ownsCourse) {
         throw new BusinessException(
           ErrorCode.NOT_FOUND,
           `Không tìm thấy bản ghi giao bài ${id}.`,
@@ -674,6 +683,17 @@ export class EnrollmentsService {
         ErrorCode.NOT_FOUND,
         `Không tìm thấy khóa học ${courseId}.`,
         HttpStatus.NOT_FOUND,
+      );
+    }
+
+    if (
+      actor.role === RoleCode.TRAINER &&
+      course.createdById !== actor.id
+    ) {
+      throw new BusinessException(
+        ErrorCode.AUTH_FORBIDDEN,
+        `Bạn chỉ được phép giao các khóa học do chính mình biên soạn.`,
+        HttpStatus.FORBIDDEN,
       );
     }
 
@@ -1137,6 +1157,7 @@ export class EnrollmentsService {
             code: true,
             title: true,
             estimatedHours: true,
+            createdById: true,
           },
         },
         assignedBy: {
@@ -1191,14 +1212,22 @@ export class EnrollmentsService {
    * Kiểm tra phạm vi quyền xem Enrollment (Mục 5.3 – trả 404 thay vì 403 nếu ngoài scope để không lộ ID)
    */
   private assertReadScope(
-    entry: { userId: string; assignedById: string | null },
+    entry: {
+      userId: string;
+      assignedById: string | null;
+      course?: { createdById?: string | null } | null;
+    },
     actor: AuthenticatedUser,
   ): void {
     if (actor.role === RoleCode.ADMIN || actor.role === RoleCode.HR) {
       return;
     }
 
-    if (actor.role === RoleCode.TRAINER && entry.assignedById === actor.id) {
+    if (
+      actor.role === RoleCode.TRAINER &&
+      (entry.assignedById === actor.id ||
+        entry.course?.createdById === actor.id)
+    ) {
       return;
     }
 

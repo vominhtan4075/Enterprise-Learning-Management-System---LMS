@@ -901,6 +901,14 @@ export class QuizService {
     submitDto: SubmitQuizDto,
     actor?: AuthenticatedUser,
   ) {
+    if (actor && actor.role !== RoleCode.EMPLOYEE) {
+      throw new BusinessException(
+        ErrorCode.AUTH_FORBIDDEN,
+        'Chỉ Học viên (EMPLOYEE) mới được nộp bài kiểm tra tính điểm chính thức.',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+
     if (actor?.role === RoleCode.EMPLOYEE && this.accessService) {
       await this.accessService.assertCanAccessQuiz(userId, quizId);
     }
