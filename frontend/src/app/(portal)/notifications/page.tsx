@@ -119,7 +119,6 @@ export default function NotificationsCenterPage() {
     <div className="space-y-6">
       <PageHeader
         title="Trung tâm Thông báo"
-        description="Theo dõi thông báo giao bài học, nhắc hạn hoàn thành (D-3, D-1, D-0) và kết quả các kỳ đánh giá."
         badge={
           list?.unreadCount ? (
             <Badge tone="accent">{list.unreadCount} chưa đọc</Badge>
@@ -156,11 +155,10 @@ export default function NotificationsCenterPage() {
             setPage(1);
             setUnreadOnly(false);
           }}
-          className={`rounded-md px-3.5 py-1.5 text-xs font-medium cursor-pointer ${
-            !unreadOnly
+          className={`rounded-md px-3.5 py-1.5 text-xs font-medium cursor-pointer ${!unreadOnly
               ? 'bg-[var(--accent)] text-white'
               : 'bg-white border border-[var(--border-default)] text-[var(--text-secondary)]'
-          }`}
+            }`}
         >
           Tất cả thông báo
         </button>
@@ -170,11 +168,10 @@ export default function NotificationsCenterPage() {
             setPage(1);
             setUnreadOnly(true);
           }}
-          className={`rounded-md px-3.5 py-1.5 text-xs font-medium cursor-pointer ${
-            unreadOnly
+          className={`rounded-md px-3.5 py-1.5 text-xs font-medium cursor-pointer ${unreadOnly
               ? 'bg-[var(--accent)] text-white'
               : 'bg-white border border-[var(--border-default)] text-[var(--text-secondary)]'
-          }`}
+            }`}
         >
           Chưa đọc
         </button>
@@ -199,9 +196,8 @@ export default function NotificationsCenterPage() {
               key={n.id}
               type="button"
               onClick={() => handleClickItem(n)}
-              className={`flex w-full items-start justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer ${
-                !n.readAt ? 'bg-[var(--bg-subtle)]/55' : ''
-              }`}
+              className={`flex w-full items-start justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer ${!n.readAt ? 'bg-[var(--bg-subtle)]/55' : ''
+                }`}
             >
               <div className="space-y-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">

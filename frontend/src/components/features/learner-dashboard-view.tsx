@@ -369,15 +369,6 @@ export function LearnerDashboardView() {
                   </span>
                   <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
                 </Link>
-
-                {nextUp && activeProgramInfo && (
-                  <Link
-                    href={activeProgramInfo.courseHref}
-                    className="inline-flex h-11 items-center rounded-lg border border-[#DCE3DA] bg-white px-4 text-xs font-semibold text-[#3C4B44] hover:bg-[#F6F8F5] transition-colors"
-                  >
-                    Xem đề cương
-                  </Link>
-                )}
               </div>
 
               {activeProgramInfo && (
@@ -569,8 +560,8 @@ export function LearnerDashboardView() {
                     title={
                       hasEvents
                         ? cell.events
-                            .map((ev) => `Hạn hoàn thành: ${ev.title}`)
-                            .join('\n')
+                          .map((ev) => `Hạn hoàn thành: ${ev.title}`)
+                          .join('\n')
                         : undefined
                     }
                     className={`relative mx-auto flex h-8 w-8 items-center justify-center rounded-lg text-xs tabular-nums transition-colors cursor-pointer ${cellStyle}`}
@@ -625,11 +616,10 @@ export function LearnerDashboardView() {
                       className="group flex items-center gap-3 rounded-xl border border-[#E6EBE4] bg-white p-2.5 transition-colors hover:border-[#176552]"
                     >
                       <div
-                        className={`flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-lg text-center leading-none tabular-nums ${
-                          ev.isOverdue
+                        className={`flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-lg text-center leading-none tabular-nums ${ev.isOverdue
                             ? 'bg-rose-50 text-rose-800'
                             : 'bg-[#EEF4F0] text-[#176552]'
-                        }`}
+                          }`}
                       >
                         <span className="text-[9px] font-semibold uppercase">
                           {monthStr}
@@ -644,11 +634,10 @@ export function LearnerDashboardView() {
                           {ev.title}
                         </p>
                         <p
-                          className={`mt-0.5 text-[11px] ${
-                            ev.isOverdue
+                          className={`mt-0.5 text-[11px] ${ev.isOverdue
                               ? 'font-medium text-rose-700'
                               : 'text-[#6E7C75]'
-                          }`}
+                            }`}
                         >
                           {ev.status === 'COMPLETED'
                             ? 'Đã hoàn thành'
