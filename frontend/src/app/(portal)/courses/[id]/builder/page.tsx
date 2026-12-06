@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
@@ -59,6 +59,7 @@ type ModuleWorkspaceTab = 'LESSONS' | 'QUIZ' | 'CONFIG';
 
 export default function CourseBuilderStudioPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
   const { user } = useAuth();
   const { success, error: showError } = useToast();
 
@@ -143,6 +144,7 @@ export default function CourseBuilderStudioPage() {
   }, [params.id, syncCourseForm, showError]);
 
   useEffect(() => {
+    if (!user) return;
     let active = true;
     const t = window.setTimeout(() => {
       setLoading(true);
@@ -150,6 +152,14 @@ export default function CourseBuilderStudioPage() {
         .getById(params.id)
         .then((detail) => {
           if (!active) return;
+          if (user.role === 'TRAINER' && detail.createdById !== user.id) {
+            showError(
+              'Không có quyền biên soạn',
+              'Bạn chỉ được phép chỉnh sửa các khóa học do chính mình tạo.',
+            );
+            router.replace(`/courses/${detail.id}`);
+            return;
+          }
           setCourse(detail);
           syncCourseForm(detail);
 
@@ -181,7 +191,7 @@ export default function CourseBuilderStudioPage() {
       active = false;
       window.clearTimeout(t);
     };
-  }, [params.id, syncCourseForm, syncModuleConfigForm, showError]);
+  }, [params.id, user, router, syncCourseForm, syncModuleConfigForm, showError]);
 
   const selectModuleWorkspace = (
     mod: ModuleItem,

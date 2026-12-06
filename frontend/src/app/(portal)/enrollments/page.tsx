@@ -40,7 +40,6 @@ import {
   Badge,
   Button,
   Input,
-  PageHeader,
   ProgressBar,
   Select,
 } from '@/components/ui/primitives';
@@ -77,6 +76,7 @@ export default function EnrollmentsManagementPage() {
   const { user } = useAuth();
   const { success, error: showError } = useToast();
 
+  const isTrainer = user?.role === 'TRAINER';
   const canAssignPath = user?.role === 'HR' || user?.role === 'ADMIN';
   const canDelete = user?.role === 'HR' || user?.role === 'ADMIN';
 
@@ -88,7 +88,7 @@ export default function EnrollmentsManagementPage() {
   const [typeFilter, setTypeFilter] = useState<'' | 'COURSE' | 'PATH'>('');
   const [statusFilter, setStatusFilter] = useState<EnrollmentStatus | ''>('');
   const [deptFilter, setDeptFilter] = useState('');
-  const [onlyOverdue, setOnlyOverdue] = useState(false);
+  const [localKeyword, setLocalKeyword] = useState('');
 
   // Assignment Wizard Modal state
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -135,7 +135,7 @@ export default function EnrollmentsManagementPage() {
         type: typeFilter || undefined,
         status: statusFilter || undefined,
         department: deptFilter.trim() || undefined,
-        overdue: onlyOverdue ? true : undefined,
+        overdue: statusFilter === 'OVERDUE' ? true : undefined,
       });
       setList(res);
     } catch (err) {
@@ -146,7 +146,7 @@ export default function EnrollmentsManagementPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, typeFilter, statusFilter, deptFilter, onlyOverdue, showError]);
+  }, [page, typeFilter, statusFilter, deptFilter, showError]);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -154,6 +154,34 @@ export default function EnrollmentsManagementPage() {
     }, 0);
     return () => window.clearTimeout(t);
   }, [fetchEnrollments]);
+
+  const filteredTableRows = useMemo(() => {
+    const rows = list?.data ?? [];
+    const q = localKeyword.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((row) => {
+      const name = (row.user?.fullName ?? '').toLowerCase();
+      const email = (row.user?.email ?? '').toLowerCase();
+      const title = (
+        row.target?.title ||
+        row.course?.title ||
+        row.learningPath?.title ||
+        ''
+      ).toLowerCase();
+      const code = (
+        row.target?.code ||
+        row.course?.code ||
+        row.learningPath?.code ||
+        ''
+      ).toLowerCase();
+      return (
+        name.includes(q) ||
+        email.includes(q) ||
+        title.includes(q) ||
+        code.includes(q)
+      );
+    });
+  }, [list?.data, localKeyword]);
 
   const knownDepartments = useMemo(() => {
     const set = new Set<string>();
@@ -170,7 +198,6 @@ export default function EnrollmentsManagementPage() {
     pastedTokens.length === 0 &&
     Boolean(empSearch.trim() || empDeptFilter || empPosFilter);
 
-  // Debounced server-side search & filter when looking up employees in large orgs
   useEffect(() => {
     if (!wizardOpen || recipientMode !== 'USERS' || !hasServerQuery) {
       return;
@@ -325,6 +352,7 @@ export default function EnrollmentsManagementPage() {
         coursesService.getAll({
           limit: 100,
           isPublished: user?.role === 'ADMIN' ? '' : true,
+          mine: isTrainer ? true : undefined,
         }),
         usersService.getAll({
           page: 1,
@@ -379,15 +407,15 @@ export default function EnrollmentsManagementPage() {
       const res =
         assignMode === 'COURSE'
           ? await enrollmentsService.assignCourse({
-            courseId: selectedCourseId,
-            deadline,
-            ...targetFields,
-          })
+              courseId: selectedCourseId,
+              deadline,
+              ...targetFields,
+            })
           : await enrollmentsService.assignPath({
-            pathId: selectedPathId,
-            deadline,
-            ...targetFields,
-          });
+              pathId: selectedPathId,
+              deadline,
+              ...targetFields,
+            });
 
       success(
         `Đã giao bài thành công cho ${res.createdCount} học viên`,
@@ -451,20 +479,23 @@ export default function EnrollmentsManagementPage() {
     {
       key: 'learner',
       header: 'Học viên',
+      className: 'min-w-[200px]',
       render: (row) => (
-        <div>
-          <p className="font-medium text-[var(--text-primary)]">
+        <div className="min-w-0">
+          <p className="truncate font-semibold text-[var(--text-primary)]">
             {row.user?.fullName || row.userId}
           </p>
-          <p className="text-xs text-[var(--text-muted)]">
-            {row.user?.email} · {row.user?.department || '—'}
+          <p className="truncate text-xs text-[var(--text-muted)]">
+            {row.user?.email}
+            {row.user?.department ? ` · ${row.user.department}` : ''}
           </p>
         </div>
       ),
     },
     {
       key: 'target',
-      header: 'Chương trình được giao',
+      header: 'Chương trình học',
+      className: 'min-w-[240px]',
       render: (row) => {
         const title =
           row.target?.title ||
@@ -474,19 +505,17 @@ export default function EnrollmentsManagementPage() {
         const code =
           row.target?.code || row.course?.code || row.learningPath?.code;
         return (
-          <div>
-            <div className="flex items-center gap-1.5">
-              <Badge tone={row.type === 'PATH' ? 'accent' : 'info'}>
-                {row.type === 'PATH' ? 'Lộ trình' : 'Khóa học lẻ'}
-              </Badge>
-              {code && (
-                <span className="font-mono text-xs text-[var(--text-muted)]">
-                  {code}
-                </span>
-              )}
-            </div>
-            <p className="mt-1 text-sm font-medium text-[var(--text-primary)]">
+          <div className="min-w-0">
+            <p className="truncate font-medium text-[var(--text-primary)]">
               {title}
+            </p>
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+              <span className="font-medium text-[var(--accent)]">
+                {row.type === 'PATH' ? 'Lộ trình' : 'Khóa học lẻ'}
+              </span>
+              {code ? (
+                <span className="font-mono"> · {code}</span>
+              ) : null}
             </p>
           </div>
         );
@@ -495,7 +524,7 @@ export default function EnrollmentsManagementPage() {
     {
       key: 'progress',
       header: 'Tiến độ',
-      className: 'w-44',
+      className: 'w-40 whitespace-nowrap',
       render: (row) => (
         <ProgressBar
           value={row.progressPercentage}
@@ -508,33 +537,56 @@ export default function EnrollmentsManagementPage() {
     {
       key: 'status',
       header: 'Trạng thái',
-      align: 'center',
-      render: (row) => (
-        <Badge
-          tone={
-            row.status === 'COMPLETED'
-              ? 'success'
-              : row.status === 'OVERDUE'
-                ? 'danger'
-                : 'info'
-          }
-        >
-          {ENROLLMENT_STATUS_LABELS[row.status]}
-        </Badge>
-      ),
+      className: 'w-32 whitespace-nowrap',
+      render: (row) => {
+        const dotClass =
+          row.status === 'COMPLETED'
+            ? 'bg-emerald-600'
+            : row.status === 'OVERDUE'
+              ? 'bg-rose-600'
+              : 'bg-[var(--accent)]';
+        const textClass =
+          row.status === 'COMPLETED'
+            ? 'text-emerald-800'
+            : row.status === 'OVERDUE'
+              ? 'text-rose-800'
+              : 'text-[var(--text-primary)]';
+        return (
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium">
+            <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
+            <span className={textClass}>
+              {ENROLLMENT_STATUS_LABELS[row.status]}
+            </span>
+          </span>
+        );
+      },
     },
     {
       key: 'deadline',
       header: 'Hạn hoàn thành',
       align: 'right',
+      className: 'w-36 whitespace-nowrap',
       render: (row) => {
         const due = formatDaysRemaining(row.deadline);
+        const isOverdue =
+          row.status !== 'COMPLETED' &&
+          (row.status === 'OVERDUE' || due.tone === 'danger');
         return (
-          <div>
+          <div className="whitespace-nowrap">
             <p className="text-xs font-medium tabular-nums">
               {formatDate(row.deadline)}
             </p>
-            <p className="text-[11px] text-[var(--text-muted)]">{due.text}</p>
+            <p
+              className={`text-[11px] ${
+                row.status === 'COMPLETED'
+                  ? 'text-emerald-700'
+                  : isOverdue
+                    ? 'font-medium text-rose-700'
+                    : 'text-[var(--text-muted)]'
+              }`}
+            >
+              {row.status === 'COMPLETED' ? 'Đã xong' : due.text}
+            </p>
           </div>
         );
       },
@@ -543,11 +595,13 @@ export default function EnrollmentsManagementPage() {
       key: 'actions',
       header: 'Thao tác',
       align: 'right',
+      className: 'w-36 whitespace-nowrap',
       render: (row) => (
-        <div className="inline-flex items-center gap-1">
+        <div className="inline-flex items-center justify-end gap-1 whitespace-nowrap">
           <Button
             size="sm"
             variant="secondary"
+            className="rounded-[4px]"
             onClick={() => {
               setEditingEnrollment(row);
               setNewDeadline(toFutureDateInputValue(14));
@@ -580,84 +634,104 @@ export default function EnrollmentsManagementPage() {
       : 'Xác nhận giao bài';
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Giao bài & Quản lý Ghi danh"
-        description={
-          canAssignPath
-            ? 'Phân công Lộ trình đào tạo theo cấp bậc hoặc Khóa học lẻ cho cá nhân, nhóm, phòng ban và quản lý thời hạn hoàn thành.'
-            : 'Phân công Khóa học chuyên đề cho học viên và quản lý thời hạn hoàn thành các lượt giao của bạn.'
-        }
-        action={
-          <Button
-            onClick={openWizard}
-            leftIcon={<ClipboardPlus className="h-4 w-4" strokeWidth={1.75} />}
-          >
-            Giao bài đào tạo
-          </Button>
-        }
-      />
+    <div className="space-y-5">
+      {/* Minimal Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+          Giao bài & Ghi danh
+        </h1>
+        <Button
+          className="rounded-[4px]"
+          onClick={openWizard}
+          leftIcon={<ClipboardPlus className="h-4 w-4" strokeWidth={1.75} />}
+        >
+          Giao bài đào tạo
+        </Button>
+      </div>
 
-      {/* Filter Bar */}
-      <div className="grid grid-cols-1 gap-3 rounded-lg border border-[var(--border-default)] bg-white p-4 sm:grid-cols-2 lg:grid-cols-5 items-center">
-        <Select
-          value={typeFilter}
-          onChange={(e) => {
-            setPage(1);
-            setTypeFilter(e.target.value as '' | 'COURSE' | 'PATH');
-          }}
-          options={[
-            { value: '', label: 'Tất cả loại hình' },
-            { value: 'PATH', label: 'Lộ trình (PATH)' },
-            { value: 'COURSE', label: 'Khóa học lẻ (COURSE)' },
-          ]}
-        />
-        <Select
-          value={statusFilter}
-          onChange={(e) => {
-            setPage(1);
-            setStatusFilter(e.target.value as EnrollmentStatus | '');
-          }}
-          options={[
-            { value: '', label: 'Mọi trạng thái' },
-            { value: 'IN_PROGRESS', label: 'Đang theo học' },
-            { value: 'COMPLETED', label: 'Đã hoàn thành' },
-            { value: 'OVERDUE', label: 'Quá hạn' },
-          ]}
-        />
-        <Input
-          placeholder="Lọc theo phòng ban..."
-          value={deptFilter}
-          onChange={(e) => {
-            setPage(1);
-            setDeptFilter(e.target.value);
-          }}
-        />
-        <label className="flex items-center gap-2 text-sm text-[var(--text-secondary)] cursor-pointer lg:col-span-2">
+      {/* Hairline Status Tabs + Compact Filters */}
+      <div className="flex flex-col justify-between gap-3 border-b border-[var(--border-default)] pb-2 lg:flex-row lg:items-center">
+        <div className="flex flex-wrap items-center gap-5">
+          {(
+            [
+              { value: '', label: 'Tất cả' },
+              { value: 'IN_PROGRESS', label: 'Đang theo học' },
+              { value: 'OVERDUE', label: 'Quá hạn' },
+              { value: 'COMPLETED', label: 'Đã hoàn thành' },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.value || 'all'}
+              type="button"
+              onClick={() => {
+                setPage(1);
+                setStatusFilter(item.value);
+              }}
+              className={`border-b-2 pb-2 text-xs font-semibold transition-colors cursor-pointer ${
+                statusFilter === item.value
+                  ? 'border-[var(--accent)] text-[var(--accent)]'
+                  : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 pb-1">
+          {!isTrainer && (
+            <select
+              value={typeFilter}
+              onChange={(e) => {
+                setPage(1);
+                setTypeFilter(e.target.value as '' | 'COURSE' | 'PATH');
+              }}
+              aria-label="Loại chương trình"
+              className="h-8 rounded-[4px] border border-[var(--border-default)] bg-white px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+            >
+              <option value="">Mọi loại hình</option>
+              <option value="PATH">Lộ trình</option>
+              <option value="COURSE">Khóa học lẻ</option>
+            </select>
+          )}
+
           <input
-            type="checkbox"
-            checked={onlyOverdue}
+            type="text"
+            placeholder="Phòng ban..."
+            value={deptFilter}
             onChange={(e) => {
               setPage(1);
-              setOnlyOverdue(e.target.checked);
+              setDeptFilter(e.target.value);
             }}
-            className="accent-[var(--accent)]"
+            className="h-8 w-36 rounded-[4px] border border-[var(--border-default)] bg-white px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
           />
-          Chỉ hiển thị học viên đang quá hạn hoàn thành
-        </label>
+
+          <div className="relative w-48 sm:w-56">
+            <Search
+              className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+              strokeWidth={1.75}
+            />
+            <input
+              type="text"
+              placeholder="Tìm tên, email, khóa học..."
+              value={localKeyword}
+              onChange={(e) => setLocalKeyword(e.target.value)}
+              className="h-8 w-full rounded-[4px] border border-[var(--border-default)] bg-white pl-8 pr-3 text-xs focus:border-[var(--accent)] focus:outline-none"
+            />
+          </div>
+        </div>
       </div>
 
       <DataTable
         columns={columns}
-        data={list?.data ?? []}
+        data={filteredTableRows}
         rowKey={(row) => row.id}
         loading={loading}
         page={list?.page}
         totalPages={list?.totalPages}
         total={list?.total}
         onPageChange={setPage}
-        emptyTitle="Chưa có bản ghi giao bài nào"
-        emptyDescription="Sử dụng nút Giao bài đào tạo ở góc trên bên phải để gán lộ trình hoặc khóa học cho nhân sự."
+        emptyTitle="Không có bản ghi ghi danh phù hợp"
       />
 
       {/* Assignment Wizard Modal */}
@@ -665,7 +739,6 @@ export default function EnrollmentsManagementPage() {
         open={wizardOpen}
         onClose={() => setWizardOpen(false)}
         title="Phân công chương trình đào tạo"
-        subtitle="Tìm nhanh để giao cho 1 hoặc nhiều nhân viên cùng lúc, hoặc giao hàng loạt theo phòng ban / cấp bậc."
         maxWidth="max-w-2xl"
         footer={
           <>
@@ -690,20 +763,22 @@ export default function EnrollmentsManagementPage() {
               <button
                 type="button"
                 onClick={() => setAssignMode('COURSE')}
-                className={`rounded py-2 text-xs font-semibold cursor-pointer ${assignMode === 'COURSE'
+                className={`rounded py-2 text-xs font-semibold cursor-pointer ${
+                  assignMode === 'COURSE'
                     ? 'bg-white text-[var(--accent)] border border-[var(--border-default)]'
                     : 'text-[var(--text-secondary)]'
-                  }`}
+                }`}
               >
                 Giao Khóa học lẻ
               </button>
               <button
                 type="button"
                 onClick={() => setAssignMode('PATH')}
-                className={`rounded py-2 text-xs font-semibold cursor-pointer ${assignMode === 'PATH'
+                className={`rounded py-2 text-xs font-semibold cursor-pointer ${
+                  assignMode === 'PATH'
                     ? 'bg-white text-[var(--accent)] border border-[var(--border-default)]'
                     : 'text-[var(--text-secondary)]'
-                  }`}
+                }`}
               >
                 Giao Lộ trình
               </button>
@@ -729,7 +804,7 @@ export default function EnrollmentsManagementPage() {
                   onChange={(e) => setSelectedPathId(e.target.value)}
                   options={paths.map((p) => ({
                     value: p.id,
-                    label: `[${p.targetPosition}] ${p.title}`,
+                    label: `[${POSITION_LABELS[p.targetPosition]}] ${p.title}`,
                   }))}
                 />
               )}
@@ -753,10 +828,11 @@ export default function EnrollmentsManagementPage() {
               <button
                 type="button"
                 onClick={() => setRecipientMode('USERS')}
-                className={`inline-flex items-center justify-center gap-1.5 rounded py-1.5 text-xs font-medium transition-colors cursor-pointer ${recipientMode === 'USERS'
-                    ? 'bg-white font-semibold text-[var(--accent)] shadow-2xs border border-[var(--border-default)]'
+                className={`inline-flex items-center justify-center gap-1.5 rounded py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  recipientMode === 'USERS'
+                    ? 'bg-white font-semibold text-[var(--accent)] border border-[var(--border-default)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
+                }`}
               >
                 <UserCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
                 <span>Chọn nhân viên</span>
@@ -769,10 +845,11 @@ export default function EnrollmentsManagementPage() {
               <button
                 type="button"
                 onClick={() => setRecipientMode('DEPARTMENT')}
-                className={`inline-flex items-center justify-center gap-1.5 rounded py-1.5 text-xs font-medium transition-colors cursor-pointer ${recipientMode === 'DEPARTMENT'
-                    ? 'bg-white font-semibold text-[var(--accent)] shadow-2xs border border-[var(--border-default)]'
+                className={`inline-flex items-center justify-center gap-1.5 rounded py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  recipientMode === 'DEPARTMENT'
+                    ? 'bg-white font-semibold text-[var(--accent)] border border-[var(--border-default)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
+                }`}
               >
                 <Building2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                 <span>Cả Phòng ban</span>
@@ -780,10 +857,11 @@ export default function EnrollmentsManagementPage() {
               <button
                 type="button"
                 onClick={() => setRecipientMode('POSITION')}
-                className={`inline-flex items-center justify-center gap-1.5 rounded py-1.5 text-xs font-medium transition-colors cursor-pointer ${recipientMode === 'POSITION'
-                    ? 'bg-white font-semibold text-[var(--accent)] shadow-2xs border border-[var(--border-default)]'
+                className={`inline-flex items-center justify-center gap-1.5 rounded py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  recipientMode === 'POSITION'
+                    ? 'bg-white font-semibold text-[var(--accent)] border border-[var(--border-default)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
+                }`}
               >
                 <Users className="h-3.5 w-3.5" strokeWidth={1.75} />
                 <span>Theo Cấp bậc</span>
@@ -794,7 +872,6 @@ export default function EnrollmentsManagementPage() {
           {/* 1. UNIFIED SINGLE & MULTI EMPLOYEE PICKER WITH SEARCH + FILTERS */}
           {recipientMode === 'USERS' && (
             <div className="space-y-2.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-subtle)]/35 p-3">
-              {/* Search + Department / Position Quick Filters */}
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
                 <div className="relative sm:col-span-6">
                   <Search
@@ -855,13 +932,12 @@ export default function EnrollmentsManagementPage() {
                 </div>
               </div>
 
-              {/* Smart Paste Banner when pasting multiple emails/codes */}
               {pastedTokens.length >= 2 && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2 text-xs">
                   <span className="text-[var(--accent-text)]">
                     Phát hiện <strong>{pastedTokens.length}</strong> mã/email vừa
-                    dán · Khớp{' '}
-                    <strong>{visibleEmployees.length}</strong> nhân viên.
+                    dán · Khớp <strong>{visibleEmployees.length}</strong> nhân
+                    viên.
                   </span>
                   {visibleEmployees.length > 0 && (
                     <button
@@ -876,7 +952,6 @@ export default function EnrollmentsManagementPage() {
                 </div>
               )}
 
-              {/* Selected Recipients Chips */}
               {selectedUsers.length > 0 && (
                 <div className="rounded-md border border-[var(--border-default)] bg-white px-3 py-2 space-y-1.5">
                   <div className="flex items-center justify-between text-[11px]">
@@ -915,7 +990,6 @@ export default function EnrollmentsManagementPage() {
                 </div>
               )}
 
-              {/* Results Header + Bulk Select Filtered */}
               <div className="flex items-center justify-between px-0.5 text-xs">
                 <span className="text-[var(--text-muted)]">
                   {loadingEmployees
@@ -936,7 +1010,6 @@ export default function EnrollmentsManagementPage() {
                 )}
               </div>
 
-              {/* Employee List */}
               <div className="max-h-52 divide-y divide-[var(--border-default)] overflow-y-auto rounded-md border border-[var(--border-default)] bg-white">
                 {visibleEmployees.length === 0 ? (
                   <p className="px-4 py-7 text-center text-xs text-[var(--text-muted)]">
@@ -950,10 +1023,11 @@ export default function EnrollmentsManagementPage() {
                     return (
                       <label
                         key={u.id}
-                        className={`flex items-center justify-between gap-3 px-3 py-2 text-xs transition-colors cursor-pointer ${checked
+                        className={`flex items-center justify-between gap-3 px-3 py-2 text-xs transition-colors cursor-pointer ${
+                          checked
                             ? 'bg-[var(--accent-soft)]/45'
                             : 'hover:bg-[var(--bg-subtle)]'
-                          }`}
+                        }`}
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
                           <input
@@ -1018,10 +1092,11 @@ export default function EnrollmentsManagementPage() {
                           key={dept}
                           type="button"
                           onClick={() => setTargetDept(dept)}
-                          className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${active
+                          className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                            active
                               ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
                               : 'border-[var(--border-default)] bg-white text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]'
-                            }`}
+                          }`}
                         >
                           {dept}
                         </button>
@@ -1050,11 +1125,11 @@ export default function EnrollmentsManagementPage() {
         </form>
       </Modal>
 
-      {/* Extend Deadline Modal */}
+      {/* Extend Deadline Modal with 1-Click Quick Presets */}
       <Modal
         open={Boolean(editingEnrollment)}
         onClose={() => setEditingEnrollment(null)}
-        title="Gia hạn hạn chót hoàn thành"
+        title="Gia hạn hoàn thành"
         subtitle={`Học viên: ${editingEnrollment?.user?.fullName || ''}`}
         maxWidth="max-w-sm"
         footer={
@@ -1073,12 +1148,34 @@ export default function EnrollmentsManagementPage() {
       >
         <form onSubmit={handleSaveDeadline} className="space-y-3">
           <Input
-            label="Ngày hạn chót mới (phải ở tương lai) *"
+            label="Ngày hạn chót mới *"
             type="date"
             required
             value={newDeadline}
             onChange={(e) => setNewDeadline(e.target.value)}
           />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-[var(--text-muted)]">
+              Chọn nhanh:
+            </span>
+            {[7, 14, 30, 60].map((days) => {
+              const presetVal = toFutureDateInputValue(days);
+              return (
+                <button
+                  key={days}
+                  type="button"
+                  onClick={() => setNewDeadline(presetVal)}
+                  className={`rounded-[4px] border px-2 py-0.5 text-xs font-medium cursor-pointer ${
+                    newDeadline === presetVal
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                      : 'border-[var(--border-default)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--accent)]'
+                  }`}
+                >
+                  +{days} ngày
+                </button>
+              );
+            })}
+          </div>
         </form>
       </Modal>
 
@@ -1088,7 +1185,7 @@ export default function EnrollmentsManagementPage() {
         onConfirm={handleDeleteEnrollment}
         loading={deleting}
         title="Hủy ghi danh chương trình này?"
-        description="Bản ghi giao bài sẽ bị gỡ bỏ, nhưng lịch sử hoàn thành bài giảng và kết quả Quiz trước đó của học viên vẫn được bảo toàn."
+        description="Bản ghi giao bài sẽ bị gỡ bỏ, nhưng lịch sử bài học và kết quả Quiz trước đó vẫn được bảo toàn."
         confirmLabel="Hủy ghi danh"
       />
     </div>
