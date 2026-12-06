@@ -183,15 +183,76 @@ export default function EnrollmentsManagementPage() {
     });
   }, [list?.data, localKeyword]);
 
-  const knownDepartments = useMemo(() => {
-    const set = new Set<string>();
+  const fetchAllActiveEmployees = useCallback(async (): Promise<
+    UserSummary[]
+  > => {
+    const firstPage = await usersService.getAll({
+      page: 1,
+      limit: 100,
+      role: 'EMPLOYEE',
+      isActive: true,
+    });
+    const collected = [...(firstPage.data ?? [])];
+    const totalPages = Math.min(firstPage.totalPages ?? 1, 20);
+    if (totalPages > 1) {
+      const restPages = await Promise.all(
+        Array.from({ length: totalPages - 1 }, (_, idx) =>
+          usersService.getAll({
+            page: idx + 2,
+            limit: 100,
+            role: 'EMPLOYEE',
+            isActive: true,
+          }),
+        ),
+      );
+      for (const pageRes of restPages) {
+        collected.push(...(pageRes.data ?? []));
+      }
+    }
+    return collected;
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    const t = window.setTimeout(() => {
+      fetchAllActiveEmployees()
+        .then((loadedUsers) => {
+          if (!active) return;
+          setInitialEmployees(loadedUsers);
+          setQueriedEmployees(loadedUsers);
+        })
+        .catch(() => {
+          // ignore silent preload error; openWizard retries
+        });
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(t);
+    };
+  }, [user, fetchAllActiveEmployees]);
+
+  const departmentCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
     for (const emp of initialEmployees) {
-      if (emp.department?.trim()) {
-        set.add(emp.department.trim());
+      const dept = emp.department?.trim();
+      if (dept) {
+        counts[dept] = (counts[dept] ?? 0) + 1;
+      }
+    }
+    return counts;
+  }, [initialEmployees]);
+
+  const knownDepartments = useMemo(() => {
+    const set = new Set<string>(Object.keys(departmentCounts));
+    for (const row of list?.data ?? []) {
+      const dept = row.user?.department?.trim();
+      if (dept) {
+        set.add(dept);
       }
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'vi'));
-  }, [initialEmployees]);
+  }, [departmentCounts, list?.data]);
 
   const pastedTokens = useMemo(() => parsePastedTokens(empSearch), [empSearch]);
   const hasServerQuery =
@@ -348,23 +409,17 @@ export default function EnrollmentsManagementPage() {
     setLoadingEmployees(true);
 
     try {
-      const [coursesRes, usersRes, pathsRes] = await Promise.all([
+      const [coursesRes, loadedUsers, pathsRes] = await Promise.all([
         coursesService.getAll({
           limit: 100,
           isPublished: user?.role === 'ADMIN' ? '' : true,
           mine: isTrainer ? true : undefined,
         }),
-        usersService.getAll({
-          page: 1,
-          limit: 100,
-          role: 'EMPLOYEE',
-          isActive: true,
-        }),
+        fetchAllActiveEmployees(),
         canAssignPath
           ? learningPathsService.getAll()
           : Promise.resolve([] as LearningPathSummary[]),
       ]);
-      const loadedUsers = usersRes.data ?? [];
       setCourses(coursesRes.data ?? []);
       setSelectedCourseId(coursesRes.data?.[0]?.id ?? '');
       setInitialEmployees(loadedUsers);
@@ -387,7 +442,7 @@ export default function EnrollmentsManagementPage() {
     }
 
     if (recipientMode === 'DEPARTMENT' && !targetDept.trim()) {
-      showError('Vui lòng chọn hoặc nhập tên phòng ban nhận bài.');
+      showError('Vui lòng chọn phòng ban nhận bài.');
       return;
     }
 
@@ -479,23 +534,35 @@ export default function EnrollmentsManagementPage() {
     {
       key: 'learner',
       header: 'Học viên',
-      className: 'min-w-[200px]',
-      render: (row) => (
-        <div className="min-w-0">
-          <p className="truncate font-semibold text-[var(--text-primary)]">
-            {row.user?.fullName || row.userId}
-          </p>
-          <p className="truncate text-xs text-[var(--text-muted)]">
-            {row.user?.email}
-            {row.user?.department ? ` · ${row.user.department}` : ''}
-          </p>
-        </div>
-      ),
+      className: 'md:w-[24%] overflow-hidden',
+      render: (row) => {
+        const fullName = row.user?.fullName || row.userId;
+        const subText = [row.user?.department, row.user?.email]
+          .filter(Boolean)
+          .join(' · ');
+        return (
+          <div className="min-w-0" title={`${fullName}${subText ? ` — ${subText}` : ''}`}>
+            <p className="truncate font-semibold text-[var(--text-primary)]">
+              {fullName}
+            </p>
+            {row.user?.department && (
+              <p className="truncate text-xs text-[var(--text-secondary)]">
+                {row.user.department}
+              </p>
+            )}
+            {row.user?.email && (
+              <p className="truncate text-[11px] text-[var(--text-muted)]">
+                {row.user.email}
+              </p>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: 'target',
       header: 'Chương trình học',
-      className: 'min-w-[240px]',
+      className: 'overflow-hidden',
       render: (row) => {
         const title =
           row.target?.title ||
@@ -505,17 +572,15 @@ export default function EnrollmentsManagementPage() {
         const code =
           row.target?.code || row.course?.code || row.learningPath?.code;
         return (
-          <div className="min-w-0">
-            <p className="truncate font-medium text-[var(--text-primary)]">
+          <div className="min-w-0" title={title}>
+            <p className="line-clamp-2 break-words whitespace-normal font-medium leading-snug text-[var(--text-primary)]">
               {title}
             </p>
-            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+            <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
               <span className="font-medium text-[var(--accent)]">
                 {row.type === 'PATH' ? 'Lộ trình' : 'Khóa học lẻ'}
               </span>
-              {code ? (
-                <span className="font-mono"> · {code}</span>
-              ) : null}
+              {code ? <span className="font-mono"> · {code}</span> : null}
             </p>
           </div>
         );
@@ -524,7 +589,7 @@ export default function EnrollmentsManagementPage() {
     {
       key: 'progress',
       header: 'Tiến độ',
-      className: 'w-40 whitespace-nowrap',
+      className: 'md:w-[120px] xl:w-[136px] whitespace-nowrap',
       render: (row) => (
         <ProgressBar
           value={row.progressPercentage}
@@ -537,7 +602,7 @@ export default function EnrollmentsManagementPage() {
     {
       key: 'status',
       header: 'Trạng thái',
-      className: 'w-32 whitespace-nowrap',
+      className: 'md:w-[132px] xl:w-[140px] whitespace-nowrap',
       render: (row) => {
         const dotClass =
           row.status === 'COMPLETED'
@@ -563,9 +628,9 @@ export default function EnrollmentsManagementPage() {
     },
     {
       key: 'deadline',
-      header: 'Hạn hoàn thành',
+      header: 'Hạn chót',
       align: 'right',
-      className: 'w-36 whitespace-nowrap',
+      className: 'md:w-[116px] xl:w-[128px] whitespace-nowrap',
       render: (row) => {
         const due = formatDaysRemaining(row.deadline);
         const isOverdue =
@@ -595,13 +660,15 @@ export default function EnrollmentsManagementPage() {
       key: 'actions',
       header: 'Thao tác',
       align: 'right',
-      className: 'w-36 whitespace-nowrap',
+      className: `${
+        canDelete ? 'md:w-[140px] xl:w-[148px]' : 'md:w-[108px] xl:w-[116px]'
+      } whitespace-nowrap`,
       render: (row) => (
         <div className="inline-flex items-center justify-end gap-1 whitespace-nowrap">
           <Button
             size="sm"
             variant="secondary"
-            className="rounded-[4px]"
+            className="rounded-[4px] px-2.5"
             onClick={() => {
               setEditingEnrollment(row);
               setNewDeadline(toFutureDateInputValue(14));
@@ -614,6 +681,7 @@ export default function EnrollmentsManagementPage() {
             <Button
               size="sm"
               variant="ghost"
+              className="w-8 px-0"
               onClick={() => setDeletingEnrollment(row)}
               title="Hủy ghi danh"
             >
@@ -695,16 +763,22 @@ export default function EnrollmentsManagementPage() {
             </select>
           )}
 
-          <input
-            type="text"
-            placeholder="Phòng ban..."
+          <select
             value={deptFilter}
             onChange={(e) => {
               setPage(1);
               setDeptFilter(e.target.value);
             }}
-            className="h-8 w-36 rounded-[4px] border border-[var(--border-default)] bg-white px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-          />
+            aria-label="Lọc theo phòng ban"
+            className="h-8 max-w-[190px] rounded-[4px] border border-[var(--border-default)] bg-white px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+          >
+            <option value="">Mọi phòng ban</option>
+            {knownDepartments.map((dept) => (
+              <option key={dept} value={dept}>
+                {dept}
+              </option>
+            ))}
+          </select>
 
           <div className="relative w-48 sm:w-56">
             <Search
@@ -731,6 +805,7 @@ export default function EnrollmentsManagementPage() {
         totalPages={list?.totalPages}
         total={list?.total}
         onPageChange={setPage}
+        tableClassName="md:table-fixed"
         emptyTitle="Không có bản ghi ghi danh phù hợp"
       />
 
@@ -749,7 +824,9 @@ export default function EnrollmentsManagementPage() {
               onClick={handleAssignSubmit}
               loading={assigning}
               disabled={
-                recipientMode === 'USERS' && selectedUsers.length === 0
+                (recipientMode === 'USERS' && selectedUsers.length === 0) ||
+                (recipientMode === 'DEPARTMENT' && !targetDept.trim()) ||
+                (assignMode === 'COURSE' ? !selectedCourseId : !selectedPathId)
               }
             >
               {confirmButtonLabel}
@@ -1071,40 +1148,31 @@ export default function EnrollmentsManagementPage() {
 
           {/* 2. ASSIGN BY WHOLE DEPARTMENT */}
           {recipientMode === 'DEPARTMENT' && (
-            <div className="space-y-2.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-subtle)]/35 p-3.5">
-              <Input
-                label="Tên phòng ban nhận bài *"
-                placeholder="Nhập hoặc chọn nhanh phòng ban bên dưới..."
+            <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-subtle)]/35 p-3.5">
+              <Select
+                label="Phòng ban nhận bài *"
                 value={targetDept}
                 onChange={(e) => setTargetDept(e.target.value)}
                 required
+                disabled={loadingEmployees && knownDepartments.length === 0}
+                options={[
+                  {
+                    value: '',
+                    label:
+                      loadingEmployees && knownDepartments.length === 0
+                        ? 'Đang tải danh sách phòng ban...'
+                        : knownDepartments.length === 0
+                          ? 'Chưa có phòng ban nào khả dụng'
+                          : '-- Chọn phòng ban --',
+                  },
+                  ...knownDepartments.map((dept) => ({
+                    value: dept,
+                    label: departmentCounts[dept]
+                      ? `${dept} (${departmentCounts[dept]} nhân viên)`
+                      : dept,
+                  })),
+                ]}
               />
-              {knownDepartments.length > 0 && (
-                <div className="space-y-1.5">
-                  <p className="text-[11px] text-[var(--text-muted)]">
-                    Chọn nhanh phòng ban hiện có:
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {knownDepartments.map((dept) => {
-                      const active = targetDept === dept;
-                      return (
-                        <button
-                          key={dept}
-                          type="button"
-                          onClick={() => setTargetDept(dept)}
-                          className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                            active
-                              ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                              : 'border-[var(--border-default)] bg-white text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]'
-                          }`}
-                        >
-                          {dept}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
             </div>
           )}
 
