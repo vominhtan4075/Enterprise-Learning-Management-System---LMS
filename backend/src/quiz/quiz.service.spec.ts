@@ -563,4 +563,18 @@ describe('QuizService', () => {
       status: 400,
     });
   });
+
+  it('RBAC submitQuiz: Chặn TRAINER nộp bài kiểm tra tính điểm chính thức -> 403 AUTH_FORBIDDEN', async () => {
+    await expect(
+      service.submitQuiz(
+        'quiz-1',
+        trainerActor.id,
+        { answers: [{ questionId: 'q1', selectedOption: 'A' }] },
+        trainerActor,
+      ),
+    ).rejects.toMatchObject({
+      errorCode: 'AUTH_FORBIDDEN',
+      status: 403,
+    });
+  });
 });
