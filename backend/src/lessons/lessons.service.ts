@@ -103,6 +103,19 @@ export class LessonsService {
   async findOne(id: string, actor: AuthenticatedUser) {
     const lesson = await this.findActiveLessonWithCourseOrThrow(id);
 
+    if (
+      (actor.role === RoleCode.TRAINER &&
+        !lesson.module.course.isPublished &&
+        lesson.module.course.createdById !== actor.id) ||
+      (actor.role === RoleCode.HR && !lesson.module.course.isPublished)
+    ) {
+      throw new BusinessException(
+        ErrorCode.NOT_FOUND,
+        `Không tìm thấy bài học ${id}.`,
+        HttpStatus.NOT_FOUND,
+      );
+    }
+
     if (actor.role === RoleCode.EMPLOYEE) {
       if (!lesson.module.course.isPublished) {
         throw new BusinessException(

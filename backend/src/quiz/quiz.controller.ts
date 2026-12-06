@@ -143,9 +143,10 @@ export class QuizController {
   }
 
   @Post('quizzes/:id/submit')
+  @Roles(RoleCode.EMPLOYEE)
   @ApiOperation({
     summary:
-      'Nộp bài kiểm tra Quiz và chấm điểm tự động (BR-01, BR-03, chặn vượt maxAttempts)',
+      'Nộp bài kiểm tra Quiz và chấm điểm tự động (Chỉ EMPLOYEE; BR-01, BR-03, chặn vượt maxAttempts)',
   })
   @ApiResponse({
     status: 201,

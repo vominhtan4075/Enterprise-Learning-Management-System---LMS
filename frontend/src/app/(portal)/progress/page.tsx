@@ -234,19 +234,16 @@ function SkillColumnChart({
                   className="group relative flex h-full min-w-0 items-end justify-center"
                 >
                   <div
-                    className={`relative w-[68%] max-w-[48px] min-w-[8px] transition-all duration-500 ${
-                      isVeryDense ? 'rounded-t-sm' : 'rounded-t-md'
-                    } ${
-                      isPassed
+                    className={`relative w-[68%] max-w-[48px] min-w-[8px] transition-all duration-500 ${isVeryDense ? 'rounded-t-sm' : 'rounded-t-md'
+                      } ${isPassed
                         ? 'bg-[#176552] group-hover:bg-[#125040]'
                         : 'bg-[#E59A28] group-hover:bg-[#CF861B]'
-                    }`}
+                      }`}
                     style={{ height: `${Math.max(4, clamped)}%` }}
                   >
                     <span
-                      className={`absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap font-semibold leading-none tabular-nums ${scoreTextClass} ${
-                        isPassed ? 'text-[#145343]' : 'text-[#B45309]'
-                      }`}
+                      className={`absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap font-semibold leading-none tabular-nums ${scoreTextClass} ${isPassed ? 'text-[#145343]' : 'text-[#B45309]'
+                        }`}
                     >
                       {formatScore(skill.score)}%
                     </span>
@@ -408,27 +405,27 @@ export default function LearnerProgressPage() {
     },
     ...(overduePct > 0
       ? [
-          {
-            key: 'overdue',
-            label: 'Quá hạn chưa xong',
-            pct: overduePct,
-            color: '#E05A5A',
-            dotClass: 'bg-[#E05A5A]',
-            renderOnRing: true,
-          },
-        ]
+        {
+          key: 'overdue',
+          label: 'Quá hạn chưa xong',
+          pct: overduePct,
+          color: '#E05A5A',
+          dotClass: 'bg-[#E05A5A]',
+          renderOnRing: true,
+        },
+      ]
       : []),
     ...(totalPrograms === 0 || remainingOnTrackPct > 0 || overduePct === 0
       ? [
-          {
-            key: 'remaining',
-            label: overduePct > 0 ? 'Còn lại trong hạn' : 'Chưa hoàn thành',
-            pct: remainingOnTrackPct,
-            color: '#E6ECE7',
-            dotClass: 'bg-[#DCE4DE] ring-1 ring-inset ring-[#B8C5BD]',
-            renderOnRing: false,
-          },
-        ]
+        {
+          key: 'remaining',
+          label: overduePct > 0 ? 'Còn lại trong hạn' : 'Chưa hoàn thành',
+          pct: remainingOnTrackPct,
+          color: '#E6ECE7',
+          dotClass: 'bg-[#DCE4DE] ring-1 ring-inset ring-[#B8C5BD]',
+          renderOnRing: false,
+        },
+      ]
       : []),
   ];
 
@@ -442,18 +439,6 @@ export default function LearnerProgressPage() {
 
   return (
     <div className="space-y-5">
-      {/* Minimal Page Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#15221C]">
-          Tiến độ học tập
-        </h1>
-
-        {user && (
-          <span className="text-xs font-medium text-[#586760]">
-            Vị trí: {POSITION_LABELS[user.position]}
-          </span>
-        )}
-      </div>
 
       {/* Top Row: Donut Chart (5 cols) + Skill Vertical Bar Chart (7 cols) */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">

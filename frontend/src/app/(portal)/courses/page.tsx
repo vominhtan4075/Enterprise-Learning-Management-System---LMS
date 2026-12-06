@@ -11,11 +11,8 @@ import { formatDate } from '@/lib/formatters';
 import { coursesService } from '@/services/courses.service';
 import type { CourseSummary, PaginatedResponse } from '@/types/api.types';
 import {
-  Badge,
   Button,
   Input,
-  PageHeader,
-  Select,
   Textarea,
 } from '@/components/ui/primitives';
 import { ConfirmDialog, Modal } from '@/components/ui/overlays';
@@ -108,7 +105,7 @@ export default function CoursesManagementPage() {
       });
       success(
         `Đã tạo khóa học ${created.code}`,
-        'Đang chuyển sang Studio để thêm Học phần, Bài giảng và Đề thi Quiz.',
+        'Đang mở Studio biên soạn học phần và bài giảng.',
       );
       setCreateOpen(false);
       router.push(`/courses/${created.id}/builder`);
@@ -128,7 +125,7 @@ export default function CoursesManagementPage() {
       success(
         !course.isPublished
           ? `Đã xuất bản khóa học ${course.code}`
-          : `Đã gỡ xuất bản khóa học ${course.code}`,
+          : `Đã chuyển ${course.code} về bản nháp`,
       );
       await fetchCourses();
     } catch (err) {
@@ -159,61 +156,81 @@ export default function CoursesManagementPage() {
 
   const columns: TableColumn<CourseSummary>[] = [
     {
-      key: 'code',
-      header: 'Mã khóa',
-      render: (row) => (
-        <span className="font-mono text-xs font-semibold text-[var(--accent)]">
-          {row.code}
-        </span>
-      ),
+      key: 'course',
+      header: 'Khóa học',
+      className: 'min-w-[280px]',
+      render: (row) => {
+        const isOwnerOrAdmin =
+          user?.role === 'ADMIN' ||
+          (user?.role === 'TRAINER' && row.createdById === user.id);
+        const primaryHref = isOwnerOrAdmin
+          ? `/courses/${row.id}/builder`
+          : `/courses/${row.id}`;
+
+        return (
+          <div className="min-w-0 space-y-1">
+            <Link
+              href={primaryHref}
+              className="block truncate text-[14.5px] font-semibold text-[var(--text-primary)] hover:text-[var(--accent)]"
+              title={row.title}
+            >
+              {row.title}
+            </Link>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-muted)]">
+              <span className="font-mono font-semibold text-[var(--accent)]">
+                {row.code}
+              </span>
+              {row.skillName && (
+                <>
+                  <span>·</span>
+                  <span className="font-medium text-[var(--text-secondary)]">
+                    {row.skillName}
+                  </span>
+                </>
+              )}
+              <span>·</span>
+              <span className="truncate">
+                GV: {row.createdBy?.fullName || 'Hệ thống'}
+              </span>
+            </div>
+          </div>
+        );
+      },
     },
     {
-      key: 'title',
-      header: 'Tên khóa học & Kỹ năng',
+      key: 'structure',
+      header: 'Quy mô',
+      className: 'whitespace-nowrap w-40',
       render: (row) => (
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="font-medium text-[var(--text-primary)]">{row.title}</p>
-            {row.skillName && (
-              <Badge tone="info">{row.skillName}</Badge>
-            )}
-          </div>
-          <p className="mt-0.5 text-xs text-[var(--text-muted)] line-clamp-1">
-            Giảng viên: {row.createdBy?.fullName || 'Hệ thống'} ·{' '}
-            {row.estimatedHours} giờ
+        <div className="whitespace-nowrap text-xs tabular-nums">
+          <p className="font-medium text-[var(--text-primary)]">
+            {row._count?.modules ?? 0} học phần · {row.estimatedHours}h
+          </p>
+          <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+            {row._count?.courseEnrollments ?? 0} lượt giao ·{' '}
+            {formatDate(row.createdAt)}
           </p>
         </div>
       ),
     },
     {
-      key: 'structure',
-      header: 'Học phần / Học viên',
-      align: 'center',
-      render: (row) => (
-        <span className="text-xs text-[var(--text-secondary)] tabular-nums">
-          {row._count?.modules ?? 0} học phần ·{' '}
-          {row._count?.courseEnrollments ?? 0} lượt giao lẻ
-        </span>
-      ),
-    },
-    {
       key: 'status',
       header: 'Trạng thái',
-      align: 'center',
-      render: (row) =>
-        row.isPublished ? (
-          <Badge tone="success">Đã xuất bản</Badge>
-        ) : (
-          <Badge tone="warning">Bản nháp</Badge>
-        ),
-    },
-    {
-      key: 'createdAt',
-      header: 'Ngày tạo',
-      align: 'right',
+      className: 'whitespace-nowrap w-32',
       render: (row) => (
-        <span className="text-xs text-[var(--text-secondary)]">
-          {formatDate(row.createdAt)}
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium">
+          <span
+            className={`h-2 w-2 shrink-0 rounded-full ${
+              row.isPublished ? 'bg-emerald-600' : 'bg-amber-500'
+            }`}
+          />
+          <span
+            className={
+              row.isPublished ? 'text-emerald-800' : 'text-amber-800'
+            }
+          >
+            {row.isPublished ? 'Đã xuất bản' : 'Bản nháp'}
+          </span>
         </span>
       ),
     },
@@ -221,12 +238,13 @@ export default function CoursesManagementPage() {
       key: 'actions',
       header: 'Thao tác',
       align: 'right',
+      className: 'whitespace-nowrap w-56',
       render: (row) => {
         const isOwnerOrAdmin =
           user?.role === 'ADMIN' ||
           (user?.role === 'TRAINER' && row.createdById === user.id);
         return (
-          <div className="inline-flex items-center justify-end gap-1.5">
+          <div className="inline-flex items-center justify-end gap-1 whitespace-nowrap">
             <Link href={`/courses/${row.id}`}>
               <Button size="sm" variant="ghost" title="Xem phòng học">
                 <Eye className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -235,9 +253,13 @@ export default function CoursesManagementPage() {
             {isOwnerOrAdmin && (
               <>
                 <Link href={`/courses/${row.id}/builder`}>
-                  <Button size="sm" variant="secondary">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="rounded-[4px]"
+                  >
                     <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    Studio & Quiz
+                    Biên soạn
                   </Button>
                 </Link>
                 <Button
@@ -245,7 +267,7 @@ export default function CoursesManagementPage() {
                   variant="ghost"
                   onClick={() => handleTogglePublish(row)}
                 >
-                  {row.isPublished ? 'Hủy publish' : 'Publish'}
+                  {row.isPublished ? 'Ẩn nháp' : 'Xuất bản'}
                 </Button>
                 <Button
                   size="sm"
@@ -267,66 +289,59 @@ export default function CoursesManagementPage() {
   ];
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Kho khóa học & Học liệu"
-        description="Quản lý danh mục khóa học, biên soạn học phần, bài giảng đa định dạng và ngân hàng câu hỏi kiểm tra trắc nghiệm."
-        action={
-          canCreate ? (
-            <Button
+    <div className="space-y-5">
+      {/* Minimal Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+          Kho khóa học & Học liệu
+        </h1>
+        {canCreate && (
+          <Button
+            className="rounded-[4px]"
+            onClick={() => {
+              setCode('');
+              setTitle('');
+              setSkillName('');
+              setDescription('');
+              setEstimatedHours('8');
+              setCreateOpen(true);
+            }}
+            leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
+          >
+            Tạo khóa học mới
+          </Button>
+        )}
+      </div>
+
+      {/* Hairline Filter Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-default)] pb-2">
+        <div className="flex flex-wrap items-center gap-5">
+          {(
+            [
+              { value: '', label: 'Tất cả' },
+              { value: 'true', label: 'Đã xuất bản' },
+              { value: 'false', label: 'Bản nháp' },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.value || 'all'}
+              type="button"
               onClick={() => {
-                setCode('');
-                setTitle('');
-                setSkillName('');
-                setDescription('');
-                setEstimatedHours('8');
-                setCreateOpen(true);
+                setPage(1);
+                setPublishedFilter(tab.value);
               }}
-              leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
+              className={`border-b-2 pb-2 text-xs font-semibold transition-colors cursor-pointer ${
+                publishedFilter === tab.value
+                  ? 'border-[var(--accent)] text-[var(--accent)]'
+                  : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
             >
-              Tạo khóa học mới
-            </Button>
-          ) : undefined
-        }
-      />
-
-      {/* Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border-default)] bg-white p-4">
-        <div className="flex flex-1 flex-wrap items-center gap-3">
-          <div className="relative min-w-[240px] flex-1 max-w-sm">
-            <Search
-              className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-              strokeWidth={1.75}
-            />
-            <input
-              type="text"
-              placeholder="Tìm theo mã khóa học hoặc tiêu đề..."
-              value={search}
-              onChange={(e) => {
-                setPage(1);
-                setSearch(e.target.value);
-              }}
-              className="h-9.5 w-full rounded-md border border-[var(--border-default)] pl-9 pr-3 text-sm focus:border-[var(--accent)] focus:outline-none"
-            />
-          </div>
-
-          <div className="w-44">
-            <Select
-              value={publishedFilter}
-              onChange={(e) => {
-                setPage(1);
-                setPublishedFilter(e.target.value as '' | 'true' | 'false');
-              }}
-              options={[
-                { value: '', label: 'Mọi trạng thái' },
-                { value: 'true', label: 'Đã xuất bản' },
-                { value: 'false', label: 'Bản nháp' },
-              ]}
-            />
-          </div>
+              {tab.label}
+            </button>
+          ))}
 
           {user?.role === 'TRAINER' && (
-            <label className="inline-flex items-center gap-2 text-sm text-[var(--text-secondary)] cursor-pointer">
+            <label className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] cursor-pointer">
               <input
                 type="checkbox"
                 checked={onlyMine}
@@ -336,9 +351,26 @@ export default function CoursesManagementPage() {
                 }}
                 className="accent-[var(--accent)]"
               />
-              Chỉ khóa học tôi tạo
+              Của tôi
             </label>
           )}
+        </div>
+
+        <div className="relative w-full sm:w-64 pb-1">
+          <Search
+            className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+            strokeWidth={1.75}
+          />
+          <input
+            type="text"
+            placeholder="Tìm mã hoặc tên khóa học..."
+            value={search}
+            onChange={(e) => {
+              setPage(1);
+              setSearch(e.target.value);
+            }}
+            className="h-8 w-full rounded-[4px] border border-[var(--border-default)] bg-white pl-8 pr-3 text-xs focus:border-[var(--accent)] focus:outline-none"
+          />
         </div>
       </div>
 
@@ -352,15 +384,13 @@ export default function CoursesManagementPage() {
         total={list?.total}
         onPageChange={setPage}
         emptyTitle="Chưa có khóa học nào phù hợp"
-        emptyDescription="Tạo khóa học mới để bắt đầu biên soạn nội dung giảng dạy và câu hỏi kiểm tra."
       />
 
       {/* Create Course Modal */}
       <Modal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        title="Khởi tạo khóa học mới"
-        subtitle="Khóa học mới được tạo ở trạng thái Bản nháp để bạn thoải mái thêm học phần và bài học."
+        title="Tạo khóa học mới"
         footer={
           <>
             <Button variant="secondary" onClick={() => setCreateOpen(false)}>
@@ -379,7 +409,6 @@ export default function CoursesManagementPage() {
               placeholder="VD: JAVA_CORE_01"
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
-              hint="Chữ in hoa, số, _ hoặc -"
               required
             />
             <div className="sm:col-span-2">
@@ -395,7 +424,7 @@ export default function CoursesManagementPage() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="sm:col-span-2 space-y-1.5">
               <Input
-                label="Kỹ năng đánh giá (Ma trận năng lực)"
+                label="Kỹ năng đánh giá"
                 placeholder="VD: Java Core & OOP"
                 value={skillName}
                 onChange={(e) => setSkillName(e.target.value)}
@@ -414,7 +443,7 @@ export default function CoursesManagementPage() {
               </div>
             </div>
             <Input
-              label="Thời lượng ước tính (giờ)"
+              label="Thời lượng (giờ)"
               type="number"
               min={0}
               value={estimatedHours}
@@ -422,7 +451,7 @@ export default function CoursesManagementPage() {
             />
           </div>
           <Textarea
-            label="Mô tả mục tiêu khóa học"
+            label="Mô tả khóa học (tùy chọn)"
             rows={3}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -436,7 +465,7 @@ export default function CoursesManagementPage() {
         onConfirm={handleConfirmDelete}
         loading={deleting}
         title={`Xóa khóa học ${deletingCourse?.code}?`}
-        description="Khóa học sẽ được chuyển sang trạng thái xóa mềm (ẩn khỏi danh mục). Với giảng viên, hệ thống sẽ từ chối nếu khóa học đang nằm trong lộ trình hoặc có học viên đang theo học."
+        description="Khóa học sẽ được ẩn khỏi danh mục. Với giảng viên, hệ thống sẽ từ chối nếu khóa học đang nằm trong lộ trình hoặc có học viên đang theo học."
         confirmLabel="Xóa khóa học"
       />
     </div>

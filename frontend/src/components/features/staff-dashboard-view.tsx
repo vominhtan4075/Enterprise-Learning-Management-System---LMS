@@ -7,6 +7,7 @@ import {
   ArrowRight,
   Award,
   BarChart3,
+  Bell,
   BookOpen,
   ClipboardCheck,
   Compass,
@@ -59,32 +60,32 @@ export function StaffDashboardView() {
   const shortcuts: LaunchShortcut[] = isTrainer
     ? [
         {
+          href: '/courses',
+          title: 'Kho khóa học & Studio',
+          description:
+            'Quản lý khóa học do bạn tạo, biên soạn học phần, tài liệu và đề thi Quiz.',
+          icon: <BookOpen className="h-5 w-5" strokeWidth={1.75} />,
+        },
+        {
           href: '/enrollments',
           title: 'Giao bài & Gia hạn',
           description:
-            'Phân công khóa học chuyên đề cho học viên và điều chỉnh hạn hoàn thành.',
+            'Giao khóa học của bạn cho học viên, theo dõi tiến độ và điều chỉnh hạn hoàn thành.',
           icon: <ClipboardCheck className="h-5 w-5" strokeWidth={1.75} />,
         },
         {
-          href: '/learning-paths',
-          title: 'Lộ trình 5 cấp bậc',
-          description:
-            'Tra cứu cấu trúc các chặng khóa học chuẩn theo từng vị trí công việc.',
-          icon: <Compass className="h-5 w-5" strokeWidth={1.75} />,
-        },
-        {
-          href: '/competency',
-          title: 'Ma trận năng lực',
-          description:
-            'Kiểm tra mức độ đạt chuẩn kỹ năng của học viên qua các bài kiểm tra.',
-          icon: <Award className="h-5 w-5" strokeWidth={1.75} />,
-        },
-        {
           href: '/reports',
-          title: 'Báo cáo đào tạo',
+          title: 'Báo cáo tiến độ lớp',
           description:
-            'Xem biểu đồ tỷ lệ hoàn thành, phổ điểm Quiz và thống kê chi tiết.',
+            'Xem tỷ lệ hoàn thành, điểm trung bình Quiz và danh sách học viên cần hỗ trợ.',
           icon: <BarChart3 className="h-5 w-5" strokeWidth={1.75} />,
+        },
+        {
+          href: '/notifications',
+          title: 'Thông báo đào tạo',
+          description:
+            'Theo dõi cảnh báo học viên quá hạn hoặc kết quả bài kiểm tra trong lớp.',
+          icon: <Bell className="h-5 w-5" strokeWidth={1.75} />,
         },
       ]
     : isAdmin

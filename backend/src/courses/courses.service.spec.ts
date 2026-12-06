@@ -256,6 +256,22 @@ describe('CoursesService (WP5 – 5.1 Course)', () => {
       expect('contentText' in lesson).toBe(false);
       expect('fileId' in lesson).toBe(false);
     });
+
+    it('Trainer B không xem được khóa học Bản nháp (isPublished=false) của Trainer A -> 404 NOT_FOUND', async () => {
+      prismaMock.course.findFirst.mockResolvedValue({
+        id: 'c-draft-a',
+        isPublished: false,
+        createdById: trainerA.id,
+        modules: [],
+      } as never);
+
+      await expect(
+        service.findOne('c-draft-a', trainerB),
+      ).rejects.toMatchObject({
+        errorCode: 'NOT_FOUND',
+        status: 404,
+      });
+    });
   });
 
   describe('remove()', () => {
