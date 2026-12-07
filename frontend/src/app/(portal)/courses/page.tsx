@@ -58,6 +58,7 @@ export default function CoursesManagementPage() {
   const [deleting, setDeleting] = useState(false);
 
   const canCreate = user?.role === 'ADMIN' || user?.role === 'TRAINER';
+  const isHr = user?.role === 'HR';
 
   const fetchCourses = useCallback(async () => {
     setLoading(true);
@@ -316,29 +317,36 @@ export default function CoursesManagementPage() {
       {/* Hairline Filter Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-default)] pb-2">
         <div className="flex flex-wrap items-center gap-5">
-          {(
-            [
-              { value: '', label: 'Tất cả' },
-              { value: 'true', label: 'Đã xuất bản' },
-              { value: 'false', label: 'Bản nháp' },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.value || 'all'}
-              type="button"
-              onClick={() => {
-                setPage(1);
-                setPublishedFilter(tab.value);
-              }}
-              className={`border-b-2 pb-2 text-xs font-semibold transition-colors cursor-pointer ${
-                publishedFilter === tab.value
-                  ? 'border-[var(--accent)] text-[var(--accent)]'
-                  : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+          {isHr ? (
+            <span className="border-b-2 border-[var(--accent)] pb-2 text-xs font-semibold text-[var(--accent)]">
+              Khóa học đã xuất bản
+              {list?.total !== undefined ? ` (${list.total})` : ''}
+            </span>
+          ) : (
+            (
+              [
+                { value: '', label: 'Tất cả' },
+                { value: 'true', label: 'Đã xuất bản' },
+                { value: 'false', label: 'Bản nháp' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.value || 'all'}
+                type="button"
+                onClick={() => {
+                  setPage(1);
+                  setPublishedFilter(tab.value);
+                }}
+                className={`border-b-2 pb-2 text-xs font-semibold transition-colors cursor-pointer ${
+                  publishedFilter === tab.value
+                    ? 'border-[var(--accent)] text-[var(--accent)]'
+                    : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))
+          )}
 
           {user?.role === 'TRAINER' && (
             <label className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] cursor-pointer">

@@ -126,6 +126,7 @@ export class FilesService {
                   select: {
                     id: true,
                     isPublished: true,
+                    createdById: true,
                     deletedAt: true,
                   },
                 },
@@ -142,6 +143,39 @@ export class FilesService {
         `Không tìm thấy tệp tài liệu ${id}.`,
         HttpStatus.NOT_FOUND,
       );
+    }
+
+    if (actor.role === RoleCode.HR) {
+      const hasPublishedLesson = fileRecord.lessons.some(
+        (l) =>
+          l.module.deletedAt === null &&
+          l.module.course.deletedAt === null &&
+          l.module.course.isPublished,
+      );
+      if (!hasPublishedLesson) {
+        throw new BusinessException(
+          ErrorCode.NOT_FOUND,
+          `Không tìm thấy tệp tài liệu ${id}.`,
+          HttpStatus.NOT_FOUND,
+        );
+      }
+    } else if (actor.role === RoleCode.TRAINER) {
+      const isAllowedForTrainer =
+        fileRecord.uploadedById === actor.id ||
+        fileRecord.lessons.some(
+          (l) =>
+            l.module.deletedAt === null &&
+            l.module.course.deletedAt === null &&
+            (l.module.course.isPublished ||
+              l.module.course.createdById === actor.id),
+        );
+      if (!isAllowedForTrainer) {
+        throw new BusinessException(
+          ErrorCode.NOT_FOUND,
+          `Không tìm thấy tệp tài liệu ${id}.`,
+          HttpStatus.NOT_FOUND,
+        );
+      }
     }
 
     // Nếu là EMPLOYEE: bắt buộc tệp phải thuộc ít nhất 1 khóa học đã publish mà học viên được giao

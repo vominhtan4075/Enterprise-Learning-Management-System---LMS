@@ -19,7 +19,7 @@ export const ROLE_LABELS: Record<RoleCode, string> = {
 };
 
 export const POSITION_LABELS: Record<PositionLevel, string> = {
-  INTERN: 'Thực tập sinh (Intern)',
+  INTERN: 'Intern',
   FRESHER: 'Fresher',
   JUNIOR: 'Junior',
   SENIOR: 'Senior',

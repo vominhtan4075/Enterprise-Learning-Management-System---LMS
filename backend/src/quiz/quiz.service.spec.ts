@@ -430,6 +430,17 @@ describe('QuizService', () => {
     expect(trainerView.questions).toHaveLength(2);
     expect(trainerView.questions[0].correctAnswer).toBe('A');
     expect(trainerView._count.quizAttempts).toBe(5);
+
+    prisma.quiz.findUnique.mockResolvedValueOnce(fullQuizRecord);
+    prisma.quizAttempt.findMany.mockResolvedValueOnce([]);
+    const hrView: any = await service.getQuizForTaking('quiz-1', {
+      ...trainerActor,
+      id: 'hr-1',
+      role: RoleCode.HR,
+    });
+    expect(hrView.questions).toHaveLength(1);
+    expect(hrView.questions[0].correctAnswer).toBeUndefined();
+    expect(hrView.questions[0].explanation).toBeUndefined();
   });
 
   it('BR-Quiz: Chặn nộp bài với 422 QUIZ_MAX_ATTEMPTS_REACHED khi học viên đã hết số lượt tối đa', async () => {

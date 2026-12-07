@@ -229,6 +229,42 @@ describe('FilesService (WP5 – 5.4 File Service)', () => {
         'lesson-mod2-1',
       );
     });
+
+    it('HR không tải được tệp PDF thuộc khóa học Bản nháp (isPublished=false) -> 404 NOT_FOUND', async () => {
+      prismaMock.file.findUnique.mockResolvedValue({
+        id: 'file-draft',
+        storageKey: 'draft.pdf',
+        originalName: 'draft.pdf',
+        mimeType: 'application/pdf',
+        uploadedById: trainerA.id,
+        lessons: [
+          {
+            id: 'lesson-draft-1',
+            module: {
+              deletedAt: null,
+              courseId: 'course-draft',
+              course: {
+                id: 'course-draft',
+                isPublished: false,
+                createdById: trainerA.id,
+                deletedAt: null,
+              },
+            },
+          },
+        ],
+      } as never);
+
+      await expect(
+        service.downloadFile('file-draft', {
+          ...trainerA,
+          id: 'hr-1',
+          role: RoleCode.HR,
+        }),
+      ).rejects.toMatchObject({
+        errorCode: 'NOT_FOUND',
+        status: 404,
+      });
+    });
   });
 
   describe('remove()', () => {
