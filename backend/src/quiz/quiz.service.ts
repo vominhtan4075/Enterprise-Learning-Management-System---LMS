@@ -781,6 +781,7 @@ export class QuizService {
                 id: true,
                 code: true,
                 title: true,
+                isPublished: true,
                 createdById: true,
                 deletedAt: true,
               },
@@ -808,12 +809,18 @@ export class QuizService {
 
     const canViewManageDetails =
       actor?.role === RoleCode.ADMIN ||
-      actor?.role === RoleCode.HR ||
       (actor?.role === RoleCode.TRAINER &&
         quiz.module?.course?.createdById === actor.id);
 
     if (canViewManageDetails) {
       return quiz;
+    }
+
+    if (
+      (actor?.role === RoleCode.HR || actor?.role === RoleCode.TRAINER) &&
+      quiz.module?.course?.isPublished === false
+    ) {
+      throw new NotFoundException('Không tìm thấy bài thi.');
     }
 
     if (actor?.role === RoleCode.EMPLOYEE && this.accessService) {

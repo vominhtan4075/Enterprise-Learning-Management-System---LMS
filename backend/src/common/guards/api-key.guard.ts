@@ -28,7 +28,7 @@ export class ApiKeyGuard implements CanActivate {
     const providedKey = request.headers['x-api-key'];
 
     if (providedKey === undefined) {
-      if (request.user?.role === 'ADMIN') {
+      if (request.user?.role === 'ADMIN' || request.user?.role === 'HR') {
         return true;
       }
       if (request.user) {
