@@ -5,12 +5,16 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
-import { IS_PUBLIC_KEY } from '../../common/decorators/public.decorator.js';
+import {
+  ALLOW_API_KEY,
+  IS_PUBLIC_KEY,
+} from '../../common/decorators/public.decorator.js';
 import { BusinessException } from '../../common/exceptions/business.exception.js';
 import { ErrorCode } from '../../common/constants/error-codes.js';
 
 /**
- * Guard JWT toàn cục (APP_GUARD) – mặc định mọi route bắt buộc token, trừ `@Public()`.
+ * Guard JWT toàn cục (APP_GUARD) – mặc định mọi route bắt buộc token, trừ `@Public()`
+ * hoặc route có `@AllowApiKey()` đi kèm header `x-api-key` (sẽ do `ApiKeyGuard` kiểm định).
  */
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {
@@ -23,6 +27,15 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
 
     if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, targets)) {
       return true;
+    }
+
+    if (this.reflector.getAllAndOverride<boolean>(ALLOW_API_KEY, targets)) {
+      const request = context
+        .switchToHttp()
+        .getRequest<{ headers?: Record<string, unknown> }>();
+      if (request?.headers?.['x-api-key'] !== undefined) {
+        return true;
+      }
     }
 
     return super.canActivate(context);
