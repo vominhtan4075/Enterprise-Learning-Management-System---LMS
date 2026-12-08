@@ -152,6 +152,35 @@ describe('UsersService (WP4)', () => {
       expect(result).toHaveProperty('temporaryPassword');
       expect((result as any).temporaryPassword.length).toBeGreaterThanOrEqual(12);
     });
+
+    it('hỗ trợ tạo người dùng bằng mã role dạng chữ (role: TRAINER) thay cho roleId', async () => {
+      prismaMock.role.findUnique.mockResolvedValue({
+        id: 2,
+        code: RoleCode.TRAINER,
+      } as never);
+      prismaMock.user.create.mockImplementation((args: any) =>
+        Promise.resolve({
+          id: 'u-trainer-new',
+          email: args.data.email,
+          fullName: args.data.fullName,
+          roleId: args.data.roleId,
+          mustChangePassword: args.data.mustChangePassword,
+        }),
+      );
+
+      const result = await service.create({
+        email: 'trainer.new@novatech.com',
+        fullName: 'Giảng Viên Mới',
+        role: RoleCode.TRAINER,
+        position: PositionLevel.SENIOR,
+        password: 'CustomPassword123!',
+      });
+
+      expect(prismaMock.role.findUnique).toHaveBeenCalledWith({
+        where: { code: RoleCode.TRAINER },
+      });
+      expect((result as any).roleId).toBe(2);
+    });
   });
 
   describe('findAll()', () => {
@@ -168,10 +197,10 @@ describe('UsersService (WP4)', () => {
       prismaMock.user.findMany.mockResolvedValue(mockEmployees as never);
       prismaMock.user.count.mockResolvedValue(1 as never);
 
-      const result = await service.findAll(mockTrainerActor, {
+      const result = (await service.findAll(mockTrainerActor, {
         page: 1,
         limit: 20,
-      });
+      })) as { data: unknown[] };
 
       expect(result.data).toEqual(mockEmployees);
       expect(prismaMock.user.findMany).toHaveBeenCalledWith(
@@ -188,10 +217,10 @@ describe('UsersService (WP4)', () => {
       prismaMock.user.findMany.mockResolvedValue([] as never);
       prismaMock.user.count.mockResolvedValue(150 as never);
 
-      const result = await service.findAll(mockAdminActor, {
+      const result = (await service.findAll(mockAdminActor, {
         page: 1,
         limit: 20,
-      });
+      })) as { total: number; page: number; limit: number; totalPages: number };
 
       expect(result.total).toBe(150);
       expect(result.page).toBe(1);

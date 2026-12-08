@@ -103,6 +103,19 @@ export class LessonsService {
   async findOne(id: string, actor: AuthenticatedUser) {
     const lesson = await this.findActiveLessonWithCourseOrThrow(id);
 
+    if (
+      (actor.role === RoleCode.TRAINER &&
+        !lesson.module.course.isPublished &&
+        lesson.module.course.createdById !== actor.id) ||
+      (actor.role === RoleCode.HR && !lesson.module.course.isPublished)
+    ) {
+      throw new BusinessException(
+        ErrorCode.NOT_FOUND,
+        `Không tìm thấy bài học ${id}.`,
+        HttpStatus.NOT_FOUND,
+      );
+    }
+
     if (actor.role === RoleCode.EMPLOYEE) {
       if (!lesson.module.course.isPublished) {
         throw new BusinessException(
@@ -213,6 +226,32 @@ export class LessonsService {
   async remove(id: string, actor: AuthenticatedUser) {
     const existing = await this.findActiveLessonWithCourseOrThrow(id);
     this.coursesService.assertOwnership(existing.module.course, actor);
+
+    if (
+      actor.role !== RoleCode.ADMIN &&
+      existing.module.course.isPublished
+    ) {
+      const otherActiveLessonsInCourse = await this.prisma.lesson.findMany({
+        where: {
+          id: { not: id },
+          deletedAt: null,
+          module: {
+            courseId: existing.module.courseId,
+            deletedAt: null,
+          },
+        },
+        select: { id: true },
+        take: 1,
+      });
+
+      if (otherActiveLessonsInCourse.length < 1) {
+        throw new BusinessException(
+          ErrorCode.UNPROCESSABLE_ENTITY,
+          'Không thể xóa bài học hoạt động cuối cùng của khóa học đang xuất bản. Vui lòng thêm bài học khác hoặc hủy xuất bản khóa học trước.',
+          HttpStatus.UNPROCESSABLE_ENTITY,
+        );
+      }
+    }
 
     const referencedQuestionsCount = await this.prisma.question.count({
       where: { relatedLessonId: id, deletedAt: null },

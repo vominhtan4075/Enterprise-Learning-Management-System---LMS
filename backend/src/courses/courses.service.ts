@@ -45,6 +45,7 @@ export class CoursesService {
         code,
         title: dto.title.trim(),
         description: dto.description?.trim() ?? null,
+        skillName: dto.skillName?.trim() || null,
         estimatedHours: dto.estimatedHours ?? 0,
         createdById: actor.id,
         isPublished: false,
@@ -73,7 +74,11 @@ export class CoursesService {
     const hashPayload = JSON.stringify({
       role: actor.role,
       userId:
-        actor.role === RoleCode.EMPLOYEE || query.mine ? actor.id : 'shared',
+        actor.role === RoleCode.EMPLOYEE ||
+        actor.role === RoleCode.TRAINER ||
+        query.mine
+          ? actor.id
+          : 'shared',
       page: safePage,
       limit: safeLimit,
       search: query.search?.trim().toLowerCase() ?? '',
@@ -87,32 +92,55 @@ export class CoursesService {
       const where: Prisma.CourseWhereInput = {
         deletedAt: null,
       };
+      const andConditions: Prisma.CourseWhereInput[] = [];
 
       if (actor.role === RoleCode.EMPLOYEE) {
         // R10: Học viên chỉ nhìn thấy các khóa học đã xuất bản và được giao cho mình
         where.isPublished = true;
-        where.AND = [
-          {
-            OR: [
-              {
-                courseEnrollments: {
-                  some: { userId: actor.id },
-                },
+        andConditions.push({
+          OR: [
+            {
+              courseEnrollments: {
+                some: { userId: actor.id },
               },
-              {
-                pathCourses: {
-                  some: {
-                    learningPath: {
-                      pathEnrollments: {
-                        some: { userId: actor.id },
-                      },
+            },
+            {
+              pathCourses: {
+                some: {
+                  learningPath: {
+                    pathEnrollments: {
+                      some: { userId: actor.id },
                     },
                   },
                 },
               },
-            ],
-          },
-        ];
+            },
+          ],
+        });
+      } else if (actor.role === RoleCode.TRAINER) {
+        // TRAINER chỉ xem được khóa học đã xuất bản của hệ thống hoặc bản nháp do chính mình tạo
+        if (query.mine) {
+          where.createdById = actor.id;
+          if (query.isPublished !== undefined) {
+            where.isPublished = query.isPublished;
+          }
+        } else if (query.isPublished === false) {
+          where.isPublished = false;
+          where.createdById = actor.id;
+        } else if (query.isPublished === true) {
+          where.isPublished = true;
+        } else {
+          andConditions.push({
+            OR: [{ isPublished: true }, { createdById: actor.id }],
+          });
+        }
+      } else if (actor.role === RoleCode.HR) {
+        // HR chỉ xem các khóa học đã xuất bản (không lộ bản nháp riêng của giảng viên)
+        if (query.isPublished === false) {
+          where.id = '__NONE__';
+        } else {
+          where.isPublished = true;
+        }
       } else {
         if (query.isPublished !== undefined) {
           where.isPublished = query.isPublished;
@@ -124,10 +152,16 @@ export class CoursesService {
 
       if (query.search?.trim()) {
         const q = query.search.trim();
-        where.OR = [
-          { title: { contains: q, mode: 'insensitive' } },
-          { code: { contains: q, mode: 'insensitive' } },
-        ];
+        andConditions.push({
+          OR: [
+            { title: { contains: q, mode: 'insensitive' } },
+            { code: { contains: q, mode: 'insensitive' } },
+          ],
+        });
+      }
+
+      if (andConditions.length > 0) {
+        where.AND = andConditions;
       }
 
       const [items, total] = await Promise.all([
@@ -190,6 +224,15 @@ export class CoursesService {
       throw this.notFound(id);
     }
 
+    if (
+      (actor.role === RoleCode.TRAINER &&
+        !course.isPublished &&
+        course.createdById !== actor.id) ||
+      (actor.role === RoleCode.HR && !course.isPublished)
+    ) {
+      throw this.notFound(id);
+    }
+
     if (actor.role === RoleCode.EMPLOYEE) {
       if (!course.isPublished) {
         throw this.notFound(id);
@@ -206,27 +249,72 @@ export class CoursesService {
       const snapshot = this.accessService
         ? (await this.accessService.getUserUnlockSnapshot(actor.id)).merged
         : null;
+      const courseState = snapshot
+        ? (snapshot.courses.get(course.id) ?? 'LOCKED')
+        : undefined;
 
-      // Ẩn contentUrl và contentText trong cây khóa học đối với học viên (WP5 5.1) + gắn state/lockedReason (WP8 8.3)
+      let courseLockedReason: string | null = null;
+      if (snapshot && courseState === 'LOCKED') {
+        for (const mod of course.modules) {
+          for (const les of mod.lessons) {
+            const reason = snapshot.lessons.get(les.id)?.lockedReason;
+            if (reason) {
+              courseLockedReason = reason;
+              break;
+            }
+          }
+          if (courseLockedReason) break;
+          if (mod.quiz) {
+            const qReason = snapshot.quizzes.get(mod.quiz.id)?.lockedReason;
+            if (qReason) {
+              courseLockedReason = qReason;
+              break;
+            }
+          }
+        }
+        if (!courseLockedReason) {
+          courseLockedReason =
+            'Vui lòng hoàn thành các khóa học trước đó trong lộ trình để mở khóa khóa học này (BR-02).';
+        }
+      }
+
+      // Ẩn contentUrl, contentText và fileId trong cây khóa học đối với học viên (WP5 5.1 & 8.4) + gắn state/lockedReason fail-closed (WP8 8.3)
       return {
         ...course,
         ...(snapshot
-          ? { state: snapshot.courses.get(course.id) ?? 'UNLOCKED' }
+          ? {
+              state: courseState,
+              lockedReason: courseLockedReason,
+            }
           : {}),
         modules: course.modules.map((mod) => ({
           ...mod,
           ...(snapshot
-            ? { state: snapshot.modules.get(mod.id) ?? 'UNLOCKED' }
+            ? {
+                state:
+                  courseState === 'LOCKED'
+                    ? 'LOCKED'
+                    : (snapshot.modules.get(mod.id) ?? 'LOCKED'),
+              }
             : {}),
           lessons: mod.lessons.map(
-            ({ contentUrl: _u, contentText: _t, ...lessonRest }) => {
+            ({
+              contentUrl: _u,
+              contentText: _t,
+              fileId: _f,
+              ...lessonRest
+            }) => {
               const lInfo = snapshot?.lessons.get(lessonRest.id);
               return {
                 ...lessonRest,
-                ...(lInfo
+                ...(snapshot
                   ? {
-                      state: lInfo.state,
-                      lockedReason: lInfo.lockedReason ?? null,
+                      state:
+                        courseState === 'LOCKED'
+                          ? 'LOCKED'
+                          : (lInfo?.state ?? 'LOCKED'),
+                      lockedReason:
+                        lInfo?.lockedReason ?? courseLockedReason ?? null,
                     }
                   : {}),
               };
@@ -235,11 +323,17 @@ export class CoursesService {
           quiz: mod.quiz
             ? {
                 ...mod.quiz,
-                ...(snapshot?.quizzes.get(mod.quiz.id)
+                ...(snapshot
                   ? {
-                      state: snapshot.quizzes.get(mod.quiz.id)!.state,
+                      state:
+                        courseState === 'LOCKED'
+                          ? 'LOCKED'
+                          : (snapshot.quizzes.get(mod.quiz.id)?.state ??
+                            'LOCKED'),
                       lockedReason:
-                        snapshot.quizzes.get(mod.quiz.id)!.lockedReason ?? null,
+                        snapshot.quizzes.get(mod.quiz.id)?.lockedReason ??
+                        courseLockedReason ??
+                        null,
                     }
                   : {}),
               }
@@ -260,13 +354,15 @@ export class CoursesService {
     if (dto.code !== undefined) {
       const normalizedCode = dto.code.trim().toUpperCase();
       if (normalizedCode !== course.code) {
-        const hasEnrollment = await this.hasAnyEnrollment(id);
-        if (hasEnrollment) {
-          throw new BusinessException(
-            ErrorCode.UNPROCESSABLE_ENTITY,
-            'Không thể thay đổi mã khóa học (code) khi khóa học đã được giao cho học viên.',
-            HttpStatus.UNPROCESSABLE_ENTITY,
-          );
+        if (actor.role !== RoleCode.ADMIN) {
+          const hasEnrollment = await this.hasAnyEnrollment(id);
+          if (hasEnrollment) {
+            throw new BusinessException(
+              ErrorCode.UNPROCESSABLE_ENTITY,
+              'Không thể thay đổi mã khóa học (code) khi khóa học đã được giao cho học viên.',
+              HttpStatus.UNPROCESSABLE_ENTITY,
+            );
+          }
         }
 
         const duplicate = await this.prisma.course.findUnique({
@@ -290,6 +386,9 @@ export class CoursesService {
     if (dto.description !== undefined) {
       data.description = dto.description.trim();
     }
+    if (dto.skillName !== undefined) {
+      data.skillName = dto.skillName.trim() || null;
+    }
     if (dto.estimatedHours !== undefined) {
       data.estimatedHours = dto.estimatedHours;
     }
@@ -312,34 +411,36 @@ export class CoursesService {
     const course = await this.findActiveOrThrow(id);
     this.assertOwnership(course, actor);
 
-    if (dto.isPublished) {
-      const [moduleCount, lessonCount] = await Promise.all([
-        this.prisma.module.count({
-          where: { courseId: id, deletedAt: null },
-        }),
-        this.prisma.lesson.count({
-          where: {
-            deletedAt: null,
-            module: { courseId: id, deletedAt: null },
-          },
-        }),
-      ]);
+    if (actor.role !== RoleCode.ADMIN) {
+      if (dto.isPublished) {
+        const [moduleCount, lessonCount] = await Promise.all([
+          this.prisma.module.count({
+            where: { courseId: id, deletedAt: null },
+          }),
+          this.prisma.lesson.count({
+            where: {
+              deletedAt: null,
+              module: { courseId: id, deletedAt: null },
+            },
+          }),
+        ]);
 
-      if (moduleCount < 1 || lessonCount < 1) {
-        throw new BusinessException(
-          ErrorCode.UNPROCESSABLE_ENTITY,
-          'Khóa học phải có ít nhất 1 học phần (module) và 1 bài học (lesson) trước khi xuất bản.',
-          HttpStatus.UNPROCESSABLE_ENTITY,
-        );
-      }
-    } else {
-      const hasEnrollment = await this.hasAnyEnrollment(id);
-      if (hasEnrollment) {
-        throw new BusinessException(
-          ErrorCode.UNPROCESSABLE_ENTITY,
-          'Không thể hủy xuất bản khóa học đang được giao cho học viên.',
-          HttpStatus.UNPROCESSABLE_ENTITY,
-        );
+        if (moduleCount < 1 || lessonCount < 1) {
+          throw new BusinessException(
+            ErrorCode.UNPROCESSABLE_ENTITY,
+            'Khóa học phải có ít nhất 1 học phần (module) và 1 bài học (lesson) trước khi xuất bản.',
+            HttpStatus.UNPROCESSABLE_ENTITY,
+          );
+        }
+      } else {
+        const isActivelyUsed = await this.hasActiveUsageOrActivePath(id);
+        if (isActivelyUsed) {
+          throw new BusinessException(
+            ErrorCode.UNPROCESSABLE_ENTITY,
+            'Không thể hủy xuất bản khóa học đang nằm trong Lộ trình hoạt động hoặc đang có học viên theo học (IN_PROGRESS).',
+            HttpStatus.UNPROCESSABLE_ENTITY,
+          );
+        }
       }
     }
 
@@ -364,48 +465,65 @@ export class CoursesService {
     const course = await this.findActiveOrThrow(id);
     this.assertOwnership(course, actor);
 
-    const [pathRefs, activeEnrollments] = await Promise.all([
-      this.prisma.pathCourse.findMany({
-        where: {
-          courseId: id,
-          learningPath: { archivedAt: null },
-        },
-        include: {
-          learningPath: { select: { id: true, code: true, title: true } },
-        },
-      }),
-      this.prisma.courseEnrollment.count({
-        where: {
-          courseId: id,
-          status: EnrollmentStatus.IN_PROGRESS,
-        },
-      }),
-    ]);
-
-    if (pathRefs.length > 0 || activeEnrollments > 0) {
-      const details = [
-        ...pathRefs.map((ref) => ({
-          type: 'LEARNING_PATH',
-          pathId: ref.learningPath.id,
-          code: ref.learningPath.code,
-          title: ref.learningPath.title,
-        })),
-        ...(activeEnrollments > 0
-          ? [
-              {
-                type: 'COURSE_ENROLLMENT_IN_PROGRESS',
-                count: activeEnrollments,
+    if (actor.role !== RoleCode.ADMIN) {
+      const [pathRefs, activeCourseEnrollments, activePathEnrollments] =
+        await Promise.all([
+          this.prisma.pathCourse.findMany({
+            where: {
+              courseId: id,
+              learningPath: { archivedAt: null },
+            },
+            include: {
+              learningPath: { select: { id: true, code: true, title: true } },
+            },
+          }),
+          this.prisma.courseEnrollment.count({
+            where: {
+              courseId: id,
+              status: EnrollmentStatus.IN_PROGRESS,
+            },
+          }),
+          this.prisma.pathEnrollment.count({
+            where: {
+              status: EnrollmentStatus.IN_PROGRESS,
+              learningPath: {
+                archivedAt: null,
+                pathCourses: {
+                  some: { courseId: id },
+                },
               },
-            ]
-          : []),
-      ];
+            },
+          }),
+        ]);
 
-      throw new BusinessException(
-        ErrorCode.UNPROCESSABLE_ENTITY,
-        'Không thể xóa khóa học đang nằm trong Lộ trình học tập hoặc có học viên đang theo học (IN_PROGRESS).',
-        HttpStatus.UNPROCESSABLE_ENTITY,
-        details,
-      );
+      const activeEnrollments =
+        activeCourseEnrollments + activePathEnrollments;
+
+      if (pathRefs.length > 0 || activeEnrollments > 0) {
+        const details = [
+          ...pathRefs.map((ref) => ({
+            type: 'LEARNING_PATH',
+            pathId: ref.learningPath.id,
+            code: ref.learningPath.code,
+            title: ref.learningPath.title,
+          })),
+          ...(activeEnrollments > 0
+            ? [
+                {
+                  type: 'COURSE_ENROLLMENT_IN_PROGRESS',
+                  count: activeEnrollments,
+                },
+              ]
+            : []),
+        ];
+
+        throw new BusinessException(
+          ErrorCode.UNPROCESSABLE_ENTITY,
+          'Không thể xóa khóa học đang nằm trong Lộ trình học tập hoặc có học viên đang theo học (IN_PROGRESS).',
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          details,
+        );
+      }
     }
 
     const removed = await this.prisma.course.update({
@@ -496,6 +614,42 @@ export class CoursesService {
       }),
     ]);
     return directCount > 0 || pathCount > 0;
+  }
+
+  private async hasActiveUsageOrActivePath(courseId: string): Promise<boolean> {
+    const [activeDirectCount, activePathEnrollmentCount, activePathRefs] =
+      await Promise.all([
+        this.prisma.courseEnrollment.count({
+          where: {
+            courseId,
+            status: EnrollmentStatus.IN_PROGRESS,
+          },
+        }),
+        this.prisma.pathEnrollment.count({
+          where: {
+            status: EnrollmentStatus.IN_PROGRESS,
+            learningPath: {
+              archivedAt: null,
+              pathCourses: {
+                some: { courseId },
+              },
+            },
+          },
+        }),
+        this.prisma.pathCourse.findMany({
+          where: {
+            courseId,
+            learningPath: { archivedAt: null },
+          },
+          select: { id: true },
+        }),
+      ]);
+
+    return (
+      activeDirectCount > 0 ||
+      activePathEnrollmentCount > 0 ||
+      activePathRefs.length > 0
+    );
   }
 
   private async hasAnyEnrollment(courseId: string): Promise<boolean> {

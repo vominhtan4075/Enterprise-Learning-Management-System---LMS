@@ -48,13 +48,10 @@ export class EnrollmentsService {
   ) {}
 
   async assign(dto: CreateEnrollmentDto, actor: AuthenticatedUser) {
-    const hasCourse = Boolean(dto.courseId?.trim());
-    const hasPath = Boolean(dto.pathId?.trim());
-
-    if ((hasCourse && hasPath) || (!hasCourse && !hasPath)) {
+    if (!dto.courseId?.trim()) {
       throw new BusinessException(
         ErrorCode.BAD_REQUEST,
-        'Vui lòng truyền đúng 1 trong 2 trường: courseId (giao khóa học lẻ) hoặc pathId (giao lộ trình).',
+        'Vui lòng truyền courseId của khóa học cần giao.',
         HttpStatus.BAD_REQUEST,
       );
     }
@@ -68,38 +65,53 @@ export class EnrollmentsService {
 
     const matchedUsers = await this.resolveTargetUsers(dto);
 
-    if (hasCourse) {
-      return this.assignCourseToUsers(
-        dto.courseId!.trim(),
-        matchedUsers,
-        deadline,
-        actor,
-        isSingleUserRequest,
-      );
-    }
-
-    return this.assignPathToUsers(
-      dto.pathId!.trim(),
+    return this.assignCourseToUsers(
+      dto.courseId.trim(),
       matchedUsers,
       deadline,
       actor,
       isSingleUserRequest,
-      Boolean(dto.allowIncomplete && actor.role === RoleCode.ADMIN),
     );
   }
 
   async assignPath(dto: AssignPathDto, actor: AuthenticatedUser) {
-    return this.assign(
-      {
-        pathId: dto.pathId,
-        position: dto.targetPosition,
-        department: dto.department,
-        userId: dto.userId,
-        userIds: dto.userIds,
-        deadline: dto.deadline,
-        allowIncomplete: dto.allowIncomplete,
-      },
+    if (actor.role !== RoleCode.HR && actor.role !== RoleCode.ADMIN) {
+      throw new BusinessException(
+        ErrorCode.AUTH_FORBIDDEN,
+        'Chỉ Nhân sự (HR) và Quản trị viên (ADMIN) mới có quyền giao Lộ trình học tập.',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+
+    if (!dto.pathId?.trim()) {
+      throw new BusinessException(
+        ErrorCode.BAD_REQUEST,
+        'Vui lòng truyền pathId của lộ trình cần giao.',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    const deadline = normalizeAndValidateDeadline(dto.deadline);
+    const isSingleUserRequest =
+      Boolean(dto.userId?.trim()) &&
+      (!dto.userIds || dto.userIds.length === 0) &&
+      !dto.department &&
+      !dto.targetPosition;
+
+    const matchedUsers = await this.resolveTargetUsers({
+      userId: dto.userId,
+      userIds: dto.userIds,
+      department: dto.department,
+      position: dto.targetPosition,
+    });
+
+    return this.assignPathToUsers(
+      dto.pathId.trim(),
+      matchedUsers,
+      deadline,
       actor,
+      isSingleUserRequest,
+      actor.role === RoleCode.ADMIN,
     );
   }
 
@@ -222,7 +234,9 @@ export class EnrollmentsService {
     const includeCourse =
       (!query.type || query.type === 'COURSE') && !query.pathId;
     const includePath =
-      (!query.type || query.type === 'PATH') && !query.courseId;
+      actor.role !== RoleCode.TRAINER &&
+      (!query.type || query.type === 'PATH') &&
+      !query.courseId;
 
     const userFilter: Prisma.UserWhereInput = { deletedAt: null };
     if (query.department?.trim()) {
@@ -232,27 +246,30 @@ export class EnrollmentsService {
       };
     }
 
-    const baseScope: {
-      userId?: string;
-      assignedById?: string;
-    } = {};
+    const courseScope: Prisma.CourseEnrollmentWhereInput = {};
+    const pathScope: Prisma.PathEnrollmentWhereInput = {};
 
     if (actor.role === RoleCode.EMPLOYEE) {
-      baseScope.userId = actor.id;
+      courseScope.userId = actor.id;
+      pathScope.userId = actor.id;
     } else if (actor.role === RoleCode.TRAINER) {
-      baseScope.assignedById = actor.id;
+      courseScope.OR = [
+        { assignedById: actor.id },
+        { course: { createdById: actor.id } },
+      ];
       if (query.userId) {
-        baseScope.userId = query.userId;
+        courseScope.userId = query.userId;
       }
     } else if (query.userId) {
-      baseScope.userId = query.userId;
+      courseScope.userId = query.userId;
+      pathScope.userId = query.userId;
     }
 
     const [courseEnrollments, pathEnrollments] = await Promise.all([
       includeCourse
         ? this.prisma.courseEnrollment.findMany({
             where: {
-              ...baseScope,
+              ...courseScope,
               ...(query.courseId ? { courseId: query.courseId } : {}),
               user: userFilter,
             },
@@ -284,7 +301,7 @@ export class EnrollmentsService {
       includePath
         ? this.prisma.pathEnrollment.findMany({
             where: {
-              ...baseScope,
+              ...pathScope,
               ...(query.pathId ? { pathId: query.pathId } : {}),
               user: userFilter,
             },
@@ -425,7 +442,11 @@ export class EnrollmentsService {
     const record = await this.findEnrollmentByIdOrThrow(id);
 
     if (actor.role === RoleCode.TRAINER) {
-      if (record.entry.assignedById !== actor.id) {
+      const ownsAssigned = record.entry.assignedById === actor.id;
+      const ownsCourse =
+        record.type === 'COURSE' &&
+        record.entry.course?.createdById === actor.id;
+      if (!ownsAssigned && !ownsCourse) {
         throw new BusinessException(
           ErrorCode.NOT_FOUND,
           `Không tìm thấy bản ghi giao bài ${id}.`,
@@ -613,13 +634,20 @@ export class EnrollmentsService {
 
       const pct = calculateProgressPercentage(totalItems, doneItems);
       const isDone = totalItems > 0 && doneItems >= totalItems;
+      const nextStatus = isDone
+        ? EnrollmentStatus.COMPLETED
+        : pe.status === EnrollmentStatus.COMPLETED
+          ? now > pe.deadline
+            ? EnrollmentStatus.OVERDUE
+            : EnrollmentStatus.IN_PROGRESS
+          : pe.status;
 
       await this.prisma.pathEnrollment.update({
         where: { id: pe.id },
         data: {
           progressPercentage: pct,
-          status: isDone ? EnrollmentStatus.COMPLETED : pe.status,
-          completedAt: isDone ? (pe.completedAt ?? now) : pe.completedAt,
+          status: nextStatus,
+          completedAt: isDone ? (pe.completedAt ?? now) : null,
         },
       });
     }
@@ -658,7 +686,18 @@ export class EnrollmentsService {
       );
     }
 
-    if (!course.isPublished) {
+    if (
+      actor.role === RoleCode.TRAINER &&
+      course.createdById !== actor.id
+    ) {
+      throw new BusinessException(
+        ErrorCode.AUTH_FORBIDDEN,
+        `Bạn chỉ được phép giao các khóa học do chính mình biên soạn.`,
+        HttpStatus.FORBIDDEN,
+      );
+    }
+
+    if (!course.isPublished && actor.role !== RoleCode.ADMIN) {
       throw new BusinessException(
         ErrorCode.UNPROCESSABLE_ENTITY,
         `Khóa học "${course.title}" (${course.code}) chưa được xuất bản nên không thể giao cho học viên.`,
@@ -846,7 +885,7 @@ export class EnrollmentsService {
     if (!validation.valid && !allowIncomplete) {
       throw new BusinessException(
         ErrorCode.PATH_STRUCTURE_INVALID,
-        'Cấu trúc lộ trình học tập chưa hợp lệ để giao cho học viên (Yêu cầu đủ 4 học phần MODULE + 1 bài kiểm tra FINAL ở cuối lộ trình – LP-1..LP-3).',
+        'Cấu trúc lộ trình học tập chưa hợp lệ để giao cho học viên (Yêu cầu các khóa học đã xuất bản và có bài kiểm tra Quiz đã xuất bản ở cuối lộ trình).',
         HttpStatus.UNPROCESSABLE_ENTITY,
         validation.issues,
       );
@@ -1118,6 +1157,7 @@ export class EnrollmentsService {
             code: true,
             title: true,
             estimatedHours: true,
+            createdById: true,
           },
         },
         assignedBy: {
@@ -1172,14 +1212,22 @@ export class EnrollmentsService {
    * Kiểm tra phạm vi quyền xem Enrollment (Mục 5.3 – trả 404 thay vì 403 nếu ngoài scope để không lộ ID)
    */
   private assertReadScope(
-    entry: { userId: string; assignedById: string | null },
+    entry: {
+      userId: string;
+      assignedById: string | null;
+      course?: { createdById?: string | null } | null;
+    },
     actor: AuthenticatedUser,
   ): void {
     if (actor.role === RoleCode.ADMIN || actor.role === RoleCode.HR) {
       return;
     }
 
-    if (actor.role === RoleCode.TRAINER && entry.assignedById === actor.id) {
+    if (
+      actor.role === RoleCode.TRAINER &&
+      (entry.assignedById === actor.id ||
+        entry.course?.createdById === actor.id)
+    ) {
       return;
     }
 

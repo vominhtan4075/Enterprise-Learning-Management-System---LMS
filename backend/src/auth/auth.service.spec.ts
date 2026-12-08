@@ -228,7 +228,7 @@ describe('Auth & RBAC (WP3)', () => {
       } as unknown as ExecutionContext;
 
       expect(() => guard.canActivate(blockedCtx)).toThrow(
-        expect.objectContaining({ errorCode: 'AUTH_FORBIDDEN' }),
+        expect.objectContaining({ errorCode: 'AUTH_MUST_CHANGE_PASSWORD' }),
       );
 
       const allowedCtx = {
@@ -407,6 +407,29 @@ describe('Auth & RBAC (WP3)', () => {
       } as unknown as ExecutionContext;
 
       expect(guard.canActivate(ctxValidKey)).toBe(true);
+
+      const ctxHrJwt = {
+        switchToHttp: () => ({
+          getRequest: () => ({
+            headers: {},
+            user: { id: 'u-hr', role: 'HR' },
+          }),
+        }),
+      } as unknown as ExecutionContext;
+      expect(guard.canActivate(ctxHrJwt)).toBe(true);
+
+      const ctxEmployeeJwt = {
+        switchToHttp: () => ({
+          getRequest: () => ({
+            headers: {},
+            user: { id: 'u-emp', role: 'EMPLOYEE' },
+          }),
+        }),
+      } as unknown as ExecutionContext;
+      expect(() => guard.canActivate(ctxEmployeeJwt)).toThrow(
+        expect.objectContaining({ errorCode: 'AUTH_FORBIDDEN', status: 403 }),
+      );
+
       process.env.HRM_API_KEY = prevKey;
     });
   });

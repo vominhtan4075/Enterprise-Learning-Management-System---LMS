@@ -227,7 +227,7 @@ describe('CoursesService (WP5 – 5.1 Course)', () => {
       });
     });
 
-    it('EMPLOYEE xem khóa học đã được giao -> ẩn contentUrl và contentText trong cây bài học', async () => {
+    it('EMPLOYEE xem khóa học đã được giao -> ẩn contentUrl, contentText và fileId trong cây bài học', async () => {
       prismaMock.course.findFirst.mockResolvedValue({
         id: 'c-1',
         isPublished: true,
@@ -241,6 +241,7 @@ describe('CoursesService (WP5 – 5.1 Course)', () => {
                 title: 'Lesson 1',
                 contentUrl: 'https://secret-video-url',
                 contentText: 'Secret markdown content',
+                fileId: 'secret-file-id-1',
               },
             ],
           },
@@ -253,6 +254,23 @@ describe('CoursesService (WP5 – 5.1 Course)', () => {
       expect(lesson.id).toBe('l-1');
       expect('contentUrl' in lesson).toBe(false);
       expect('contentText' in lesson).toBe(false);
+      expect('fileId' in lesson).toBe(false);
+    });
+
+    it('Trainer B không xem được khóa học Bản nháp (isPublished=false) của Trainer A -> 404 NOT_FOUND', async () => {
+      prismaMock.course.findFirst.mockResolvedValue({
+        id: 'c-draft-a',
+        isPublished: false,
+        createdById: trainerA.id,
+        modules: [],
+      } as never);
+
+      await expect(
+        service.findOne('c-draft-a', trainerB),
+      ).rejects.toMatchObject({
+        errorCode: 'NOT_FOUND',
+        status: 404,
+      });
     });
   });
 
@@ -276,6 +294,51 @@ describe('CoursesService (WP5 – 5.1 Course)', () => {
         errorCode: 'UNPROCESSABLE_ENTITY',
         status: 422,
       });
+    });
+
+    it('ADMIN có toàn quyền đổi code, hủy xuất bản và xóa khóa học không bị chặn bởi enrollment hay lộ trình', async () => {
+      const adminActor: AuthenticatedUser = {
+        ...trainerA,
+        id: 'admin-1',
+        role: RoleCode.ADMIN,
+      };
+      prismaMock.course.findFirst.mockResolvedValue({
+        id: 'c-1',
+        code: 'JAVA_01',
+        createdById: trainerA.id,
+      } as never);
+      prismaMock.course.findUnique.mockResolvedValue(null as never);
+      prismaMock.courseEnrollment.count.mockResolvedValue(5 as never);
+      prismaMock.pathEnrollment.count.mockResolvedValue(5 as never);
+      prismaMock.pathCourse.findMany.mockResolvedValue([
+        {
+          learningPath: {
+            id: 'path-fresher-java',
+            code: 'path-fresher-java',
+            title: 'Onboarding Fresher Java',
+          },
+        },
+      ] as never);
+      prismaMock.course.update.mockImplementation((args: any) =>
+        Promise.resolve({ id: 'c-1', ...args.data }),
+      );
+
+      const renamed = await service.update(
+        'c-1',
+        { code: 'JAVA_99' },
+        adminActor,
+      );
+      expect(renamed.code).toBe('JAVA_99');
+
+      const unpublished = await service.publish(
+        'c-1',
+        { isPublished: false },
+        adminActor,
+      );
+      expect(unpublished.isPublished).toBe(false);
+
+      const deleted = await service.remove('c-1', adminActor);
+      expect(deleted.deletedAt).toBeDefined();
     });
   });
 });
