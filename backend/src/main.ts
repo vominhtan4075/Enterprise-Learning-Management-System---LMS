@@ -69,6 +69,10 @@ async function bootstrap() {
     .addTag('Reports', 'Báo cáo thống kê và Ma trận năng lực (Competency Matrix)')
     .addTag('Notifications', 'Thông báo hệ thống và nhắc hạn tự động')
     .addTag('HRM Integration', 'Tích hợp đồng bộ nhân sự với hệ thống HRM')
+    .addTag(
+      'AI Tutor (RAG)',
+      'Trợ lý hỏi đáp học liệu thông minh sử dụng Google Gemini & pgvector (tuân thủ BR-02)',
+    )
     .build();
 
   const document = SwaggerModule.createDocument(app, swaggerConfig);

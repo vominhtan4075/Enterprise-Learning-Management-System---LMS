@@ -2,7 +2,7 @@ name: corporate-lms-staging
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     container_name: lms_staging_postgres
     restart: unless-stopped
     environment:
@@ -52,6 +52,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:-novatech_lms_staging_secret_jwt_key_2026_min_32_chars}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-86400}
       HRM_API_KEY: ${HRM_API_KEY:-hrm-staging-secret-api-key-2026}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080,http://localhost,http://localhost:3001,http://localhost:3000}
     volumes:
       - staging_uploads:/app/uploads

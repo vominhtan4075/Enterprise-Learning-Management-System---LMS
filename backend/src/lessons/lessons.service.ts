@@ -1,4 +1,5 @@
 import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma.service.js';
 import { CoursesService } from '../courses/courses.service.js';
@@ -7,6 +8,11 @@ import type { UploadedFilePayload } from '../files/files.service.js';
 import { AccessService } from '../progress/access.service.js';
 import { BusinessException } from '../common/exceptions/business.exception.js';
 import { ErrorCode } from '../common/constants/error-codes.js';
+import {
+  DomainEvents,
+  LessonContentChangedEvent,
+  LessonSoftDeletedEvent,
+} from '../common/events/domain-events.js';
 import { validateReorderIds } from '../common/utils/reorder.util.js';
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
 import { ContentType, Prisma, RoleCode } from '../generated/prisma/client.js';
@@ -25,6 +31,7 @@ export class LessonsService {
     private readonly coursesService: CoursesService,
     private readonly filesService: FilesService,
     @Optional() private readonly accessService?: AccessService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   async create(
@@ -94,6 +101,10 @@ export class LessonsService {
     });
 
     await this.coursesService.invalidateCourseCaches(mod.courseId);
+    this.eventEmitter?.emit(
+      DomainEvents.LESSON_CONTENT_CHANGED,
+      new LessonContentChangedEvent(created.id, moduleId, mod.courseId),
+    );
     this.logger.log(
       `Audit: actor=${actor.id} created lesson=${created.id} type=${created.contentType} in module=${moduleId} order=${created.lessonOrder}`,
     );
@@ -220,6 +231,14 @@ export class LessonsService {
     });
 
     await this.coursesService.invalidateCourseCaches(existing.module.courseId);
+    this.eventEmitter?.emit(
+      DomainEvents.LESSON_CONTENT_CHANGED,
+      new LessonContentChangedEvent(
+        updated.id,
+        existing.moduleId,
+        existing.module.courseId,
+      ),
+    );
     return updated;
   }
 
@@ -287,6 +306,10 @@ export class LessonsService {
     }
 
     await this.coursesService.invalidateCourseCaches(existing.module.courseId);
+    this.eventEmitter?.emit(
+      DomainEvents.LESSON_SOFT_DELETED,
+      new LessonSoftDeletedEvent(id, existing.module.courseId),
+    );
     this.logger.log(
       `Audit: actor=${actor.id} soft-deleted lesson=${id} in module=${existing.moduleId}`,
     );

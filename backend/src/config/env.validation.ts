@@ -42,5 +42,13 @@ export const envValidationSchema = Joi.object({
   REMINDER_CRON: Joi.string().default('0 8 * * *'),
   TZ: Joi.string().default('Asia/Ho_Chi_Minh'),
   SEED_DEMO_PASSWORD: Joi.string().default('Password123!'),
+
+  // AI Tutor (RAG – Google Gemini & pgvector)
+  GEMINI_API_KEY: Joi.string().allow('').optional().default(''),
+  GEMINI_CHAT_MODEL: Joi.string().default('gemini-2.5-flash'),
+  GEMINI_EMBEDDING_MODEL: Joi.string().default('gemini-embedding-001'),
+  RAG_TOP_K: Joi.number().integer().min(1).max(15).default(5),
+  RAG_MIN_SIMILARITY: Joi.number().min(0).max(1).default(0.45),
+  AI_RATE_LIMIT_PER_MINUTE: Joi.number().integer().min(1).default(15),
 });
 

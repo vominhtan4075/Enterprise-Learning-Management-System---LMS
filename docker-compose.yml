@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     container_name: lms_postgres
     restart: unless-stopped
     environment:
@@ -50,6 +50,7 @@ services:
       JWT_SECRET: "novatech_lms_super_secret_jwt_key_2026_min_32_chars"
       JWT_EXPIRES_IN: "86400"
       HRM_API_KEY: "hrm-secret-api-key-2026"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
       CORS_ORIGINS: "http://localhost:3000,http://localhost:3001,http://localhost:3002"
     ports:
       - "3000:3000"
