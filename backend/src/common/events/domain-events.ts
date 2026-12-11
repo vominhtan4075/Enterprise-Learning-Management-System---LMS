@@ -7,6 +7,8 @@ export const DomainEvents = {
   ENROLLMENT_CREATED: 'enrollment.created',
   QUIZ_ATTEMPT_COMPLETED: 'quiz.attempt.completed',
   USER_SYNCED_FROM_HRM: 'user.synced.hrm',
+  LESSON_CONTENT_CHANGED: 'lesson.content.changed',
+  LESSON_SOFT_DELETED: 'lesson.soft.deleted',
 } as const;
 
 export class LessonCompletedEvent {
@@ -68,6 +70,21 @@ export class UserSyncedFromHrmEvent {
     public readonly fullName: string,
     public readonly assignedPathId: string | null,
     public readonly temporaryPassword?: string,
+  ) {}
+}
+
+export class LessonContentChangedEvent {
+  constructor(
+    public readonly lessonId: string,
+    public readonly moduleId: string,
+    public readonly courseId: string,
+  ) {}
+}
+
+export class LessonSoftDeletedEvent {
+  constructor(
+    public readonly lessonId: string,
+    public readonly courseId: string,
   ) {}
 }
 
