@@ -966,3 +966,100 @@ export interface HrmTrainingStatusItem {
     proficiencyScore: number;
   }>;
 }
+
+// =============================================================================
+// AI TUTOR (RAG)
+// =============================================================================
+
+export type AiChatRole = 'USER' | 'ASSISTANT';
+
+export interface AiCitation {
+  index: number;
+  courseId: string;
+  courseTitle: string;
+  moduleId: string;
+  moduleTitle: string;
+  lessonId: string;
+  lessonTitle: string;
+  heading: string | null;
+  snippet: string;
+  similarity: number;
+}
+
+export interface AiChatMessageItem {
+  id: string;
+  sessionId?: string;
+  role: AiChatRole;
+  content: string;
+  citations?: AiCitation[] | null;
+  latencyMs?: number | null;
+  createdAt: string;
+}
+
+export interface AiChatSessionSummary {
+  id: string;
+  userId: string;
+  courseId: string | null;
+  lessonId: string | null;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  _count?: {
+    messages: number;
+  };
+}
+
+export interface AiChatSessionDetail extends AiChatSessionSummary {
+  messages: AiChatMessageItem[];
+}
+
+export interface AskAiPayload {
+  question: string;
+  sessionId?: string;
+  courseId?: string;
+  lessonId?: string;
+}
+
+export interface AskAiResponse {
+  sessionId: string;
+  messageId: string;
+  answer: string;
+  citations: AiCitation[];
+  model: string;
+  latencyMs: number;
+}
+
+export interface AiStatusResponse {
+  configured: boolean;
+  chatModel: string;
+  embeddingModel: string;
+  dimensions: number;
+  totalIndexedLessons: number;
+  totalChunks: number;
+}
+
+export interface AiIndexLessonResult {
+  lessonId: string;
+  totalChunks: number;
+  chunksIndexed: number;
+  skippedUnchanged: number;
+}
+
+export interface AiRebuildIndexPayload {
+  courseId?: string;
+  force?: boolean;
+}
+
+export interface AiRebuildIndexResult {
+  totalLessons: number;
+  indexedLessons: number;
+  totalChunks: number;
+  chunksEmbedded: number;
+  skippedUnchanged: number;
+  errors: Array<{
+    lessonId: string;
+    title: string;
+    error: string;
+  }>;
+}
+

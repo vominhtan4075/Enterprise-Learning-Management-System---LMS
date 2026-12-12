@@ -19,11 +19,13 @@ import {
   Lock,
   Pencil,
   PlayCircle,
+  Sparkles,
   Video,
 } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
 import { useToast } from '@/context/toast-context';
 import { ApiError } from '@/lib/api-client';
+import { AiTutorDrawer } from '@/components/features/ai-tutor-drawer';
 import {
   CONTENT_TYPE_LABELS,
   formatDateTime,
@@ -76,6 +78,7 @@ function ClassroomInner() {
   const [expandedModuleIds, setExpandedModuleIds] = useState<
     Record<string, boolean>
   >({});
+  const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
 
   const toggleModuleExpand = (moduleId: string) => {
     setExpandedModuleIds((prev) => ({
@@ -546,6 +549,17 @@ function ClassroomInner() {
               </Button>
             </Link>
           )}
+
+          {!(isEmployee && course.state === 'LOCKED') && (
+            <button
+              type="button"
+              onClick={() => setAiDrawerOpen(true)}
+              className="flex w-full items-center justify-center gap-1.5 rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-text)] transition-colors hover:bg-[var(--accent)] hover:text-white cursor-pointer"
+            >
+              <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Trợ lý học tập AI Tutor
+            </button>
+          )}
         </div>
 
         {/* Modules & Lessons List */}
@@ -979,18 +993,31 @@ function ClassroomInner() {
             />
           ) : (
             <div className="space-y-4">
-              <header className="border-b border-[var(--border-default)] pb-3.5">
-                <div className="flex items-center gap-2">
-                  <Badge tone="neutral">
-                    {CONTENT_TYPE_LABELS[lessonDetail.contentType]}
-                  </Badge>
-                  <span className="text-xs text-[var(--text-muted)]">
-                    Thời lượng {lessonDetail.durationMinutes} phút
-                  </span>
+              <header className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border-default)] pb-3.5">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <Badge tone="neutral">
+                      {CONTENT_TYPE_LABELS[lessonDetail.contentType]}
+                    </Badge>
+                    <span className="text-xs text-[var(--text-muted)]">
+                      Thời lượng {lessonDetail.durationMinutes} phút
+                    </span>
+                  </div>
+                  <h2 className="mt-1.5 text-xl sm:text-2xl font-bold tracking-tight text-[var(--text-primary)] leading-snug">
+                    {lessonDetail.title}
+                  </h2>
                 </div>
-                <h2 className="mt-1.5 text-xl sm:text-2xl font-bold tracking-tight text-[var(--text-primary)] leading-snug">
-                  {lessonDetail.title}
-                </h2>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setAiDrawerOpen(true)}
+                  className="shrink-0 border-[var(--accent-border)] bg-[var(--accent-soft)]/60 text-[var(--accent-text)] hover:bg-[var(--accent-soft)]"
+                  leftIcon={
+                    <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  }
+                >
+                  Hỏi AI bài này
+                </Button>
               </header>
 
               {/* VIDEO Player */}
@@ -1193,6 +1220,41 @@ function ClassroomInner() {
             </div>
           )}
       </section>
+
+      {/* Floating Quick Trigger & AI Tutor Slide-over Drawer */}
+      {!(isEmployee && course.state === 'LOCKED') && (
+        <>
+          {!aiDrawerOpen && (
+            <button
+              type="button"
+              onClick={() => setAiDrawerOpen(true)}
+              title="Mở trợ lý hỏi đáp học liệu NovaTech AI Tutor"
+              className="fixed bottom-16 right-5 z-30 inline-flex items-center gap-2 rounded-full border border-[var(--accent-border)] bg-[var(--accent)] px-4 py-2.5 text-xs font-semibold text-white shadow-lg transition-transform hover:scale-[1.02] hover:bg-[var(--accent-hover)] cursor-pointer"
+            >
+              <Sparkles className="h-3.5 w-3.5" strokeWidth={1.85} />
+              <span>Hỏi AI Tutor</span>
+            </button>
+          )}
+
+          <AiTutorDrawer
+            open={aiDrawerOpen}
+            onClose={() => setAiDrawerOpen(false)}
+            courseId={course.id}
+            courseTitle={course.title}
+            lessonId={
+              !selectedQuizId && !lessonError ? selectedLessonId : null
+            }
+            lessonTitle={
+              !selectedQuizId && !lessonError
+                ? (lessonDetail?.title ?? null)
+                : null
+            }
+            canIndexCourse={canEdit}
+            isAdmin={user?.role === 'ADMIN'}
+            onSelectLesson={selectLesson}
+          />
+        </>
+      )}
     </div>
   );
 }
