@@ -9,6 +9,7 @@ import { AccessService } from '../progress/access.service.js';
 import { BusinessException } from '../common/exceptions/business.exception.js';
 import { ErrorCode } from '../common/constants/error-codes.js';
 import {
+  CourseStructureChangedEvent,
   DomainEvents,
   LessonContentChangedEvent,
   LessonSoftDeletedEvent,
@@ -105,6 +106,12 @@ export class LessonsService {
       DomainEvents.LESSON_CONTENT_CHANGED,
       new LessonContentChangedEvent(created.id, moduleId, mod.courseId),
     );
+    if (created.isRequired) {
+      this.eventEmitter?.emit(
+        DomainEvents.COURSE_STRUCTURE_CHANGED,
+        new CourseStructureChangedEvent(mod.courseId, 'LESSON_CREATED'),
+      );
+    }
     this.logger.log(
       `Audit: actor=${actor.id} created lesson=${created.id} type=${created.contentType} in module=${moduleId} order=${created.lessonOrder}`,
     );
@@ -116,7 +123,6 @@ export class LessonsService {
 
     if (
       (actor.role === RoleCode.TRAINER &&
-        !lesson.module.course.isPublished &&
         lesson.module.course.createdById !== actor.id) ||
       (actor.role === RoleCode.HR && !lesson.module.course.isPublished)
     ) {
@@ -239,6 +245,18 @@ export class LessonsService {
         existing.module.courseId,
       ),
     );
+    if (
+      dto.isRequired !== undefined &&
+      dto.isRequired !== existing.isRequired
+    ) {
+      this.eventEmitter?.emit(
+        DomainEvents.COURSE_STRUCTURE_CHANGED,
+        new CourseStructureChangedEvent(
+          existing.module.courseId,
+          'LESSON_REQUIRED_TOGGLED',
+        ),
+      );
+    }
     return updated;
   }
 
@@ -310,6 +328,15 @@ export class LessonsService {
       DomainEvents.LESSON_SOFT_DELETED,
       new LessonSoftDeletedEvent(id, existing.module.courseId),
     );
+    if (existing.isRequired) {
+      this.eventEmitter?.emit(
+        DomainEvents.COURSE_STRUCTURE_CHANGED,
+        new CourseStructureChangedEvent(
+          existing.module.courseId,
+          'LESSON_REMOVED',
+        ),
+      );
+    }
     this.logger.log(
       `Audit: actor=${actor.id} soft-deleted lesson=${id} in module=${existing.moduleId}`,
     );

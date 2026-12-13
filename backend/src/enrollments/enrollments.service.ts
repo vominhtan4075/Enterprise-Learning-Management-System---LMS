@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma.service.js';
 import { RedisService } from '../common/redis/redis.service.js';
@@ -9,6 +9,7 @@ import { BusinessException } from '../common/exceptions/business.exception.js';
 import { ErrorCode } from '../common/constants/error-codes.js';
 import { paginate } from '../common/utils/pagination.util.js';
 import {
+  CourseStructureChangedEvent,
   DomainEvents,
   EnrollmentCreatedEvent,
 } from '../common/events/domain-events.js';
@@ -603,13 +604,20 @@ export class EnrollmentsService {
 
       const pct = calculateProgressPercentage(totalItems, doneItems);
       const isDone = totalItems > 0 && doneItems >= totalItems;
+      const nextStatus = isDone
+        ? EnrollmentStatus.COMPLETED
+        : ce.status === EnrollmentStatus.COMPLETED
+          ? now > ce.deadline
+            ? EnrollmentStatus.OVERDUE
+            : EnrollmentStatus.IN_PROGRESS
+          : ce.status;
 
       await this.prisma.courseEnrollment.update({
         where: { id: ce.id },
         data: {
           progressPercentage: pct,
-          status: isDone ? EnrollmentStatus.COMPLETED : ce.status,
-          completedAt: isDone ? (ce.completedAt ?? now) : ce.completedAt,
+          status: nextStatus,
+          completedAt: isDone ? (ce.completedAt ?? now) : null,
         },
       });
     }
@@ -619,7 +627,7 @@ export class EnrollmentsService {
       let doneItems = 0;
 
       for (const pc of pe.learningPath.pathCourses) {
-        if (pc.course.deletedAt) continue;
+        if (pc.course.deletedAt || pc.course.isPublished === false) continue;
         for (const mod of pc.course.modules) {
           for (const les of mod.lessons) {
             totalItems++;
@@ -650,6 +658,69 @@ export class EnrollmentsService {
           completedAt: isDone ? (pe.completedAt ?? now) : null,
         },
       });
+    }
+  }
+
+  /**
+   * Tự động tính lại % tiến độ và trạng thái hoàn thành của mọi học viên liên quan
+   * (ghi danh khóa học lẻ hoặc lộ trình hoạt động chứa khóa học) khi cấu trúc học liệu thay đổi.
+   */
+  async refreshCourseEnrollmentsProgress(courseId: string): Promise<void> {
+    const [directEnrollments, pathEnrollments] = await Promise.all([
+      this.prisma.courseEnrollment.findMany({
+        where: { courseId },
+        select: { userId: true },
+      }),
+      this.prisma.pathEnrollment.findMany({
+        where: {
+          learningPath: {
+            archivedAt: null,
+            pathCourses: {
+              some: { courseId },
+            },
+          },
+        },
+        select: { userId: true },
+      }),
+    ]);
+
+    const affectedUserIds = new Set<string>();
+    for (const item of directEnrollments) {
+      affectedUserIds.add(item.userId);
+    }
+    for (const item of pathEnrollments) {
+      affectedUserIds.add(item.userId);
+    }
+
+    if (affectedUserIds.size === 0) {
+      return;
+    }
+
+    for (const userId of affectedUserIds) {
+      await this.refreshUserEnrollmentsProgress(userId);
+    }
+
+    await Promise.all([
+      this.invalidateEnrollmentCaches(),
+      this.redis.delByPattern('lms:dash:*'),
+    ]);
+  }
+
+  @OnEvent(DomainEvents.COURSE_STRUCTURE_CHANGED)
+  async handleCourseStructureChanged(
+    event: CourseStructureChangedEvent,
+  ): Promise<void> {
+    if (!event?.courseId) {
+      return;
+    }
+    try {
+      await this.refreshCourseEnrollmentsProgress(event.courseId);
+    } catch (error) {
+      this.logger.warn(
+        `Không thể đồng bộ lại tiến độ enrollment khi thay đổi học liệu course=${event.courseId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
     }
   }
 

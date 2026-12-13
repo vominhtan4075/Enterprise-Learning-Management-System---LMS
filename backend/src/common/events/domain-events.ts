@@ -9,6 +9,7 @@ export const DomainEvents = {
   USER_SYNCED_FROM_HRM: 'user.synced.hrm',
   LESSON_CONTENT_CHANGED: 'lesson.content.changed',
   LESSON_SOFT_DELETED: 'lesson.soft.deleted',
+  COURSE_STRUCTURE_CHANGED: 'course.structure.changed',
 } as const;
 
 export class LessonCompletedEvent {
@@ -85,6 +86,13 @@ export class LessonSoftDeletedEvent {
   constructor(
     public readonly lessonId: string,
     public readonly courseId: string,
+  ) {}
+}
+
+export class CourseStructureChangedEvent {
+  constructor(
+    public readonly courseId: string,
+    public readonly reason?: string,
   ) {}
 }
 

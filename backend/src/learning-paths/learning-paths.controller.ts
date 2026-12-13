@@ -79,8 +79,11 @@ export class LearningPathsController {
     status: 200,
     description: 'Kết quả kiểm tra cấu trúc lộ trình (valid, unitCount, hasFinal, finalIsLast, issues)',
   })
-  validateStructure(@Param('id') idOrCode: string) {
-    return this.learningPathsService.validateStructure(idOrCode);
+  validateStructure(
+    @Param('id') idOrCode: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.learningPathsService.validateStructure(idOrCode, actor);
   }
 
   @Get(':id')

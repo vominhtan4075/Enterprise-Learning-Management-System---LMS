@@ -1,10 +1,15 @@
 import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../prisma.service.js';
 import { RedisService } from '../common/redis/redis.service.js';
 import { AccessService } from '../progress/access.service.js';
 import { BusinessException } from '../common/exceptions/business.exception.js';
 import { ErrorCode } from '../common/constants/error-codes.js';
+import {
+  CourseStructureChangedEvent,
+  DomainEvents,
+} from '../common/events/domain-events.js';
 import { paginate } from '../common/utils/pagination.util.js';
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
 import { EnrollmentStatus, Prisma, RoleCode } from '../generated/prisma/client.js';
@@ -23,6 +28,7 @@ export class CoursesService {
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     @Optional() private readonly accessService?: AccessService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   async create(dto: CreateCourseDto, actor: AuthenticatedUser) {
@@ -118,21 +124,10 @@ export class CoursesService {
           ],
         });
       } else if (actor.role === RoleCode.TRAINER) {
-        // TRAINER chỉ xem được khóa học đã xuất bản của hệ thống hoặc bản nháp do chính mình tạo
-        if (query.mine) {
-          where.createdById = actor.id;
-          if (query.isPublished !== undefined) {
-            where.isPublished = query.isPublished;
-          }
-        } else if (query.isPublished === false) {
-          where.isPublished = false;
-          where.createdById = actor.id;
-        } else if (query.isPublished === true) {
-          where.isPublished = true;
-        } else {
-          andConditions.push({
-            OR: [{ isPublished: true }, { createdById: actor.id }],
-          });
+        // TRAINER chỉ xem được các khóa học do chính mình tạo ra
+        where.createdById = actor.id;
+        if (query.isPublished !== undefined) {
+          where.isPublished = query.isPublished;
         }
       } else if (actor.role === RoleCode.HR) {
         // HR chỉ xem các khóa học đã xuất bản (không lộ bản nháp riêng của giảng viên)
@@ -225,9 +220,7 @@ export class CoursesService {
     }
 
     if (
-      (actor.role === RoleCode.TRAINER &&
-        !course.isPublished &&
-        course.createdById !== actor.id) ||
+      (actor.role === RoleCode.TRAINER && course.createdById !== actor.id) ||
       (actor.role === RoleCode.HR && !course.isPublished)
     ) {
       throw this.notFound(id);
@@ -411,36 +404,34 @@ export class CoursesService {
     const course = await this.findActiveOrThrow(id);
     this.assertOwnership(course, actor);
 
-    if (actor.role !== RoleCode.ADMIN) {
-      if (dto.isPublished) {
-        const [moduleCount, lessonCount] = await Promise.all([
-          this.prisma.module.count({
-            where: { courseId: id, deletedAt: null },
-          }),
-          this.prisma.lesson.count({
-            where: {
-              deletedAt: null,
-              module: { courseId: id, deletedAt: null },
-            },
-          }),
-        ]);
+    if (dto.isPublished) {
+      const [moduleCount, lessonCount] = await Promise.all([
+        this.prisma.module.count({
+          where: { courseId: id, deletedAt: null },
+        }),
+        this.prisma.lesson.count({
+          where: {
+            deletedAt: null,
+            module: { courseId: id, deletedAt: null },
+          },
+        }),
+      ]);
 
-        if (moduleCount < 1 || lessonCount < 1) {
-          throw new BusinessException(
-            ErrorCode.UNPROCESSABLE_ENTITY,
-            'Khóa học phải có ít nhất 1 học phần (module) và 1 bài học (lesson) trước khi xuất bản.',
-            HttpStatus.UNPROCESSABLE_ENTITY,
-          );
-        }
-      } else {
-        const isActivelyUsed = await this.hasActiveUsageOrActivePath(id);
-        if (isActivelyUsed) {
-          throw new BusinessException(
-            ErrorCode.UNPROCESSABLE_ENTITY,
-            'Không thể hủy xuất bản khóa học đang nằm trong Lộ trình hoạt động hoặc đang có học viên theo học (IN_PROGRESS).',
-            HttpStatus.UNPROCESSABLE_ENTITY,
-          );
-        }
+      if (moduleCount < 1 || lessonCount < 1) {
+        throw new BusinessException(
+          ErrorCode.UNPROCESSABLE_ENTITY,
+          'Khóa học phải có ít nhất 1 học phần (module) và 1 bài học (lesson) trước khi xuất bản.',
+          HttpStatus.UNPROCESSABLE_ENTITY,
+        );
+      }
+    } else if (actor.role !== RoleCode.ADMIN) {
+      const isActivelyUsed = await this.hasActiveUsageOrActivePath(id);
+      if (isActivelyUsed) {
+        throw new BusinessException(
+          ErrorCode.UNPROCESSABLE_ENTITY,
+          'Không thể hủy xuất bản khóa học đang nằm trong Lộ trình hoạt động hoặc đang có học viên theo học (IN_PROGRESS).',
+          HttpStatus.UNPROCESSABLE_ENTITY,
+        );
       }
     }
 
@@ -455,6 +446,12 @@ export class CoursesService {
     });
 
     await this.invalidateCourseCaches(id);
+    if (dto.isPublished !== course.isPublished) {
+      this.eventEmitter?.emit(
+        DomainEvents.COURSE_STRUCTURE_CHANGED,
+        new CourseStructureChangedEvent(id, 'COURSE_PUBLISH_TOGGLED'),
+      );
+    }
     this.logger.log(
       `Audit: actor=${actor.id} set isPublished=${dto.isPublished} on course=${id}`,
     );
@@ -535,6 +532,10 @@ export class CoursesService {
     });
 
     await this.invalidateCourseCaches(id);
+    this.eventEmitter?.emit(
+      DomainEvents.COURSE_STRUCTURE_CHANGED,
+      new CourseStructureChangedEvent(id, 'COURSE_REMOVED'),
+    );
     this.logger.log(`Audit: actor=${actor.id} soft-deleted course=${id}`);
     return removed;
   }
