@@ -397,12 +397,25 @@ function ClassroomInner() {
   }
 
   const allLessons = course.modules.flatMap((m) => m.lessons);
-  const completedLessonsCount = allLessons.filter(
+  const requiredLessons = allLessons.filter((l) => l.isRequired !== false);
+  const completedRequiredLessonsCount = requiredLessons.filter(
     (l) => l.state === 'COMPLETED' || l.isCompleted,
   ).length;
+  const publishedQuizzes = course.modules
+    .map((m) => m.quiz)
+    .filter((q): q is CourseQuizBrief => Boolean(q && q.isPublished));
+  const passedQuizzesCount = publishedQuizzes.filter(
+    (q) => q.state === 'COMPLETED',
+  ).length;
+  const totalProgressItems = requiredLessons.length + publishedQuizzes.length;
+  const completedProgressItems =
+    completedRequiredLessonsCount + passedQuizzesCount;
   const courseProgressPercent =
-    allLessons.length > 0
-      ? Math.round((completedLessonsCount / allLessons.length) * 100)
+    totalProgressItems > 0
+      ? Math.min(
+          100,
+          Math.round((completedProgressItems / totalProgressItems) * 1000) / 10,
+        )
       : 0;
 
   const currentLessonIndex = allLessons.findIndex(
@@ -465,9 +478,11 @@ function ClassroomInner() {
       ? 'Chưa có câu hỏi'
       : !isEmployee
         ? 'Xem đề kiểm tra'
-        : quizHasPassed || quizAttemptsUsed > 0
-          ? 'Làm lại bài'
-          : 'Bắt đầu làm bài';
+        : quizDetail?.activeSession
+          ? 'Tiếp tục làm bài'
+          : quizHasPassed || quizAttemptsUsed > 0
+            ? 'Làm lại bài'
+            : 'Bắt đầu làm bài';
 
   const youtubeEmbed =
     lessonDetail?.contentType === 'VIDEO'
@@ -521,13 +536,22 @@ function ClassroomInner() {
             </p>
           </div>
 
-          {isEmployee && allLessons.length > 0 && (
+          {isEmployee && totalProgressItems > 0 && (
             <div className="space-y-1">
               <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
                 <span>Tiến độ khóa học</span>
-                <span className="font-semibold text-[var(--text-primary)] tabular-nums">
-                  {completedLessonsCount}/{allLessons.length} bài (
-                  {courseProgressPercent}%)
+                <span
+                  className="font-semibold text-[var(--text-primary)] tabular-nums"
+                  title={
+                    publishedQuizzes.length > 0
+                      ? `${completedRequiredLessonsCount}/${requiredLessons.length} bài bắt buộc · ${passedQuizzesCount}/${publishedQuizzes.length} bài kiểm tra`
+                      : `${completedRequiredLessonsCount}/${requiredLessons.length} bài bắt buộc`
+                  }
+                >
+                  {publishedQuizzes.length > 0
+                    ? `${completedProgressItems}/${totalProgressItems} mục`
+                    : `${completedRequiredLessonsCount}/${requiredLessons.length} bài`}{' '}
+                  ({courseProgressPercent}%)
                 </span>
               </div>
               <ProgressBar
@@ -550,7 +574,7 @@ function ClassroomInner() {
             </Link>
           )}
 
-          {!(isEmployee && course.state === 'LOCKED') && (
+          {isEmployee && course.state !== 'LOCKED' && (
             <button
               type="button"
               onClick={() => setAiDrawerOpen(true)}
@@ -911,6 +935,77 @@ function ClassroomInner() {
                 </div>
               </div>
 
+              {/* Suggested Module Lessons for Review when Failed */}
+              {isEmployee &&
+                !quizHasPassed &&
+                quizAttemptsUsed > 0 &&
+                selectedQuizModule.lessons.length > 0 && (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-4 space-y-3">
+                    <div>
+                      <h3 className="text-sm font-semibold text-amber-950">
+                        Gợi ý bài giảng cần ôn tập trong học phần
+                      </h3>
+                      <p className="mt-0.5 text-xs text-amber-800">
+                        Bạn chưa đạt mức điểm chuẩn (&ge;{' '}
+                        {selectedQuizBrief.passingScore}%). Hãy xem lại các bài
+                        giảng thuộc{' '}
+                        <strong>
+                          Học phần {selectedQuizModule.moduleOrder}:{' '}
+                          {selectedQuizModule.title}
+                        </strong>{' '}
+                        trước khi làm lại bài kiểm tra:
+                      </p>
+                    </div>
+
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {selectedQuizModule.lessons.map((les, idx) => {
+                        const isLockedLesson = les.state === 'LOCKED';
+                        return (
+                          <button
+                            key={les.id}
+                            type="button"
+                            disabled={isLockedLesson}
+                            onClick={() => selectLesson(les.id)}
+                            className="flex items-center justify-between gap-2.5 rounded-md border border-amber-200/90 bg-white px-3 py-2.5 text-left transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]/40 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+                          >
+                            <span className="flex min-w-0 items-center gap-2.5">
+                              {les.contentType === 'VIDEO' ? (
+                                <Video
+                                  className="h-4 w-4 shrink-0 text-[var(--accent)]"
+                                  strokeWidth={1.75}
+                                />
+                              ) : (
+                                <FileText
+                                  className="h-4 w-4 shrink-0 text-[var(--accent)]"
+                                  strokeWidth={1.75}
+                                />
+                              )}
+                              <span className="min-w-0">
+                                <span className="block truncate text-xs font-semibold text-[var(--text-primary)]">
+                                  Bài {idx + 1}: {les.title}
+                                </span>
+                                <span className="block text-[11px] text-[var(--text-muted)]">
+                                  {CONTENT_TYPE_LABELS[les.contentType]}
+                                  {les.durationMinutes > 0
+                                    ? ` · ${les.durationMinutes} phút`
+                                    : ''}
+                                </span>
+                              </span>
+                            </span>
+                            <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[var(--accent-text)]">
+                              Ôn lại
+                              <ArrowRight
+                                className="h-3.5 w-3.5"
+                                strokeWidth={1.75}
+                              />
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
               {/* Attempt History Table */}
               {isEmployee && (
                 <div className="space-y-2.5">
@@ -1007,17 +1102,19 @@ function ClassroomInner() {
                     {lessonDetail.title}
                   </h2>
                 </div>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setAiDrawerOpen(true)}
-                  className="shrink-0 border-[var(--accent-border)] bg-[var(--accent-soft)]/60 text-[var(--accent-text)] hover:bg-[var(--accent-soft)]"
-                  leftIcon={
-                    <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  }
-                >
-                  Hỏi AI bài này
-                </Button>
+                {isEmployee && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setAiDrawerOpen(true)}
+                    className="shrink-0 border-[var(--accent-border)] bg-[var(--accent-soft)]/60 text-[var(--accent-text)] hover:bg-[var(--accent-soft)]"
+                    leftIcon={
+                      <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    }
+                  >
+                    Hỏi AI bài này
+                  </Button>
+                )}
               </header>
 
               {/* VIDEO Player */}
@@ -1221,8 +1318,8 @@ function ClassroomInner() {
           )}
       </section>
 
-      {/* Floating Quick Trigger & AI Tutor Slide-over Drawer */}
-      {!(isEmployee && course.state === 'LOCKED') && (
+      {/* Floating Quick Trigger & AI Tutor Slide-over Drawer (Learner Only) */}
+      {isEmployee && course.state !== 'LOCKED' && (
         <>
           {!aiDrawerOpen && (
             <button
@@ -1249,8 +1346,6 @@ function ClassroomInner() {
                 ? (lessonDetail?.title ?? null)
                 : null
             }
-            canIndexCourse={canEdit}
-            isAdmin={user?.role === 'ADMIN'}
             onSelectLesson={selectLesson}
           />
         </>

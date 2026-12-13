@@ -425,13 +425,19 @@ export default function LearningPathDetailPage() {
                 const c = pc.course;
                 const isCollapsed = !expandedStepIds[pc.id];
                 const modules = c.modules ?? [];
+                const canViewCourse =
+                  user?.role !== 'TRAINER' || c.createdById === user?.id;
 
                 return (
                   <article key={pc.id} className="py-4 first:pt-1">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <button
                         type="button"
-                        onClick={() => toggleStepExpand(pc.id)}
+                        onClick={() => {
+                          if (modules.length > 0) {
+                            toggleStepExpand(pc.id);
+                          }
+                        }}
                         className="flex min-w-0 flex-1 items-center gap-3.5 text-left cursor-pointer group"
                       >
                         <span className="w-6 shrink-0 font-mono text-sm font-semibold text-[var(--accent)] tabular-nums">
@@ -442,10 +448,12 @@ export default function LearningPathDetailPage() {
                             {c.title}
                           </h3>
                           <p className="text-xs text-[var(--text-muted)] tabular-nums">
-                            {modules.length} học phần
+                            {canViewCourse
+                              ? `${modules.length} học phần`
+                              : 'Khóa học thuộc giảng viên khác'}
                           </p>
                         </div>
-                        {modules.length > 0 && (
+                        {canViewCourse && modules.length > 0 && (
                           <span className="text-[var(--text-muted)] group-hover:text-[var(--text-primary)]">
                             {isCollapsed ? (
                               <ChevronRight
@@ -463,12 +471,18 @@ export default function LearningPathDetailPage() {
                       </button>
 
                       <div className="flex shrink-0 items-center gap-1">
-                        <Link
-                          href={`/courses/${c.id}?pathId=${path.id}`}
-                          className="mr-1 inline-flex h-8 items-center rounded-[4px] border border-[var(--border-default)] bg-white px-3 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)]"
-                        >
-                          Mở khóa học
-                        </Link>
+                        {canViewCourse ? (
+                          <Link
+                            href={`/courses/${c.id}?pathId=${path.id}`}
+                            className="mr-1 inline-flex h-8 items-center rounded-[4px] border border-[var(--border-default)] bg-white px-3 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)]"
+                          >
+                            Mở khóa học
+                          </Link>
+                        ) : (
+                          <span className="mr-1 inline-flex h-8 items-center rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-subtle)] px-3 text-xs text-[var(--text-muted)]">
+                            Ngoài phạm vi phụ trách
+                          </span>
+                        )}
                         {canEditStructure && (
                           <>
                             <Button

@@ -313,6 +313,13 @@ export interface QuizAttemptHistoryItem {
   submittedAt: string | null;
 }
 
+export interface QuizActiveSessionState {
+  quizId: string;
+  startedAt: string;
+  expiresAt: string | null;
+  remainingSeconds: number | null;
+}
+
 export interface QuizForTaking {
   id: string;
   moduleId: string;
@@ -327,6 +334,7 @@ export interface QuizForTaking {
   bestScore?: number | null;
   hasPassed?: boolean;
   attemptHistory?: QuizAttemptHistoryItem[];
+  activeSession?: QuizActiveSessionState | null;
   _count?: {
     quizAttempts: number;
   };
