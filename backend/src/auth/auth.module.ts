@@ -9,9 +9,11 @@ import { JwtStrategy } from './strategies/jwt.strategy.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { RolesGuard } from './guards/roles.guard.js';
 import { MustChangePasswordGuard } from './guards/must-change-password.guard.js';
+import { EnrollmentsModule } from '../enrollments/enrollments.module.js';
 
 @Module({
   imports: [
+    EnrollmentsModule,
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.registerAsync({
       inject: [ConfigService],

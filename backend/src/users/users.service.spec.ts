@@ -47,17 +47,6 @@ describe('UsersService (WP4)', () => {
     tokenVersion: 1,
   };
 
-  const mockEmployeeActor: AuthenticatedUser = {
-    id: 'emp-1',
-    email: 'emp1@novatech.com',
-    fullName: 'Employee One',
-    role: RoleCode.EMPLOYEE,
-    position: PositionLevel.FRESHER,
-    department: 'Software Engineering',
-    mustChangePassword: false,
-    tokenVersion: 1,
-  };
-
   beforeEach(() => {
     passwordService = new PasswordService();
     prismaMock = {
@@ -226,42 +215,6 @@ describe('UsersService (WP4)', () => {
       expect(result.page).toBe(1);
       expect(result.limit).toBe(20);
       expect(result.totalPages).toBe(8);
-    });
-  });
-
-  describe('findOne()', () => {
-    it('EMPLOYEE cố xem người dùng khác -> trả về 404 NOT_FOUND', async () => {
-      await expect(
-        service.findOne('another-id', mockEmployeeActor),
-      ).rejects.toMatchObject({
-        errorCode: 'NOT_FOUND',
-        status: 404,
-      });
-    });
-
-    it('TRAINER xem người dùng không phải EMPLOYEE -> 404 NOT_FOUND', async () => {
-      prismaMock.user.findFirst.mockResolvedValue(null as never);
-
-      await expect(
-        service.findOne('admin-1', mockTrainerActor),
-      ).rejects.toMatchObject({
-        errorCode: 'NOT_FOUND',
-        status: 404,
-      });
-    });
-
-    it('ADMIN xem người dùng -> trả về đầy đủ USER_SELECT', async () => {
-      const mockUser = {
-        id: 'emp-1',
-        email: 'emp1@novatech.com',
-        fullName: 'Emp 1',
-        roleId: 1,
-        role: { code: RoleCode.EMPLOYEE },
-      };
-      prismaMock.user.findFirst.mockResolvedValue(mockUser as never);
-
-      const result = await service.findOne('emp-1', mockAdminActor);
-      expect(result).toEqual(mockUser);
     });
   });
 

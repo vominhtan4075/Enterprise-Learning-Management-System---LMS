@@ -240,16 +240,58 @@ describe('WP11 – ReportsService (Dashboard, Competency Matrix, Completion, Qui
     expect(empDash.competencySummary.gapCount).toBe(1);
   });
 
-  it('getMyCompetencyMatrix: nên tính đúng hồ sơ năng lực cá nhân (PASSED / GAP) của học viên', async () => {
+  it('getMyCompetencyMatrix: nên tính đúng hồ sơ năng lực cá nhân (PASSED / GAP / NOT_ASSESSED) gồm cả khóa học lẻ', async () => {
+    prismaMock.user.findUnique.mockResolvedValueOnce({
+      id: employeeUser.id,
+      fullName: employeeUser.fullName,
+      email: employeeUser.email,
+      department: employeeUser.department,
+      position: PositionLevel.FRESHER,
+      competencyMatrices: [
+        {
+          skillName: 'Java Core & Spring Boot',
+          proficiencyScore: 87.5,
+          updatedAt: new Date(),
+        },
+        {
+          skillName: 'PostgreSQL & RESTful API',
+          proficiencyScore: 60.0,
+          updatedAt: new Date(),
+        },
+      ],
+      pathEnrollments: [],
+      courseEnrollments: [
+        {
+          course: {
+            skillName: 'Docker & CI/CD',
+            title: 'Docker Fundamentals',
+            modules: [{ title: 'Container Basics' }],
+          },
+        },
+      ],
+    });
+
     const me = await service.getMyCompetencyMatrix(employeeUser);
     expect(me.userId).toBe(employeeUser.id);
     expect(me.requiredScore).toBe(70);
     expect(me.passedCount).toBe(1);
     expect(me.gapCount).toBe(1);
-    expect(me.competencies).toHaveLength(2);
+    expect(me.notAssessedCount).toBe(1);
+    expect(me.avgScore).toBe(73.75);
+    expect(me.competencies).toHaveLength(3);
+    expect(
+      me.competencies.find((c) => c.skillName === 'Docker & CI/CD'),
+    ).toMatchObject({
+      score: null,
+      status: 'NOT_ASSESSED',
+      level: 'UNRATED',
+    });
   });
 
   it('getCompetencyMatrix: TRAINER chỉ nhìn thấy học viên trong phạm vi lớp mình phụ trách', async () => {
+    prismaMock.courseEnrollment.findMany.mockResolvedValueOnce([
+      { userId: 'emp-1' },
+    ]);
     const res = await service.getCompetencyMatrix(trainerUser, {});
     expect(res.data.totalEmployees).toBe(1);
     expect(res.data.employees[0].userId).toBe('emp-1');
@@ -345,6 +387,9 @@ describe('WP11 – ReportsService (Dashboard, Competency Matrix, Completion, Qui
       status: 'Xuất sắc',
     });
 
+    prismaMock.courseEnrollment.findMany.mockResolvedValueOnce([
+      { userId: 'emp-1' },
+    ]);
     const trainerRes = (await service.getCompetencyMatrix(trainerUser, {})) as any;
     expect(trainerRes.data.matrix).toHaveLength(1);
     expect(trainerRes.data.matrix[0].id).toBe('emp-1');

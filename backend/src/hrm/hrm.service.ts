@@ -1,16 +1,21 @@
 import { BadRequestException, HttpStatus, Injectable, Optional } from '@nestjs/common';
-import bcrypt from 'bcrypt';
+import { PasswordService } from '../auth/password.service.js';
 import { ErrorCode } from '../common/constants/error-codes.js';
 import { BusinessException } from '../common/exceptions/business.exception.js';
 import { RedisService } from '../common/redis/redis.service.js';
 import { paginate } from '../common/utils/pagination.util.js';
 import { PositionMapper } from '../common/utils/position-mapper.util.js';
-import { computeEffectiveStatus } from '../enrollments/enrollment.helpers.js';
+import { COMPETENCY_CACHE_PREFIX } from '../competency/competency.constants.js';
+import {
+  computeEffectiveStatus,
+  computeEndOfDayDeadlineVn,
+} from '../enrollments/enrollment.helpers.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   EnrollmentSource,
   EnrollmentStatus,
   HrmSyncStatus,
+  NotificationType,
   PositionLevel,
   RoleCode,
 } from '../generated/prisma/enums.js';
@@ -79,6 +84,7 @@ export class HrmService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly redis?: RedisService,
+    @Optional() private readonly passwordService: PasswordService = new PasswordService(),
   ) {}
 
   // Dữ liệu nhân sự giả lập từ hệ thống HRM của NovaTech Solutions
@@ -173,9 +179,8 @@ export class HrmService {
     const rawItems = this.extractEmployeeItems(payload);
     const validatedItems = rawItems.map((item, idx) => this.validateEmployeeItem(item, idx));
 
-    const defaultHashedPassword = await bcrypt.hash(
+    const defaultHashedPassword = await this.passwordService.hash(
       process.env.SEED_DEMO_PASSWORD || 'Password123!',
-      10,
     );
 
     const syncedResults: HrmSyncedUserResult[] = [];
@@ -889,6 +894,7 @@ export class HrmService {
         this.redis.delByPattern('lms:dash:*'),
         this.redis.delByPattern('lms:courses:list:*'),
         this.redis.delByPattern('lms:paths:list*'),
+        this.redis.delByPattern(`${COMPETENCY_CACHE_PREFIX}:*`),
       );
     }
     await Promise.all(ops).catch(() => undefined);
@@ -911,7 +917,7 @@ export class HrmService {
 
     const days =
       matchedPath.estimatedDays > 0 ? matchedPath.estimatedDays : DEFAULT_ONBOARDING_DAYS;
-    const deadline = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+    const deadline = computeEndOfDayDeadlineVn(days);
 
     await this.prisma.pathEnrollment.upsert({
       where: {
@@ -925,6 +931,25 @@ export class HrmService {
         source: EnrollmentSource.HRM,
       },
     });
+
+    if (typeof this.prisma.notification?.createMany === 'function') {
+      await this.prisma.notification
+        .createMany({
+          data: [
+            {
+              userId,
+              type: NotificationType.ENROLLMENT_ASSIGNED,
+              title: `Lộ trình đào tạo: ${matchedPath.title}`,
+              body: `Bạn đã được gán lộ trình "${matchedPath.title}" từ đồng bộ HRM với hạn hoàn thành ${deadline.toISOString().slice(0, 10)}.`,
+              refType: 'path',
+              refId: matchedPath.id,
+              dedupeKey: `enroll:path:${matchedPath.id}:${userId}`,
+            },
+          ],
+          skipDuplicates: true,
+        })
+        .catch(() => undefined);
+    }
 
     return targetPosition === PositionLevel.FRESHER ? DEFAULT_ONBOARDING_PATH_ID : matchedPath.code;
   }

@@ -9,7 +9,14 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiQuery,
+  ApiResponse,
+  ApiSecurity,
+  ApiTags,
+} from '@nestjs/swagger';
 import { AllowApiKey } from '../common/decorators/public.decorator.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { ApiKeyGuard } from '../common/guards/api-key.guard.js';
@@ -18,14 +25,14 @@ import { QueryHrmSyncLogsDto, QueryHrmTrainingStatusDto } from './dto/query-hrm.
 import { HrmEmploymentStatus, SyncHrmUsersDto } from './dto/sync-user.dto.js';
 import { HrmService } from './hrm.service.js';
 
-@ApiTags('Mock HRM Integration')
-@ApiBearerAuth()
+@ApiTags('HRM Integration')
 @Controller('hrm')
 export class HrmController {
   constructor(private readonly hrmService: HrmService) {}
 
   @AllowApiKey()
   @UseGuards(ApiKeyGuard)
+  @ApiSecurity('x-api-key')
   @Get('employees')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -55,6 +62,7 @@ export class HrmController {
 
   @AllowApiKey()
   @UseGuards(ApiKeyGuard)
+  @ApiSecurity('x-api-key')
   @Post('sync-users')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
@@ -75,6 +83,7 @@ export class HrmController {
     return this.hrmService.syncUsers(payload);
   }
 
+  @ApiBearerAuth()
   @Get('sync-logs')
   @Roles(RoleCode.ADMIN, RoleCode.HR)
   @HttpCode(HttpStatus.OK)
@@ -89,6 +98,7 @@ export class HrmController {
     return this.hrmService.getSyncLogs(query);
   }
 
+  @ApiBearerAuth()
   @Get('sync-logs/:id')
   @Roles(RoleCode.ADMIN, RoleCode.HR)
   @HttpCode(HttpStatus.OK)
@@ -107,6 +117,7 @@ export class HrmController {
     return this.hrmService.getSyncLogDetail(id);
   }
 
+  @ApiBearerAuth()
   @Get('training-status')
   @Roles(RoleCode.ADMIN, RoleCode.HR)
   @HttpCode(HttpStatus.OK)
