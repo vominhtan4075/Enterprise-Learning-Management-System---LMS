@@ -82,7 +82,7 @@ export class EnrollmentsController {
   @Get('enrollments')
   @ApiOperation({
     summary:
-      'Lấy danh sách ghi danh khóa học & lộ trình (HR/ADMIN: toàn bộ; TRAINER: do mình giao; EMPLOYEE: của chính mình)',
+      'Lấy danh sách ghi danh khóa học & lộ trình (HR/ADMIN: toàn bộ; TRAINER: do mình giao hoặc thuộc khóa học do mình tạo; EMPLOYEE: của chính mình)',
   })
   @ApiResponse({ status: 200, description: 'Danh sách ghi danh phân trang' })
   findAll(
@@ -92,25 +92,11 @@ export class EnrollmentsController {
     return this.enrollmentsService.findAll(actor, query);
   }
 
-  @Get('enrollments/:id')
-  @ApiOperation({
-    summary: 'Xem chi tiết một bản ghi giao bài (Kiểm tra phạm vi quyền xem theo Role)',
-  })
-  @ApiParam({ name: 'id', description: 'ID của bản ghi CourseEnrollment hoặc PathEnrollment' })
-  @ApiResponse({ status: 200, description: 'Chi tiết bản ghi giao bài' })
-  @ApiResponse({ status: 404, description: 'Không tìm thấy hoặc ngoài phạm vi truy cập' })
-  findOne(
-    @Param('id') id: string,
-    @CurrentUser() actor: AuthenticatedUser,
-  ) {
-    return this.enrollmentsService.findOne(id, actor);
-  }
-
   @Put('enrollments/:id')
   @Roles(RoleCode.HR, RoleCode.TRAINER, RoleCode.ADMIN)
   @ApiOperation({
     summary:
-      'Gia hạn / cập nhật hạn chót (deadline) của bản ghi giao bài và đặt lại nhắc hạn (HR, ADMIN; TRAINER chỉ sửa bài do mình giao)',
+      'Gia hạn / cập nhật hạn chót (deadline) của bản ghi giao bài và đặt lại nhắc hạn (HR, ADMIN; TRAINER chỉ sửa bài do mình giao hoặc thuộc khóa học mình tạo)',
   })
   @ApiParam({ name: 'id', description: 'ID của bản ghi giao bài' })
   @ApiResponse({ status: 200, description: 'Cập nhật hạn chót thành công' })

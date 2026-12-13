@@ -214,27 +214,6 @@ export class UsersService {
     return paginate(items, total, safePage, safeLimit);
   }
 
-  async findOne(id: string, actor: AuthenticatedUser) {
-    const isSelf = actor.id === id;
-
-    if (actor.role === RoleCode.EMPLOYEE && !isSelf) {
-      throw this.notFound(id);
-    }
-
-    if (actor.role === RoleCode.TRAINER && !isSelf) {
-      const brief = await this.prisma.user.findFirst({
-        where: { id, deletedAt: null, role: { code: RoleCode.EMPLOYEE } },
-        select: USER_BRIEF_SELECT,
-      });
-      if (!brief) {
-        throw this.notFound(id);
-      }
-      return brief;
-    }
-
-    return this.findActiveOrThrow(id);
-  }
-
   async update(
     id: string,
     updateUserDto: UpdateUserDto,

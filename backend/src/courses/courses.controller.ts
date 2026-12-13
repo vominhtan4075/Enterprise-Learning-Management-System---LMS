@@ -54,7 +54,7 @@ export class CoursesController {
   @Get()
   @ApiOperation({
     summary:
-      'Lấy danh sách khóa học có phân trang & bộ lọc (EMPLOYEE chỉ thấy khóa học được giao)',
+      'Lấy danh sách khóa học có phân trang & bộ lọc (ADMIN: tất cả; HR: khóa đã xuất bản; TRAINER: chỉ khóa mình tạo; EMPLOYEE: chỉ khóa được giao)',
   })
   @ApiResponse({ status: 200, description: 'Danh sách khóa học phân trang' })
   findAll(
