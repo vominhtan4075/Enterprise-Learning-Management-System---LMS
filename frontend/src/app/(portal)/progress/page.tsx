@@ -219,18 +219,44 @@ function SkillColumnChart({
             }}
           >
             {skills.map((skill) => {
+              const isNotAssessed =
+                skill.status === 'NOT_ASSESSED' || skill.score === null;
+              if (isNotAssessed) {
+                return (
+                  <div
+                    key={skill.skillName}
+                    title={`${skill.skillName}: Chưa đánh giá (Chuẩn ${skill.requiredScore}%)`}
+                    className="group relative flex h-full min-w-0 items-end justify-center"
+                  >
+                    <div
+                      className={`relative w-[68%] max-w-[48px] min-w-[8px] bg-[#DCE4DE] transition-all duration-500 ${
+                        isVeryDense ? 'rounded-t-sm' : 'rounded-t-md'
+                      }`}
+                      style={{ height: '4%' }}
+                    >
+                      <span
+                        className={`absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap font-medium leading-none text-[#7A8881] ${scoreTextClass}`}
+                      >
+                        —
+                      </span>
+                    </div>
+                  </div>
+                );
+              }
+
+              const numericScore = skill.score ?? 0;
               const clamped = Math.min(
                 100,
-                Math.max(0, Math.round(skill.score * 10) / 10),
+                Math.max(0, Math.round(numericScore * 10) / 10),
               );
               const isPassed =
                 skill.status === 'PASSED' ||
-                skill.score >= skill.requiredScore;
+                numericScore >= skill.requiredScore;
 
               return (
                 <div
                   key={skill.skillName}
-                  title={`${skill.skillName}: ${formatScore(skill.score)}% (Chuẩn ${skill.requiredScore}%)`}
+                  title={`${skill.skillName}: ${formatScore(numericScore)}% (Chuẩn ${skill.requiredScore}%)`}
                   className="group relative flex h-full min-w-0 items-end justify-center"
                 >
                   <div
@@ -245,7 +271,7 @@ function SkillColumnChart({
                       className={`absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap font-semibold leading-none tabular-nums ${scoreTextClass} ${isPassed ? 'text-[#145343]' : 'text-[#B45309]'
                         }`}
                     >
-                      {formatScore(skill.score)}%
+                      {formatScore(numericScore)}%
                     </span>
                   </div>
                 </div>
@@ -495,6 +521,12 @@ export default function LearnerProgressPage() {
                   <span className="h-2.5 w-2.5 bg-[#E59A28]" />
                   Cần củng cố
                 </span>
+                {skills.some((s) => s.status === 'NOT_ASSESSED' || s.score === null) && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 bg-[#DCE4DE]" />
+                    Chưa thi
+                  </span>
+                )}
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-3.5 border-t-2 border-dashed border-[#15221C]/50" />
                   Chuẩn {requiredScore}%

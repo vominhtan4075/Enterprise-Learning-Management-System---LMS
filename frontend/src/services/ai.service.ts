@@ -2,9 +2,6 @@ import { apiDelete, apiGet, apiPost } from '@/lib/api-client';
 import type {
   AiChatSessionDetail,
   AiChatSessionSummary,
-  AiIndexLessonResult,
-  AiRebuildIndexPayload,
-  AiRebuildIndexResult,
   AiStatusResponse,
   AskAiPayload,
   AskAiResponse,
@@ -39,15 +36,5 @@ export const aiService = {
     return apiDelete<{ id: string; deleted: boolean }>(
       `/ai/sessions/${sessionId}`,
     );
-  },
-
-  indexLesson(lessonId: string): Promise<AiIndexLessonResult> {
-    return apiPost<AiIndexLessonResult>(`/ai/index/lesson/${lessonId}`);
-  },
-
-  rebuildIndex(
-    payload: AiRebuildIndexPayload = {},
-  ): Promise<AiRebuildIndexResult> {
-    return apiPost<AiRebuildIndexResult>('/ai/index/rebuild', payload);
   },
 };

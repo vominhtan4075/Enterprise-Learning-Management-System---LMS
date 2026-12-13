@@ -735,7 +735,7 @@ export interface DashboardResponse {
 
 export interface CompetencyEmployeeSkill {
   skillName: string;
-  score: number;
+  score: number | null;
   requiredScore: number;
   status: 'PASSED' | 'GAP' | 'NOT_ASSESSED';
   level?: string;
@@ -794,6 +794,7 @@ export interface PersonalCompetencyResponse {
   avgScore: number;
   passedCount: number;
   gapCount: number;
+  notAssessedCount?: number;
   competencies: CompetencyEmployeeSkill[];
 }
 
