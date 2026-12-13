@@ -282,6 +282,21 @@ describe('AI Tutor RAG Module (pgvector + Gemini + BR-02 Guardrails)', () => {
       expect(allowed).not.toContain('les-locked-2');
     });
 
+    it('chặn 403 AUTH_FORBIDDEN khi các vai trò ngoài EMPLOYEE (TRAINER / HR / ADMIN) gọi truy xuất RAG AI Tutor', async () => {
+      const trainerActor: AuthenticatedUser = {
+        ...employeeActor,
+        id: 'trainer-1',
+        role: RoleCode.TRAINER,
+      };
+
+      await expect(
+        retrievalService.resolveAllowedLessonIds(trainerActor, {}),
+      ).rejects.toMatchObject({
+        errorCode: ErrorCode.AUTH_FORBIDDEN,
+        status: 403,
+      });
+    });
+
     it('lọc bỏ các đoạn văn bản có độ tương đồng thấp hơn RAG_MIN_SIMILARITY (0.45) và tái sử dụng cache vector Redis', async () => {
       prismaMock.$queryRaw.mockResolvedValueOnce([
         {
@@ -518,6 +533,28 @@ describe('AI Tutor RAG Module (pgvector + Gemini + BR-02 Guardrails)', () => {
         errorCode: ErrorCode.NOT_FOUND,
         status: 404,
       });
+    });
+
+    it('chặn 403 AUTH_FORBIDDEN khi các vai trò quản trị / giảng viên (ADMIN, HR, TRAINER) gọi hỏi đáp hoặc xem phiên AI Tutor', async () => {
+      const adminActor: AuthenticatedUser = {
+        ...employeeActor,
+        id: 'admin-1',
+        role: RoleCode.ADMIN,
+      };
+
+      await expect(
+        aiService.ask(adminActor, { question: 'Tóm tắt khóa học?' }),
+      ).rejects.toMatchObject({
+        errorCode: ErrorCode.AUTH_FORBIDDEN,
+        status: 403,
+      });
+
+      await expect(aiService.getSessions(adminActor, {})).rejects.toMatchObject(
+        {
+          errorCode: ErrorCode.AUTH_FORBIDDEN,
+          status: 403,
+        },
+      );
     });
 
     it('RagIngestionService: bỏ qua gọi Gemini Embedding khi SHA-256 contentHash không thay đổi và tự xóa chunk khi bài học bị xóa mềm', async () => {

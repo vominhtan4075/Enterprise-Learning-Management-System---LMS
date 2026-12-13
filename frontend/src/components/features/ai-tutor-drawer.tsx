@@ -14,7 +14,6 @@ import {
   History,
   Loader2,
   MessageSquarePlus,
-  RefreshCw,
   Send,
   Sparkles,
   Trash2,
@@ -41,8 +40,6 @@ export interface AiTutorDrawerProps {
   courseTitle: string;
   lessonId?: string | null;
   lessonTitle?: string | null;
-  canIndexCourse?: boolean;
-  isAdmin?: boolean;
   onSelectLesson?: (lessonId: string) => void;
 }
 
@@ -66,8 +63,6 @@ export function AiTutorDrawer({
   courseTitle,
   lessonId,
   lessonTitle,
-  canIndexCourse = false,
-  isAdmin = false,
   onSelectLesson,
 }: AiTutorDrawerProps) {
   const router = useRouter();
@@ -94,7 +89,6 @@ export function AiTutorDrawer({
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
-  const [indexing, setIndexing] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -306,57 +300,6 @@ export function AiTutorDrawer({
     ],
   );
 
-  const handleRebuildCourseIndex = useCallback(
-    async (allSystem = false) => {
-      if (indexing) return;
-      setIndexing(true);
-      setChatError(null);
-      try {
-        const res = await aiService.rebuildIndex(
-          allSystem ? {} : { courseId },
-        );
-        const freshStatus = await aiService.getStatus();
-        setStatus(freshStatus);
-        success(
-          allSystem
-            ? 'Đã đồng bộ chỉ mục AI toàn hệ thống'
-            : 'Đã đồng bộ chỉ mục AI cho khóa học',
-          `Đã xử lý ${res.indexedLessons}/${res.totalLessons} bài giảng (${res.totalChunks} đoạn học liệu, nhúng mới ${res.chunksEmbedded} đoạn).`,
-        );
-      } catch (err) {
-        showError(
-          'Đồng bộ chỉ mục vector thất bại',
-          err instanceof ApiError ? err.message : undefined,
-        );
-      } finally {
-        setIndexing(false);
-      }
-    },
-    [courseId, indexing, showError, success],
-  );
-
-  const handleIndexCurrentLesson = useCallback(async () => {
-    if (!lessonId || indexing) return;
-    setIndexing(true);
-    setChatError(null);
-    try {
-      const res = await aiService.indexLesson(lessonId);
-      const freshStatus = await aiService.getStatus();
-      setStatus(freshStatus);
-      success(
-        'Đã nhúng vector bài giảng hiện tại',
-        `Tổng cộng ${res.totalChunks} đoạn học liệu (cập nhật mới ${res.chunksIndexed} đoạn).`,
-      );
-    } catch (err) {
-      showError(
-        'Nhúng vector bài giảng thất bại',
-        err instanceof ApiError ? err.message : undefined,
-      );
-    } finally {
-      setIndexing(false);
-    }
-  }, [indexing, lessonId, showError, success]);
-
   const handleCitationClick = useCallback(
     (citation: AiCitation) => {
       if (citation.courseId === courseId && onSelectLesson) {
@@ -503,34 +446,6 @@ export function AiTutorDrawer({
                 ? `Bài: ${lessonTitle}`
                 : `Khóa: ${courseTitle}`}
             </span>
-
-            {status?.configured && (isAdmin || (canIndexCourse && lessonId)) && (
-              <button
-                type="button"
-                disabled={indexing}
-                onClick={() =>
-                  isAdmin
-                    ? void handleRebuildCourseIndex(false)
-                    : void handleIndexCurrentLesson()
-                }
-                className="inline-flex shrink-0 items-center gap-1 font-medium text-[var(--accent)] hover:underline disabled:opacity-50 cursor-pointer"
-                title={
-                  isAdmin
-                    ? 'Quét và cập nhật vector học liệu của khóa học này'
-                    : 'Nhúng lại vector cho bài giảng đang mở'
-                }
-              >
-                <RefreshCw
-                  className={`h-3 w-3 ${indexing ? 'animate-spin' : ''}`}
-                  strokeWidth={1.75}
-                />
-                {indexing
-                  ? 'Đang nhúng...'
-                  : isAdmin
-                    ? 'Đồng bộ vector khóa'
-                    : 'Nhúng lại bài này'}
-              </button>
-            )}
           </div>
         </div>
 
@@ -569,46 +484,14 @@ export function AiTutorDrawer({
                   className="mt-0.5 h-4 w-4 shrink-0 text-sky-700"
                   strokeWidth={1.75}
                 />
-                <div className="min-w-0 flex-1 space-y-2">
-                  <div>
-                    <p className="font-semibold">
-                      Kho vector học liệu chưa được đồng bộ lần đầu
-                    </p>
-                    <p className="mt-0.5 text-sky-800">
-                      {isAdmin
-                        ? 'Hệ thống chưa có đoạn học liệu nào được nhúng vector (thường gặp sau khi chạy dữ liệu mẫu seed). Bạn có thể đồng bộ ngay bên dưới:'
-                        : canIndexCourse && lessonId
-                          ? 'Hãy bấm nhúng vector bài học này để AI Tutor có thể tra cứu nội dung.'
-                          : 'Khóa học đang chờ Quản trị viên hoặc Giảng viên đồng bộ chỉ mục học liệu cho AI Tutor.'}
-                    </p>
-                  </div>
-                  {isAdmin ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        size="sm"
-                        loading={indexing}
-                        onClick={() => void handleRebuildCourseIndex(true)}
-                      >
-                        Đồng bộ toàn hệ thống
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={indexing}
-                        onClick={() => void handleRebuildCourseIndex(false)}
-                      >
-                        Chỉ khóa học này
-                      </Button>
-                    </div>
-                  ) : canIndexCourse && lessonId ? (
-                    <Button
-                      size="sm"
-                      loading={indexing}
-                      onClick={() => void handleIndexCurrentLesson()}
-                    >
-                      Nhúng vector bài học này
-                    </Button>
-                  ) : null}
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">
+                    Kho vector học liệu đang chờ đồng bộ
+                  </p>
+                  <p className="mt-0.5 text-sky-800">
+                    Khóa học đang chờ hệ thống đồng bộ chỉ mục học liệu cho AI
+                    Tutor. Vui lòng quay lại sau ít phút.
+                  </p>
                 </div>
               </div>
             </div>

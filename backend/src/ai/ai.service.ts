@@ -7,7 +7,7 @@ import { BusinessException } from '../common/exceptions/business.exception.js';
 import { ErrorCode } from '../common/constants/error-codes.js';
 import { paginate } from '../common/utils/pagination.util.js';
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
-import { ChatRole, Prisma } from '../generated/prisma/client.js';
+import { ChatRole, Prisma, RoleCode } from '../generated/prisma/client.js';
 import { GeminiProvider } from './gemini.provider.js';
 import { RagRetrievalService } from './rag-retrieval.service.js';
 import {
@@ -66,6 +66,7 @@ export class AiService {
   }
 
   async ask(actor: AuthenticatedUser, dto: AskAiDto) {
+    this.assertLearnerOnly(actor);
     const startedAt = Date.now();
     const question = dto.question.trim();
 
@@ -185,6 +186,7 @@ export class AiService {
   }
 
   async getSessions(actor: AuthenticatedUser, query: QueryAiSessionsDto = {}) {
+    this.assertLearnerOnly(actor);
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
     const safePage = Math.max(1, Math.floor(page));
@@ -216,6 +218,7 @@ export class AiService {
   }
 
   async getSessionDetail(sessionId: string, actor: AuthenticatedUser) {
+    this.assertLearnerOnly(actor);
     const session = await this.prisma.aiChatSession.findFirst({
       where: {
         id: sessionId,
@@ -241,6 +244,7 @@ export class AiService {
   }
 
   async deleteSession(sessionId: string, actor: AuthenticatedUser) {
+    this.assertLearnerOnly(actor);
     await this.findOwnedSessionOrThrow(sessionId, actor.id);
 
     await this.prisma.aiChatSession.update({
@@ -328,5 +332,15 @@ export class AiService {
   private buildSessionTitle(question: string): string {
     const clean = question.replace(/\s+/g, ' ').trim();
     return clean.length > 70 ? `${clean.slice(0, 67)}...` : clean;
+  }
+
+  private assertLearnerOnly(actor: AuthenticatedUser): void {
+    if (actor.role !== RoleCode.EMPLOYEE) {
+      throw new BusinessException(
+        ErrorCode.AUTH_FORBIDDEN,
+        'Trợ lý học tập AI Tutor chỉ dành riêng cho Học viên (EMPLOYEE).',
+        HttpStatus.FORBIDDEN,
+      );
+    }
   }
 }
