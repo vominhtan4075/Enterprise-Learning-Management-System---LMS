@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../prisma.service.js';
 import { RedisService } from '../common/redis/redis.service.js';
+import { calculateProgressPercentage } from '../enrollments/enrollment.helpers.js';
 import { AccessService } from '../progress/access.service.js';
 import { BusinessException } from '../common/exceptions/business.exception.js';
 import { ErrorCode } from '../common/constants/error-codes.js';
@@ -694,10 +695,7 @@ export class LearningPathsService {
       ]);
 
       const doneItems = doneLessons + passedQuizzes.length;
-      const pct =
-        totalItems > 0
-          ? Math.min(100, Math.round((doneItems / totalItems) * 10000) / 100)
-          : 0;
+      const pct = calculateProgressPercentage(totalItems, doneItems);
       const isDone = totalItems > 0 && doneItems >= totalItems;
       const nextStatus = isDone
         ? EnrollmentStatus.COMPLETED
