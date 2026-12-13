@@ -166,8 +166,7 @@ export class FilesService {
           (l) =>
             l.module.deletedAt === null &&
             l.module.course.deletedAt === null &&
-            (l.module.course.isPublished ||
-              l.module.course.createdById === actor.id),
+            l.module.course.createdById === actor.id,
         );
       if (!isAllowedForTrainer) {
         throw new BusinessException(

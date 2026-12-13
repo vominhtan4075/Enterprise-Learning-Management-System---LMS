@@ -142,6 +142,25 @@ export class QuizController {
     return this.quizService.deleteQuiz(id, actor);
   }
 
+  @Post('quizzes/:id/start')
+  @Roles(RoleCode.EMPLOYEE)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Khởi tạo hoặc khôi phục phiên làm bài kiểm tra có khóa thời gian trên máy chủ (Chống F5 reset đồng hồ)',
+  })
+  @ApiParam({ name: 'id', description: 'ID của bài kiểm tra Quiz' })
+  @ApiResponse({
+    status: 200,
+    description: 'Trả về mốc startedAt, expiresAt và số giây còn lại của phiên thi',
+  })
+  async startQuizAttempt(
+    @Param('id') id: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.quizService.startQuizAttempt(id, actor);
+  }
+
   @Post('quizzes/:id/submit')
   @Roles(RoleCode.EMPLOYEE)
   @ApiOperation({

@@ -38,9 +38,10 @@ export class AiController {
   ) {}
 
   @Get('status')
+  @Roles(RoleCode.EMPLOYEE)
   @ApiOperation({
     summary:
-      'Kiểm tra trạng thái cấu hình AI Tutor và số lượng bài giảng / đoạn học liệu đã nhúng vector',
+      'Kiểm tra trạng thái cấu hình AI Tutor và số lượng bài giảng / đoạn học liệu đã nhúng vector (Chỉ EMPLOYEE)',
   })
   @ApiResponse({ status: 200, description: 'Thông tin trạng thái AI RAG' })
   getStatus() {
@@ -48,10 +49,11 @@ export class AiController {
   }
 
   @Post('chat')
+  @Roles(RoleCode.EMPLOYEE)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      'Hỏi đáp học liệu với NovaTech AI Tutor (RAG trên pgvector + kiểm soát khóa tuần tự BR-02)',
+      'Hỏi đáp học liệu với NovaTech AI Tutor (Chỉ EMPLOYEE; RAG trên pgvector + kiểm soát khóa tuần tự BR-02)',
   })
   @ApiResponse({
     status: 200,
@@ -82,8 +84,10 @@ export class AiController {
   }
 
   @Get('sessions')
+  @Roles(RoleCode.EMPLOYEE)
   @ApiOperation({
-    summary: 'Lấy danh sách các phiên hội thoại với AI Tutor của người dùng hiện tại',
+    summary:
+      'Lấy danh sách các phiên hội thoại với AI Tutor của học viên hiện tại (Chỉ EMPLOYEE)',
   })
   @ApiResponse({ status: 200, description: 'Danh sách phiên hội thoại phân trang' })
   getSessions(
@@ -94,8 +98,10 @@ export class AiController {
   }
 
   @Get('sessions/:id')
+  @Roles(RoleCode.EMPLOYEE)
   @ApiOperation({
-    summary: 'Xem chi tiết lịch sử tin nhắn và nguồn trích dẫn của một phiên hội thoại AI',
+    summary:
+      'Xem chi tiết lịch sử tin nhắn và nguồn trích dẫn của một phiên hội thoại AI (Chỉ EMPLOYEE)',
   })
   @ApiParam({ name: 'id', description: 'ID của phiên hội thoại (sessionId)' })
   @ApiResponse({ status: 200, description: 'Chi tiết phiên hội thoại' })
@@ -108,8 +114,9 @@ export class AiController {
   }
 
   @Delete('sessions/:id')
+  @Roles(RoleCode.EMPLOYEE)
   @ApiOperation({
-    summary: 'Xóa mềm một phiên hội thoại AI của chính mình',
+    summary: 'Xóa mềm một phiên hội thoại AI của chính mình (Chỉ EMPLOYEE)',
   })
   @ApiParam({ name: 'id', description: 'ID của phiên hội thoại (sessionId)' })
   @ApiResponse({ status: 200, description: 'Xóa phiên hội thoại thành công' })

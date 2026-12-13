@@ -624,9 +624,14 @@ export class ReportsService {
 
       skills.forEach((skill, idx) => {
         const comp = compMap.get(skill);
-        rowData[`skill_${idx}`] = comp
-          ? `${comp.score}% (${comp.status})`
-          : '0% (GAP)';
+        const isUnassessed =
+          !comp ||
+          comp.status === 'NOT_ASSESSED' ||
+          comp.score === null ||
+          comp.score === undefined;
+        rowData[`skill_${idx}`] = isUnassessed
+          ? 'Chưa đánh giá (NOT_ASSESSED)'
+          : `${comp.score}% (${comp.status})`;
       });
 
       sheet.addRow(rowData);

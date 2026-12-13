@@ -498,6 +498,7 @@ export default function UsersAdminPage() {
                 : 'Mật khẩu khởi tạo (để trống để tự sinh mật khẩu tạm)'
             }
             type="password"
+            placeholder="Tối thiểu 8 ký tự (gồm chữ hoa, chữ thường, số & ký tự đặc biệt)"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />

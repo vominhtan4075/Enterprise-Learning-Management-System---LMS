@@ -34,6 +34,9 @@ interface MockPrisma {
     findUnique: jest.Mock<(...args: any[]) => Promise<any>>;
     findFirst: jest.Mock<(...args: any[]) => Promise<any>>;
   };
+  courseEnrollment?: {
+    count: jest.Mock<(...args: any[]) => Promise<any>>;
+  };
   pathEnrollment: {
     count: jest.Mock<(...args: any[]) => Promise<any>>;
   };
@@ -85,6 +88,9 @@ describe('QuizService', () => {
       lesson: {
         findUnique: jest.fn<(...args: any[]) => Promise<any>>(),
         findFirst: jest.fn<(...args: any[]) => Promise<any>>(),
+      },
+      courseEnrollment: {
+        count: jest.fn<(...args: any[]) => Promise<any>>().mockResolvedValue(0),
       },
       pathEnrollment: {
         count: jest.fn<(...args: any[]) => Promise<any>>(),
@@ -586,6 +592,124 @@ describe('QuizService', () => {
     ).rejects.toMatchObject({
       errorCode: 'AUTH_FORBIDDEN',
       status: 403,
+    });
+  });
+
+  it('startQuizAttempt & submitQuiz: Khóa phiên đếm ngược chống F5 reset đồng hồ và chặn nộp bài quá thời gian quy định', async () => {
+    const employeeActor: AuthenticatedUser = {
+      ...trainerActor,
+      id: 'emp-1',
+      role: RoleCode.EMPLOYEE,
+    };
+
+    const timedQuiz = {
+      id: 'quiz-timed',
+      isPublished: true,
+      passingScore: 70,
+      timeLimitMin: 10,
+      maxAttempts: 3,
+      questions: [{ id: 'q1', correctAnswer: 'A', relatedLesson: null }],
+      module: {
+        id: 'mod-1',
+        courseId: 'course-1',
+        deletedAt: null,
+        course: { id: 'course-1', deletedAt: null, isPublished: true },
+        lessons: [],
+      },
+    };
+
+    prisma.quiz.findUnique.mockResolvedValue(timedQuiz);
+    prisma.quizAttempt.count.mockResolvedValue(0);
+
+    const s1 = await service.startQuizAttempt('quiz-timed', employeeActor);
+    const s2 = await service.startQuizAttempt('quiz-timed', employeeActor);
+
+    // F5 gọi lại startQuizAttempt không reset mốc startedAt / expiresAt
+    expect(s2.startedAt).toBe(s1.startedAt);
+    expect(s2.expiresAt).toBe(s1.expiresAt);
+    expect(s1.remainingSeconds).toBeGreaterThan(0);
+
+    // Mô phỏng phiên thi đã quá hạn (> expiresAt + 15s grace) rồi cố nộp bài muộn
+    (service as any).localActiveSessions.set(
+      'lms:quiz:session:quiz-timed:emp-1',
+      {
+        quizId: 'quiz-timed',
+        userId: 'emp-1',
+        startedAt: new Date(Date.now() - 25 * 60_000).toISOString(),
+        expiresAt: new Date(Date.now() - 15 * 60_000).toISOString(),
+      },
+    );
+    prisma.quizAttempt.create.mockResolvedValueOnce({ id: 'att-expired' });
+
+    await expect(
+      service.submitQuiz(
+        'quiz-timed',
+        'emp-1',
+        { answers: [{ questionId: 'q1', selectedOption: 'A' }] },
+        employeeActor,
+      ),
+    ).rejects.toMatchObject({
+      errorCode: 'UNPROCESSABLE_ENTITY',
+      status: 422,
+    });
+
+    expect(prisma.quizAttempt.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          quizId: 'quiz-timed',
+          userId: 'emp-1',
+          score: 0,
+          isPassed: false,
+          status: 'EXPIRED',
+        }),
+      }),
+    );
+  });
+
+  it('updateQuiz: Chặn cả ADMIN xuất bản đề thi 0 câu hỏi và chặn TRAINER hủy xuất bản khi có học viên khóa học lẻ đang IN_PROGRESS', async () => {
+    const adminActor: AuthenticatedUser = {
+      ...trainerActor,
+      id: 'admin-1',
+      role: RoleCode.ADMIN,
+    };
+
+    prisma.quiz.findUnique.mockResolvedValueOnce({
+      id: 'quiz-empty',
+      isPublished: false,
+      module: {
+        id: 'mod-1',
+        deletedAt: null,
+        courseId: 'course-1',
+        course: { id: 'course-1', createdById: trainerActor.id, deletedAt: null },
+      },
+    });
+    prisma.question.count.mockResolvedValueOnce(0);
+
+    await expect(
+      service.updateQuiz('quiz-empty', { isPublished: true }, adminActor),
+    ).rejects.toMatchObject({
+      errorCode: 'UNPROCESSABLE_ENTITY',
+      status: 422,
+    });
+
+    prisma.quiz.findUnique.mockResolvedValueOnce({
+      id: 'quiz-active-ce',
+      isPublished: true,
+      module: {
+        id: 'mod-1',
+        deletedAt: null,
+        courseId: 'course-1',
+        course: { id: 'course-1', createdById: trainerActor.id, deletedAt: null },
+      },
+    });
+    prisma.courseEnrollment!.count.mockResolvedValueOnce(2);
+    prisma.pathEnrollment.count.mockResolvedValueOnce(0);
+
+    await expect(
+      service.updateQuiz('quiz-active-ce', { isPublished: false }, trainerActor),
+    ).rejects.toMatchObject({
+      errorCode: 'UNPROCESSABLE_ENTITY',
+      status: 422,
     });
   });
 });

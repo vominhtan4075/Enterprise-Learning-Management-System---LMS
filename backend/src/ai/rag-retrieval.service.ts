@@ -133,106 +133,76 @@ export class RagRetrievalService {
   }
 
   /**
-   * Giải quyết danh sách bài học mà actor được phép tra cứu:
-   * - EMPLOYEE: chỉ các bài học thuộc khóa học đã được giao VÀ đang ở trạng thái UNLOCKED / COMPLETED (BR-02).
-   * - TRAINER: các bài học thuộc khóa học đã xuất bản hoặc khóa học nháp do chính mình tạo.
-   * - HR: các bài học thuộc khóa học đã xuất bản.
-   * - ADMIN: toàn bộ các bài học chưa xóa mềm.
+   * Giải quyết danh sách bài học mà học viên (EMPLOYEE) được phép tra cứu:
+   * - Chỉ dành cho vai trò EMPLOYEE.
+   * - Chỉ các bài học thuộc khóa học đã được giao VÀ đang ở trạng thái UNLOCKED / COMPLETED (BR-02).
    */
   async resolveAllowedLessonIds(
     actor: AuthenticatedUser,
     scope: { courseId?: string; lessonId?: string },
   ): Promise<string[]> {
+    if (actor.role !== RoleCode.EMPLOYEE) {
+      throw new BusinessException(
+        ErrorCode.AUTH_FORBIDDEN,
+        'Trợ lý học tập AI Tutor chỉ dành riêng cho Học viên (EMPLOYEE).',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+
     const courseId = scope.courseId?.trim() || undefined;
     const lessonId = scope.lessonId?.trim() || undefined;
 
-    if (actor.role === RoleCode.EMPLOYEE) {
-      if (lessonId) {
-        // Ném ngay 403 NOT_ENROLLED hoặc 422 BR02_LOCK_CONSTRAINT nếu bài học chưa giao / đang khóa
-        await this.accessService.assertCanAccessLesson(actor.id, lessonId);
-      }
+    if (lessonId) {
+      // Ném ngay 403 NOT_ENROLLED hoặc 422 BR02_LOCK_CONSTRAINT nếu bài học chưa giao / đang khóa
+      await this.accessService.assertCanAccessLesson(actor.id, lessonId);
+    }
 
-      if (courseId) {
-        const enrolled = await this.coursesService.isUserEnrolledInCourse(
-          actor.id,
-          courseId,
-        );
-        if (!enrolled) {
-          throw new BusinessException(
-            ErrorCode.NOT_ENROLLED,
-            'Bạn chưa được ghi danh vào khóa học này nên không thể tra cứu học liệu.',
-            HttpStatus.FORBIDDEN,
-          );
-        }
-      }
-
-      const { merged } = await this.accessService.getUserUnlockSnapshot(
+    if (courseId) {
+      const enrolled = await this.coursesService.isUserEnrolledInCourse(
         actor.id,
+        courseId,
       );
-      const unlockedLessonIds: string[] = [];
-      for (const [id, info] of merged.lessons.entries()) {
-        if (info.state === 'UNLOCKED' || info.state === 'COMPLETED') {
-          unlockedLessonIds.push(id);
-        }
+      if (!enrolled) {
+        throw new BusinessException(
+          ErrorCode.NOT_ENROLLED,
+          'Bạn chưa được ghi danh vào khóa học này nên không thể tra cứu học liệu.',
+          HttpStatus.FORBIDDEN,
+        );
       }
-
-      if (unlockedLessonIds.length === 0) {
-        return [];
-      }
-
-      if (!courseId) {
-        return unlockedLessonIds;
-      }
-
-      const courseScoped = await this.prisma.lesson.findMany({
-        where: {
-          id: { in: unlockedLessonIds },
-          deletedAt: null,
-          module: {
-            courseId,
-            deletedAt: null,
-            course: { deletedAt: null, isPublished: true },
-          },
-        },
-        select: { id: true },
-      });
-
-      return courseScoped.map((l) => l.id);
     }
 
-    // Phạm vi dành cho TRAINER / HR / ADMIN
-    const courseWhere: Prisma.CourseWhereInput = {
-      deletedAt: null,
-      ...(courseId ? { id: courseId } : {}),
-    };
-
-    if (actor.role === RoleCode.HR) {
-      courseWhere.isPublished = true;
-    } else if (actor.role === RoleCode.TRAINER) {
-      courseWhere.OR = [{ isPublished: true }, { createdById: actor.id }];
+    const { merged } = await this.accessService.getUserUnlockSnapshot(
+      actor.id,
+    );
+    const unlockedLessonIds: string[] = [];
+    for (const [id, info] of merged.lessons.entries()) {
+      if (info.state === 'UNLOCKED' || info.state === 'COMPLETED') {
+        unlockedLessonIds.push(id);
+      }
     }
 
-    const lessons = await this.prisma.lesson.findMany({
+    if (unlockedLessonIds.length === 0) {
+      return [];
+    }
+
+    if (!courseId) {
+      return unlockedLessonIds;
+    }
+
+    const courseScoped = await this.prisma.lesson.findMany({
       where: {
+        id: { in: unlockedLessonIds },
         deletedAt: null,
         module: {
+          courseId,
           deletedAt: null,
-          course: courseWhere,
+          course: { deletedAt: null, isPublished: true },
         },
       },
       select: { id: true },
     });
 
-    const ids = lessons.map((l) => l.id);
-    if (lessonId && !ids.includes(lessonId)) {
-      throw new BusinessException(
-        ErrorCode.NOT_FOUND,
-        `Không tìm thấy bài học ${lessonId} trong phạm vi truy cập.`,
-        HttpStatus.NOT_FOUND,
-      );
-    }
-
-    return ids;
+    return courseScoped.map((l) => l.id);
   }
 
   private async getOrEmbedQueryVector(question: string): Promise<number[]> {
