@@ -367,7 +367,11 @@ export default function CompetencyMatrixPage() {
                       </td>
                       {skills.map((sk) => {
                         const cell = skillMap.get(sk);
-                        if (!cell || cell.status === 'NOT_ASSESSED') {
+                        if (
+                          !cell ||
+                          cell.status === 'NOT_ASSESSED' ||
+                          cell.score === null
+                        ) {
                           return (
                             <td
                               key={sk}

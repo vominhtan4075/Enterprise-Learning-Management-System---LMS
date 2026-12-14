@@ -1,5 +1,4 @@
 import {
-  Inject,
   Injectable,
   Logger,
   NotFoundException,
@@ -7,12 +6,15 @@ import {
 } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma.service.js';
+import { RedisService } from '../common/redis/redis.service.js';
 import {
   DomainEvents,
   QuizAttemptCompletedEvent,
 } from '../common/events/domain-events.js';
 import {
   ALL_POSITIONS,
+  COMPETENCY_CACHE_PREFIX,
+  COMPETENCY_CACHE_TTL_SECONDS,
   CompetencyLevel,
   CompetencyStatus,
   evaluateCompetency,
@@ -22,13 +24,6 @@ import {
   roundScore,
 } from './competency.constants.js';
 import { CompetencyMatrixQueryDto } from './dto/competency-query.dto.js';
-
-export interface RedisCacheClient {
-  get(key: string): Promise<string | null>;
-  set(key: string, value: string, mode?: string, duration?: number): Promise<unknown>;
-  del(...keys: string[]): Promise<unknown>;
-  keys?(pattern: string): Promise<string[]>;
-}
 
 export interface EmployeeSkillItem {
   skillName: string;
@@ -53,13 +48,10 @@ export interface PositionCompetencySummary {
 @Injectable()
 export class CompetencyService {
   private readonly logger = new Logger(CompetencyService.name);
-  private readonly CACHE_PREFIX = 'lms:reports:competency-matrix';
-  private readonly CACHE_TTL_SECONDS = 900;
-  private readonly trackedCacheKeys = new Set<string>();
 
   constructor(
     private readonly prisma: PrismaService,
-    @Optional() @Inject('REDIS_CLIENT') private readonly redis?: RedisCacheClient,
+    @Optional() private readonly redis?: RedisService,
   ) {}
 
   /**
@@ -258,12 +250,12 @@ export class CompetencyService {
   }
 
   async getCompetencyMatrix(query: CompetencyMatrixQueryDto = {}) {
-    const cacheKey = `${this.CACHE_PREFIX}:${query.departmentId ?? 'all'}:${query.learningPathId ?? 'all'}:${query.position ?? 'all'}`;
+    const cacheKey = `${COMPETENCY_CACHE_PREFIX}:${query.departmentId ?? 'all'}:${query.learningPathId ?? 'all'}:${query.position ?? 'all'}`;
 
     if (this.redis) {
       const cached = await this.redis.get(cacheKey);
       if (cached) {
-        return JSON.parse(cached);
+        return typeof cached === 'string' ? JSON.parse(cached) : cached;
       }
     }
 
@@ -399,11 +391,9 @@ export class CompetencyService {
     if (this.redis) {
       await this.redis.set(
         cacheKey,
-        JSON.stringify(responsePayload),
-        'EX',
-        this.CACHE_TTL_SECONDS,
+        responsePayload,
+        COMPETENCY_CACHE_TTL_SECONDS,
       );
-      this.trackedCacheKeys.add(cacheKey);
     }
 
     return responsePayload;
@@ -468,22 +458,7 @@ export class CompetencyService {
   private async invalidateMatrixCache() {
     if (!this.redis) return;
     try {
-      const keysToDelete = new Set<string>([
-        `${this.CACHE_PREFIX}:all:all:all`,
-        ...this.trackedCacheKeys,
-      ]);
-
-      if (typeof this.redis.keys === 'function') {
-        const matchedKeys = await this.redis.keys(`${this.CACHE_PREFIX}:*`);
-        for (const k of matchedKeys) {
-          keysToDelete.add(k);
-        }
-      }
-
-      if (keysToDelete.size > 0) {
-        await this.redis.del(...Array.from(keysToDelete));
-      }
-      this.trackedCacheKeys.clear();
+      await this.redis.delByPattern(`${COMPETENCY_CACHE_PREFIX}:*`);
     } catch (err) {
       this.logger.warn(
         `Không thể xóa Redis cache ma trận năng lực: ${(err as Error).message}`,

@@ -14,6 +14,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
+  ApiBody,
   ApiConsumes,
   ApiOperation,
   ApiParam,
@@ -48,6 +49,27 @@ export class LessonsController {
       'Tạo bài học mới trong học phần – Hỗ trợ VIDEO (URL http/https), PDF (multipart file hoặc fileId), MARKDOWN (contentText) (Owner TRAINER, ADMIN)',
   })
   @ApiParam({ name: 'id', description: 'ID của học phần (moduleId)' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['title', 'contentType'],
+      properties: {
+        title: { type: 'string', example: 'Giới thiệu Spring Boot Architecture' },
+        contentType: { type: 'string', enum: ['VIDEO', 'PDF', 'MARKDOWN'] },
+        contentUrl: { type: 'string', nullable: true },
+        contentText: { type: 'string', nullable: true },
+        fileId: { type: 'string', format: 'uuid', nullable: true },
+        durationMinutes: { type: 'integer', minimum: 0 },
+        isRequired: { type: 'boolean', default: true },
+        lessonOrder: { type: 'integer', minimum: 1 },
+        file: {
+          type: 'string',
+          format: 'binary',
+          description: 'Tệp PDF hoặc Markdown tải lên trực tiếp (khi gửi multipart/form-data)',
+        },
+      },
+    },
+  })
   @ApiResponse({ status: 201, description: 'Tạo bài học thành công' })
   create(
     @Param('id') moduleId: string,
@@ -61,7 +83,7 @@ export class LessonsController {
   @Get('lessons/:id')
   @ApiOperation({
     summary:
-      'Xem chi tiết bài học (EMPLOYEE bắt buộc đã ghi danh vào khóa học chứa bài học)',
+      'Xem chi tiết bài học kèm nội dung (EMPLOYEE bắt buộc đã ghi danh; TRAINER chỉ xem bài thuộc khóa mình tạo)',
   })
   @ApiParam({ name: 'id', description: 'ID của bài học (lessonId)' })
   @ApiResponse({ status: 200, description: 'Chi tiết bài học' })
@@ -74,20 +96,6 @@ export class LessonsController {
     return this.lessonsService.findOne(id, actor);
   }
 
-  @Get('lessons/:id/content')
-  @ApiOperation({
-    summary:
-      'Lấy nội dung bài học MARKDOWN nội tuyến (Endpoint đích của contentUrl /api/v1/lessons/:id/content)',
-  })
-  @ApiParam({ name: 'id', description: 'ID của bài học (lessonId)' })
-  @ApiResponse({ status: 200, description: 'Nội dung bài học' })
-  getContent(
-    @Param('id') id: string,
-    @CurrentUser() actor: AuthenticatedUser,
-  ) {
-    return this.lessonsService.getContent(id, actor);
-  }
-
   @Put('lessons/:id')
   @Roles(RoleCode.TRAINER, RoleCode.ADMIN)
   @UseInterceptors(FileInterceptor('file'))
@@ -96,6 +104,25 @@ export class LessonsController {
     summary: 'Cập nhật bài học (Owner TRAINER, ADMIN)',
   })
   @ApiParam({ name: 'id', description: 'ID của bài học (lessonId)' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        contentType: { type: 'string', enum: ['VIDEO', 'PDF', 'MARKDOWN'] },
+        contentUrl: { type: 'string', nullable: true },
+        contentText: { type: 'string', nullable: true },
+        fileId: { type: 'string', format: 'uuid', nullable: true },
+        durationMinutes: { type: 'integer', minimum: 0 },
+        isRequired: { type: 'boolean' },
+        file: {
+          type: 'string',
+          format: 'binary',
+          description: 'Tệp PDF hoặc Markdown thay thế (khi gửi multipart/form-data)',
+        },
+      },
+    },
+  })
   @ApiResponse({ status: 200, description: 'Cập nhật bài học thành công' })
   update(
     @Param('id') id: string,

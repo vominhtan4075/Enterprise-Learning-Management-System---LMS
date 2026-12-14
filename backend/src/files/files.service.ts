@@ -8,7 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { PrismaService } from '../prisma.service.js';
 import { CoursesService } from '../courses/courses.service.js';
@@ -261,65 +261,6 @@ export class FilesService {
       originalName: fileRecord.originalName,
       mimeType: fileRecord.mimeType,
     };
-  }
-
-  async remove(id: string, actor: AuthenticatedUser) {
-    const fileRecord = await this.prisma.file.findUnique({
-      where: { id },
-      include: {
-        lessons: {
-          where: { deletedAt: null },
-          select: { id: true, title: true },
-        },
-      },
-    });
-
-    if (!fileRecord) {
-      throw new BusinessException(
-        ErrorCode.NOT_FOUND,
-        `Không tìm thấy tệp tài liệu ${id}.`,
-        HttpStatus.NOT_FOUND,
-      );
-    }
-
-    if (
-      actor.role !== RoleCode.ADMIN &&
-      fileRecord.uploadedById !== actor.id
-    ) {
-      throw new BusinessException(
-        ErrorCode.AUTH_FORBIDDEN,
-        'Bạn chỉ có quyền xóa tệp tài liệu do chính mình tải lên.',
-        HttpStatus.FORBIDDEN,
-      );
-    }
-
-    if (fileRecord.lessons.length > 0) {
-      if (actor.role !== RoleCode.ADMIN) {
-        throw new BusinessException(
-          ErrorCode.UNPROCESSABLE_ENTITY,
-          'Không thể xóa tệp đang được gắn với bài học đang hoạt động.',
-          HttpStatus.UNPROCESSABLE_ENTITY,
-          [{ referencedLessons: fileRecord.lessons }],
-        );
-      }
-
-      if (typeof this.prisma.lesson?.updateMany === 'function') {
-        await this.prisma.lesson.updateMany({
-          where: { fileId: id },
-          data: { fileId: null },
-        });
-      }
-    }
-
-    const filePath = join(this.uploadDir, fileRecord.storageKey);
-    if (existsSync(filePath)) {
-      await unlink(filePath).catch(() => undefined);
-    }
-
-    await this.prisma.file.delete({ where: { id } });
-
-    this.logger.log(`Audit: actor=${actor.id} deleted file=${id}`);
-    return { id, deleted: true };
   }
 }
 

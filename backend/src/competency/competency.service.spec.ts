@@ -14,6 +14,7 @@ import {
 } from './competency.constants.js';
 import { CompetencyMatrixQueryDto } from './dto/competency-query.dto.js';
 import { PrismaService } from '../prisma.service.js';
+import { RedisService } from '../common/redis/redis.service.js';
 
 type AsyncMock = jest.Mock<(...args: any[]) => Promise<any>>;
 
@@ -30,7 +31,7 @@ describe('CompetencyService & CompetencyConstants', () => {
     get: AsyncMock;
     set: AsyncMock;
     del: AsyncMock;
-    keys?: AsyncMock;
+    delByPattern: AsyncMock;
   };
 
   beforeEach(async () => {
@@ -48,13 +49,14 @@ describe('CompetencyService & CompetencyConstants', () => {
       get: createAsyncMock(),
       set: createAsyncMock(),
       del: createAsyncMock(),
+      delByPattern: createAsyncMock(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         CompetencyService,
         { provide: PrismaService, useValue: prisma },
-        { provide: 'REDIS_CLIENT', useValue: redis },
+        { provide: RedisService, useValue: redis },
       ],
     }).compile();
 
@@ -232,7 +234,7 @@ describe('CompetencyService & CompetencyConstants', () => {
           proficiencyScore: 85.5,
         },
       });
-      expect(redis.del).toHaveBeenCalledWith('lms:reports:competency-matrix:all:all:all');
+      expect(redis.delByPattern).toHaveBeenCalledWith('lms:reports:competency-matrix:*');
       expect(result?.proficiencyScore).toBe(85.5);
     });
 
@@ -426,16 +428,11 @@ describe('CompetencyService & CompetencyConstants', () => {
 
       expect(redis.set).toHaveBeenCalledTimes(1);
 
-      // Kiểm tra xóa cả cache key có bộ lọc khi đồng bộ lại điểm
-      redis.keys = jest
-        .fn<(...args: any[]) => Promise<any>>()
-        .mockResolvedValue(['lms:reports:competency-matrix:extra']);
+      // Kiểm tra xóa toàn bộ cache key theo pattern khi đồng bộ lại điểm
       prisma.quizAttempt.findMany.mockResolvedValue([]);
       await service.recalculateAllCompetencies();
-      expect(redis.del).toHaveBeenCalledWith(
-        'lms:reports:competency-matrix:all:all:all',
-        'lms:reports:competency-matrix:Software Engineering:path-fresher-java:all',
-        'lms:reports:competency-matrix:extra',
+      expect(redis.delByPattern).toHaveBeenCalledWith(
+        'lms:reports:competency-matrix:*',
       );
     });
 

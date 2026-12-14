@@ -1,8 +1,10 @@
-import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma.service.js';
 import { RedisService } from '../common/redis/redis.service.js';
+import { EnrollmentsService } from '../enrollments/enrollments.service.js';
+import { computeEndOfDayDeadlineVn } from '../enrollments/enrollment.helpers.js';
 import { PasswordService } from './password.service.js';
 import {
   ChangePasswordDto,
@@ -11,11 +13,7 @@ import {
 } from './dto/auth.dto.js';
 import { BusinessException } from '../common/exceptions/business.exception.js';
 import { ErrorCode } from '../common/constants/error-codes.js';
-import {
-  EnrollmentSource,
-  EnrollmentStatus,
-  PositionLevel,
-} from '../generated/prisma/client.js';
+import { RoleCode } from '../generated/prisma/client.js';
 
 @Injectable()
 export class AuthService {
@@ -28,6 +26,7 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly redis: RedisService,
     private readonly passwordService: PasswordService,
+    @Optional() private readonly enrollmentsService?: EnrollmentsService,
   ) {}
 
   async login(dto: LoginDto, clientIp = 'unknown') {
@@ -80,11 +79,21 @@ export class AuthService {
       data: { lastLoginAt: new Date() },
     });
 
-    if (isFirstLogin && user.position === PositionLevel.FRESHER) {
-      await this.ensureOnboardingPath(user.id);
+    if (
+      isFirstLogin &&
+      user.role.code === RoleCode.EMPLOYEE &&
+      this.enrollmentsService
+    ) {
+      await this.enrollmentsService
+        .ensureOnboardingPath(user.id)
+        .catch((err: Error) => {
+          this.logger.warn(
+            `Auto-onboarding skipped for user ${user.id}: ${err.message}`,
+          );
+        });
     }
 
-    const expiresIn = process.env.JWT_EXPIRES_IN ?? '24h';
+    const expiresIn = process.env.JWT_EXPIRES_IN ?? '45m';
     const jti = randomUUID();
     const payload = {
       sub: user.id,
@@ -241,8 +250,11 @@ export class AuthService {
 
   async logout(userId: string, jti?: string) {
     if (jti) {
-      // Đưa jti vào denylist Redis đến hết hạn token 24h (WP3 3.4)
-      await this.redis.set(`lms:jwt:denylist:${jti}`, true, 24 * 60 * 60);
+      // Đưa jti vào denylist Redis theo đúng thời hạn hiệu lực còn lại của token (mặc định 45 phút)
+      const ttlSeconds = AuthService.parseDurationToSeconds(
+        process.env.JWT_EXPIRES_IN ?? '45m',
+      );
+      await this.redis.set(`lms:jwt:denylist:${jti}`, true, ttlSeconds);
     } else {
       await this.prisma.user.update({
         where: { id: userId },
@@ -262,58 +274,23 @@ export class AuthService {
    * Tính mốc 23:59:59 theo múi giờ Asia/Ho_Chi_Minh (UTC+7) sau `days` ngày (mục 3.6).
    */
   public static computeEndOfDayDeadlineVn(days: number): Date {
-    const vnOffsetMs = 7 * 60 * 60 * 1000;
-    const targetVn = new Date(
-      Date.now() + days * 24 * 60 * 60 * 1000 + vnOffsetMs,
-    );
-    targetVn.setUTCHours(23, 59, 59, 999);
-    return new Date(targetVn.getTime() - vnOffsetMs);
+    return computeEndOfDayDeadlineVn(days);
   }
 
-  private async ensureOnboardingPath(userId: string): Promise<void> {
-    try {
-      const existingCount = await this.prisma.pathEnrollment.count({
-        where: { userId },
-      });
-      if (existingCount > 0) {
-        return;
-      }
-
-      const pathCode = process.env.ONBOARDING_PATH_CODE ?? 'path-fresher-java';
-      const path = await this.prisma.learningPath.findUnique({
-        where: { code: pathCode },
-      });
-
-      if (!path) {
-        this.logger.debug(
-          `NO_PATH_MAPPING: Learning path ${pathCode} not found`,
-        );
-        return;
-      }
-
-      const deadlineDays = Number(process.env.ONBOARDING_DEADLINE_DAYS ?? 30);
-      const deadline = AuthService.computeEndOfDayDeadlineVn(deadlineDays);
-
-      await this.prisma.pathEnrollment.upsert({
-        where: {
-          userId_pathId: {
-            userId,
-            pathId: path.id,
-          },
-        },
-        update: {},
-        create: {
-          userId,
-          pathId: path.id,
-          status: EnrollmentStatus.IN_PROGRESS,
-          deadline,
-          source: EnrollmentSource.AUTO_ONBOARDING,
-        },
-      });
-    } catch (err) {
-      this.logger.warn(
-        `Auto-onboarding skipped for user ${userId}: ${(err as Error).message}`,
-      );
+  private static parseDurationToSeconds(raw: string): number {
+    const trimmed = raw.trim().toLowerCase();
+    if (/^\d+$/.test(trimmed)) {
+      return Math.max(60, Number(trimmed));
     }
+    const match = trimmed.match(/^(\d+)\s*(s|m|h|d)$/);
+    if (!match) {
+      return 45 * 60;
+    }
+    const val = Number(match[1]);
+    const unit = match[2];
+    if (unit === 's') return Math.max(60, val);
+    if (unit === 'm') return val * 60;
+    if (unit === 'h') return val * 3600;
+    return val * 86400;
   }
 }

@@ -165,7 +165,7 @@ describe('LessonsService (WP5 – 5.3 Lesson)', () => {
       expect(res.lessonOrder).toBe(1);
     });
 
-    it('nên tạo bài học MARKDOWN và tự động điền contentUrl = /api/v1/lessons/{id}/content', async () => {
+    it('nên tạo bài học MARKDOWN và tự động điền contentUrl = /api/v1/lessons/{id}', async () => {
       prismaMock.lesson.create.mockImplementation((args: any) =>
         Promise.resolve(args.data),
       );
@@ -180,7 +180,7 @@ describe('LessonsService (WP5 – 5.3 Lesson)', () => {
         trainerA,
       );
 
-      expect(res.contentUrl).toBe(`/api/v1/lessons/${res.id}/content`);
+      expect(res.contentUrl).toBe(`/api/v1/lessons/${res.id}`);
       expect(res.contentText).toBe('# Quy trình Git Flow tại NovaTech');
     });
 

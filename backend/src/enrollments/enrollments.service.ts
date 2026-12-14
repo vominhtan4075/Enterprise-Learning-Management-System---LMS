@@ -31,6 +31,7 @@ import {
 import {
   calculateProgressPercentage,
   computeEffectiveStatus,
+  computeEndOfDayDeadlineVn,
   normalizeAndValidateDeadline,
 } from './enrollment.helpers.js';
 
@@ -161,10 +162,18 @@ export class EnrollmentsService {
     };
 
     const targetCode = positionToCode[user.position];
-    const path = await this.prisma.learningPath.findFirst({
+    let path = await this.prisma.learningPath.findFirst({
       where: { code: targetCode, archivedAt: null },
       select: { id: true, code: true, title: true, estimatedDays: true },
     });
+
+    if (!path) {
+      path = await this.prisma.learningPath.findFirst({
+        where: { targetPosition: user.position, archivedAt: null },
+        orderBy: [{ isMandatory: 'desc' }, { createdAt: 'asc' }],
+        select: { id: true, code: true, title: true, estimatedDays: true },
+      });
+    }
 
     if (!path) {
       this.logger.warn(
@@ -176,7 +185,7 @@ export class EnrollmentsService {
     const deadlineDays =
       this.configService.get<number>('ONBOARDING_DEADLINE_DAYS') ??
       (path.estimatedDays > 0 ? path.estimatedDays : 30);
-    const deadline = new Date(Date.now() + deadlineDays * 86_400_000);
+    const deadline = computeEndOfDayDeadlineVn(deadlineDays);
 
     const created = await this.prisma.$transaction(async (tx) => {
       const enrollment = await tx.pathEnrollment.create({
@@ -411,27 +420,6 @@ export class EnrollmentsService {
     const start = (page - 1) * limit;
     const pagedData = filtered.slice(start, start + limit);
     return paginate(pagedData, filtered.length, page, limit);
-  }
-
-  async findOne(id: string, actor: AuthenticatedUser) {
-    const now = new Date();
-    const record = await this.findEnrollmentByIdOrThrow(id);
-
-    this.assertReadScope(record.entry, actor);
-
-    const effectiveStatus = computeEffectiveStatus(
-      record.entry.status,
-      record.entry.deadline,
-      now,
-    );
-
-    return {
-      ...record.entry,
-      type: record.type,
-      status: effectiveStatus,
-      progressPercentage: Number(record.entry.progressPercentage),
-      assignedAt: record.entry.createdAt,
-    };
   }
 
   async updateDeadline(
@@ -1275,40 +1263,6 @@ export class EnrollmentsService {
     throw new BusinessException(
       ErrorCode.NOT_FOUND,
       `Không tìm thấy bản ghi giao bài ${id}.`,
-      HttpStatus.NOT_FOUND,
-    );
-  }
-
-  /**
-   * Kiểm tra phạm vi quyền xem Enrollment (Mục 5.3 – trả 404 thay vì 403 nếu ngoài scope để không lộ ID)
-   */
-  private assertReadScope(
-    entry: {
-      userId: string;
-      assignedById: string | null;
-      course?: { createdById?: string | null } | null;
-    },
-    actor: AuthenticatedUser,
-  ): void {
-    if (actor.role === RoleCode.ADMIN || actor.role === RoleCode.HR) {
-      return;
-    }
-
-    if (
-      actor.role === RoleCode.TRAINER &&
-      (entry.assignedById === actor.id ||
-        entry.course?.createdById === actor.id)
-    ) {
-      return;
-    }
-
-    if (actor.role === RoleCode.EMPLOYEE && entry.userId === actor.id) {
-      return;
-    }
-
-    throw new BusinessException(
-      ErrorCode.NOT_FOUND,
-      'Không tìm thấy bản ghi giao bài.',
       HttpStatus.NOT_FOUND,
     );
   }

@@ -170,17 +170,6 @@ export class LessonsService {
     return lesson;
   }
 
-  async getContent(id: string, actor: AuthenticatedUser) {
-    const lesson = await this.findOne(id, actor);
-    return {
-      id: lesson.id,
-      title: lesson.title,
-      contentType: lesson.contentType,
-      contentUrl: lesson.contentUrl,
-      contentText: lesson.contentText,
-    };
-  }
-
   async update(
     id: string,
     dto: UpdateLessonDto,
@@ -483,7 +472,7 @@ export class LessonsService {
     }
 
     return {
-      contentUrl: `/api/v1/lessons/${lessonId}/content`,
+      contentUrl: `/api/v1/lessons/${lessonId}`,
       contentText: markdownText,
       fileId: null,
     };
