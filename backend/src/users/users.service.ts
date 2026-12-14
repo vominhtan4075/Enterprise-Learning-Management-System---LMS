@@ -6,6 +6,7 @@ import { PasswordService } from '../auth/password.service.js';
 import { BusinessException } from '../common/exceptions/business.exception.js';
 import { ErrorCode } from '../common/constants/error-codes.js';
 import { paginate } from '../common/utils/pagination.util.js';
+import { COMPETENCY_CACHE_PREFIX } from '../competency/competency.constants.js';
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { RoleCode } from '../generated/prisma/enums.js';
@@ -112,6 +113,7 @@ export class UsersService {
       select: USER_SELECT,
     });
 
+    await this.invalidateUserAndReportCaches();
     this.logger.log(
       `Created user id=${created.id} email=${created.email} mustChangePassword=${created.mustChangePassword}`,
     );
@@ -240,7 +242,7 @@ export class UsersService {
       select: USER_SELECT,
     });
 
-    await this.redis.del(`lms:user:${id}`);
+    await this.invalidateUserAndReportCaches(id);
     return updated;
   }
 
@@ -311,7 +313,7 @@ export class UsersService {
       select: USER_SELECT,
     });
 
-    await this.redis.del(`lms:user:${id}`);
+    await this.invalidateUserAndReportCaches(id);
     this.logger.log(
       `Audit: actor=${actor.id} changed role of user=${id} to roleId=${targetRoleId}`,
     );
@@ -344,7 +346,7 @@ export class UsersService {
       select: USER_SELECT,
     });
 
-    await this.redis.del(`lms:user:${id}`);
+    await this.invalidateUserAndReportCaches(id);
     this.logger.log(
       `Audit: actor=${actor.id} changed status of user=${id} to isActive=${dto.isActive}`,
     );
@@ -374,9 +376,23 @@ export class UsersService {
       select: USER_SELECT,
     });
 
-    await this.redis.del(`lms:user:${id}`);
+    await this.invalidateUserAndReportCaches(id);
     this.logger.log(`Audit: actor=${actor.id} soft-deleted user=${id}`);
     return removed;
+  }
+
+  private async invalidateUserAndReportCaches(userId?: string): Promise<void> {
+    const ops: Promise<unknown>[] = [];
+    if (userId) {
+      ops.push(this.redis.del(`lms:user:${userId}`));
+    }
+    if (typeof this.redis.delByPattern === 'function') {
+      ops.push(
+        this.redis.delByPattern('lms:dash:*'),
+        this.redis.delByPattern(`${COMPETENCY_CACHE_PREFIX}:*`),
+      );
+    }
+    await Promise.all(ops);
   }
 
   private async ensureNotLastAdmin(): Promise<void> {

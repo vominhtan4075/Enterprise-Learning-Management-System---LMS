@@ -11,6 +11,7 @@ import {
   DomainEvents,
 } from '../common/events/domain-events.js';
 import { paginate } from '../common/utils/pagination.util.js';
+import { COMPETENCY_CACHE_PREFIX } from '../competency/competency.constants.js';
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
 import { EnrollmentStatus, Prisma, RoleCode } from '../generated/prisma/client.js';
 import {
@@ -574,6 +575,8 @@ export class CoursesService {
   async invalidateCourseCaches(courseId: string): Promise<void> {
     await Promise.all([
       this.redis.delByPattern('lms:courses:list:*'),
+      this.redis.delByPattern('lms:dash:*'),
+      this.redis.delByPattern(`${COMPETENCY_CACHE_PREFIX}:*`),
       this.redis.del(`lms:structure:${courseId}`),
     ]);
   }

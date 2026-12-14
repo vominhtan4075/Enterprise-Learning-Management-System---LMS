@@ -93,7 +93,7 @@ export class AuthService {
         });
     }
 
-    const expiresIn = process.env.JWT_EXPIRES_IN ?? '24h';
+    const expiresIn = process.env.JWT_EXPIRES_IN ?? '45m';
     const jti = randomUUID();
     const payload = {
       sub: user.id,
@@ -250,8 +250,11 @@ export class AuthService {
 
   async logout(userId: string, jti?: string) {
     if (jti) {
-      // Đưa jti vào denylist Redis đến hết hạn token 24h (WP3 3.4)
-      await this.redis.set(`lms:jwt:denylist:${jti}`, true, 24 * 60 * 60);
+      // Đưa jti vào denylist Redis theo đúng thời hạn hiệu lực còn lại của token (mặc định 45 phút)
+      const ttlSeconds = AuthService.parseDurationToSeconds(
+        process.env.JWT_EXPIRES_IN ?? '45m',
+      );
+      await this.redis.set(`lms:jwt:denylist:${jti}`, true, ttlSeconds);
     } else {
       await this.prisma.user.update({
         where: { id: userId },
@@ -272,5 +275,22 @@ export class AuthService {
    */
   public static computeEndOfDayDeadlineVn(days: number): Date {
     return computeEndOfDayDeadlineVn(days);
+  }
+
+  private static parseDurationToSeconds(raw: string): number {
+    const trimmed = raw.trim().toLowerCase();
+    if (/^\d+$/.test(trimmed)) {
+      return Math.max(60, Number(trimmed));
+    }
+    const match = trimmed.match(/^(\d+)\s*(s|m|h|d)$/);
+    if (!match) {
+      return 45 * 60;
+    }
+    const val = Number(match[1]);
+    const unit = match[2];
+    if (unit === 's') return Math.max(60, val);
+    if (unit === 'm') return val * 60;
+    if (unit === 'h') return val * 3600;
+    return val * 86400;
   }
 }

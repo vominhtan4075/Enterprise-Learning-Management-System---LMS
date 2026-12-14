@@ -17,12 +17,18 @@ import { EnrollmentsModule } from '../enrollments/enrollments.module.js';
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.registerAsync({
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        secret: config.getOrThrow<string>('JWT_SECRET'),
-        signOptions: {
-          expiresIn: config.get<string>('JWT_EXPIRES_IN', '24h') as '24h',
-        },
-      }),
+      useFactory: (config: ConfigService) => {
+        const rawExpiresIn = config.get<string>('JWT_EXPIRES_IN', '45m').trim();
+        const expiresIn = /^\d+$/.test(rawExpiresIn)
+          ? Number(rawExpiresIn)
+          : (rawExpiresIn as '45m');
+        return {
+          secret: config.getOrThrow<string>('JWT_SECRET'),
+          signOptions: {
+            expiresIn,
+          },
+        };
+      },
     }),
   ],
   controllers: [AuthController],

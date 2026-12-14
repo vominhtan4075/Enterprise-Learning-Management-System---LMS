@@ -12,7 +12,7 @@ export const envValidationSchema = Joi.object({
   JWT_SECRET: Joi.string()
     .min(16)
     .default('novatech-lms-super-secret-jwt-key-2026-dev-32chars'),
-  JWT_EXPIRES_IN: Joi.string().default('24h'),
+  JWT_EXPIRES_IN: Joi.string().default('45m'),
   BCRYPT_ROUNDS: Joi.number().integer().min(4).max(15).default(10),
 
   // API & CORS
