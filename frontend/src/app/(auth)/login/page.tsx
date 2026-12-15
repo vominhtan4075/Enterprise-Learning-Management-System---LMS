@@ -24,8 +24,8 @@ export default function LoginPage() {
   const { success } = useToast();
   const router = useRouter();
 
-  const [email, setEmail] = useState('fresher.java@novatech.com');
-  const [password, setPassword] = useState('Password123!');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
