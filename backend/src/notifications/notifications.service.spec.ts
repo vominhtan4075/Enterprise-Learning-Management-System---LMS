@@ -2,6 +2,7 @@ import { jest, describe, beforeEach, it, expect } from '@jest/globals';
 import {
   buildReminderDedupeKey,
   calcReminderKind,
+  formatVnDate,
 } from './reminder.helper.js';
 import { NotificationsService } from './notifications.service.js';
 import { MailService } from './mail.service.js';
@@ -61,6 +62,15 @@ describe('WP10 – Notifications & Deadline Reminders', () => {
         'emp-1',
       );
       expect(k1).not.toBe(k2);
+    });
+
+    it('formatVnDate: hiển thị đúng ngày dương lịch UTC+7 trong khung 00:00–06:59 ICT (không bị lùi 1 ngày theo UTC)', () => {
+      // 2026-12-14T20:00:00Z = 2026-12-15 03:00:00 +07:00
+      const boundaryUtc = new Date('2026-12-14T20:00:00.000Z');
+      expect(formatVnDate(boundaryUtc)).toBe('2026-12-15');
+      // 2026-12-15T16:59:59.999Z = 2026-12-15 23:59:59.999 +07:00
+      const endOfDayVn = new Date('2026-12-15T16:59:59.999Z');
+      expect(formatVnDate(endOfDayVn)).toBe('2026-12-15');
     });
   });
 
@@ -169,6 +179,16 @@ describe('WP10 – Notifications & Deadline Reminders', () => {
         data: { status: 'OVERDUE' },
       });
       expect(prismaMock.notification.createMany).toHaveBeenCalled();
+      const createdPayload =
+        prismaMock.notification.createMany.mock.calls[0][0].data;
+      // 2026-11-15T23:59:59Z = 2026-11-16 06:59:59 +07:00 -> nội dung hiển thị ngày UTC+7 là 2026-11-16
+      expect(createdPayload[0].body).toContain('2026-11-16');
+      expect(createdPayload[1].body).toContain('2026-11-16');
+      expect(mailServiceMock.sendMailSafe).toHaveBeenCalledWith(
+        expect.objectContaining({
+          text: expect.stringContaining('2026-11-16'),
+        }),
+      );
     });
 
     it('handleQuizAttemptCompleted: đồng nhất mọi đề Quiz — chỉ gửi thông báo QUIZ_FAILED cho học viên, không gửi FINAL_FAILED_ALERT', async () => {

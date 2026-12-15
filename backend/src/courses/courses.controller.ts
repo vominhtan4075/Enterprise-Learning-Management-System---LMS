@@ -71,6 +71,7 @@ export class CoursesController {
   })
   @ApiParam({ name: 'id', description: 'ID của khóa học' })
   @ApiResponse({ status: 200, description: 'Cây cấu trúc khóa học' })
+  @ApiResponse({ status: 403, description: 'Chưa ghi danh vào khóa học (NOT_ENROLLED)' })
   @ApiResponse({ status: 404, description: 'Không tìm thấy khóa học' })
   findOne(
     @Param('id') id: string,

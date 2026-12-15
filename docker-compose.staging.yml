@@ -50,7 +50,7 @@ services:
       DATABASE_URL: "postgresql://${POSTGRES_USER:-lms_user}:${POSTGRES_PASSWORD:-lms_staging_password_2026}@postgres:5432/${POSTGRES_DB:-corporate_lms}?schema=public"
       REDIS_URL: "redis://redis:6379"
       JWT_SECRET: ${JWT_SECRET:-novatech_lms_staging_secret_jwt_key_2026_min_32_chars}
-      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-86400}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-45m}
       HRM_API_KEY: ${HRM_API_KEY:-hrm-staging-secret-api-key-2026}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080,http://localhost,http://localhost:3001,http://localhost:3000}

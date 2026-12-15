@@ -237,7 +237,11 @@ export class CoursesService {
         course.id,
       );
       if (!isEnrolled) {
-        throw this.notFound(id);
+        throw new BusinessException(
+          ErrorCode.NOT_ENROLLED,
+          'Bạn chưa được ghi danh vào khóa học này.',
+          HttpStatus.FORBIDDEN,
+        );
       }
 
       const snapshot = this.accessService

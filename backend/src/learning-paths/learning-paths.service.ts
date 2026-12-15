@@ -235,9 +235,9 @@ export class LearningPathsService {
 
       if (enrolledCount === 0) {
         throw new BusinessException(
-          ErrorCode.NOT_FOUND,
-          `Không tìm thấy lộ trình học tập "${idOrCode}".`,
-          HttpStatus.NOT_FOUND,
+          ErrorCode.NOT_ENROLLED,
+          'Bạn chưa được ghi danh vào lộ trình học tập này.',
+          HttpStatus.FORBIDDEN,
         );
       }
 

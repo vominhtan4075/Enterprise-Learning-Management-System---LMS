@@ -28,6 +28,7 @@ import {
   QueryEnrollmentsDto,
   UpdateEnrollmentDto,
 } from './dto/enrollment.dto.js';
+import { formatVnDate } from '../notifications/reminder.helper.js';
 import {
   calculateProgressPercentage,
   computeEffectiveStatus,
@@ -205,7 +206,7 @@ export class EnrollmentsService {
             userId: user.id,
             type: NotificationType.ENROLLMENT_ASSIGNED,
             title: `Lộ trình Onboarding: ${path.title}`,
-            body: `Chào mừng ${user.fullName}! Bạn đã được tự động gán lộ trình "${path.title}" với hạn hoàn thành ${deadline.toISOString().slice(0, 10)}.`,
+            body: `Chào mừng ${user.fullName}! Bạn đã được tự động gán lộ trình "${path.title}" với hạn hoàn thành ${formatVnDate(deadline)}.`,
             refType: 'path',
             refId: path.id,
             dedupeKey: `enroll:path:${path.id}:${user.id}`,
@@ -871,7 +872,7 @@ export class EnrollmentsService {
             userId: u.id,
             type: NotificationType.ENROLLMENT_ASSIGNED,
             title: `Khóa học mới được giao: ${course.title}`,
-            body: `Bạn đã được giao khóa học "${course.title}" (${course.code}). Hạn hoàn thành: ${deadline.toISOString().slice(0, 10)}.`,
+            body: `Bạn đã được giao khóa học "${course.title}" (${course.code}). Hạn hoàn thành: ${formatVnDate(deadline)}.`,
             refType: 'course',
             refId: course.id,
             dedupeKey: `enroll:course:${course.id}:${u.id}`,
@@ -1064,7 +1065,7 @@ export class EnrollmentsService {
             userId: u.id,
             type: NotificationType.ENROLLMENT_ASSIGNED,
             title: `Lộ trình học tập mới: ${path.title}`,
-            body: `Bạn đã được giao lộ trình "${path.title}" (${path.code}). Hạn hoàn thành: ${deadline.toISOString().slice(0, 10)}.`,
+            body: `Bạn đã được giao lộ trình "${path.title}" (${path.code}). Hạn hoàn thành: ${formatVnDate(deadline)}.`,
             refType: 'path',
             refId: path.id,
             dedupeKey: `enroll:path:${path.id}:${u.id}`,
