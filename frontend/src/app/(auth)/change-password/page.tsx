@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CheckCircle2, Circle, KeyRound, LogOut } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
@@ -10,7 +10,7 @@ import { authService } from '@/services/auth.service';
 import { Button, Input } from '@/components/ui/primitives';
 
 export default function ChangePasswordPage() {
-  const { user, login, logout } = useAuth();
+  const { user, isLoading, login, logout } = useAuth();
   const { success, error: showError } = useToast();
   const router = useRouter();
 
@@ -18,6 +18,12 @@ export default function ChangePasswordPage() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!isLoading && !user) {
+      router.replace('/login');
+    }
+  }, [user, isLoading, router]);
 
   const checks = useMemo(
     () => [
@@ -34,6 +40,14 @@ export default function ChangePasswordPage() {
   );
 
   const allRulesValid = checks.every((c) => c.valid);
+
+  if (isLoading || !user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#f4f8f5]">
+        <p className="text-sm text-slate-600">Đang xác thực phiên làm việc...</p>
+      </div>
+    );
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

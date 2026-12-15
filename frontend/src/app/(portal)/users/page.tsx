@@ -36,6 +36,7 @@ export default function UsersAdminPage() {
   const [list, setList] = useState<PaginatedResponse<UserSummary> | null>(null);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<RoleCode | ''>('');
   const [positionFilter, setPositionFilter] = useState<PositionLevel | ''>('');
@@ -68,7 +69,7 @@ export default function UsersAdminPage() {
     try {
       const res = await usersService.getAll({
         page,
-        limit: 15,
+        limit: pageSize,
         search: search.trim() || undefined,
         role: roleFilter || undefined,
         position: positionFilter || undefined,
@@ -83,7 +84,7 @@ export default function UsersAdminPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, search, roleFilter, positionFilter, statusFilter, showError]);
+  }, [page, pageSize, search, roleFilter, positionFilter, statusFilter, showError]);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -402,6 +403,23 @@ export default function UsersAdminPage() {
             { value: 'false', label: 'Đã khóa' },
           ]}
         />
+      </div>
+
+      <div className="flex justify-end">
+        <div className="w-44">
+          <Select
+            label="Số dòng mỗi trang"
+            value={String(pageSize)}
+            onChange={(e) => {
+              setPage(1);
+              setPageSize(Number(e.target.value));
+            }}
+            options={[10, 15, 25, 50].map((size) => ({
+              value: String(size),
+              label: `${size} dòng`,
+            }))}
+          />
+        </div>
       </div>
 
       <DataTable

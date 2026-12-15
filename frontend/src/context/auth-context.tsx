@@ -10,6 +10,7 @@ import React, {
 } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  ApiError,
   clearAccessToken,
   getAccessToken,
   getStoredUserRaw,
@@ -22,6 +23,8 @@ import type { AuthUser } from '@/types/api.types';
 interface AuthContextValue {
   user: AuthUser | null;
   isLoading: boolean;
+  isRefreshingProfile: boolean;
+  hasConnectionError: boolean;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<AuthUser>;
   logout: () => Promise<void>;
@@ -35,6 +38,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isRefreshingProfile, setIsRefreshingProfile] = useState(false);
+  const [hasConnectionError, setHasConnectionError] = useState(false);
 
   const persistUser = useCallback((next: AuthUser | null) => {
     setUser(next);
@@ -43,22 +48,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const handleProfileError = useCallback((error: unknown) => {
+    if (error instanceof ApiError && error.status === 401) {
+      clearAccessToken();
+      setUser(null);
+      setHasConnectionError(false);
+      return;
+    }
+
+    if (
+      error instanceof ApiError &&
+      (error.status === 0 || error.status >= 500 || error.errorCode === 'NETWORK_ERROR')
+    ) {
+      setHasConnectionError(true);
+    }
+  }, []);
+
   const refreshProfile = useCallback(async (): Promise<AuthUser | null> => {
     const token = getAccessToken();
     if (!token) {
       setUser(null);
+      setHasConnectionError(false);
       return null;
     }
+    setIsRefreshingProfile(true);
     try {
       const fresh = await authService.me();
       persistUser(fresh);
+      setHasConnectionError(false);
       return fresh;
-    } catch {
-      clearAccessToken();
-      setUser(null);
+    } catch (error) {
+      handleProfileError(error);
       return null;
+    } finally {
+      setIsRefreshingProfile(false);
     }
-  }, [persistUser]);
+  }, [handleProfileError, persistUser]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -81,23 +106,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         .me()
         .then((fresh) => {
           persistUser(fresh);
+          setHasConnectionError(false);
         })
-        .catch(() => {
-          clearAccessToken();
-          setUser(null);
-        })
+        .catch(handleProfileError)
         .finally(() => {
           setIsLoading(false);
         });
     }, 0);
 
     return () => window.clearTimeout(timer);
-  }, [persistUser]);
+  }, [handleProfileError, persistUser]);
 
   useEffect(() => {
     const handleUnauthorized = () => {
       clearAccessToken();
       setUser(null);
+      setHasConnectionError(false);
       router.replace('/login');
     };
     const handleMustChange = () => {
@@ -117,6 +141,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const res = await authService.login(email, password);
       setAccessToken(res.accessToken);
       persistUser(res.user);
+      setHasConnectionError(false);
       return res.user;
     },
     [persistUser],
@@ -132,6 +157,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       clearAccessToken();
       setUser(null);
+      setHasConnectionError(false);
       router.replace('/login');
     }
   }, [router]);
@@ -140,13 +166,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     () => ({
       user,
       isLoading,
+      isRefreshingProfile,
+      hasConnectionError,
       isAuthenticated: Boolean(user),
       login,
       logout,
       refreshProfile,
       updateLocalUser: persistUser,
     }),
-    [user, isLoading, login, logout, refreshProfile, persistUser],
+    [
+      user,
+      isLoading,
+      isRefreshingProfile,
+      hasConnectionError,
+      login,
+      logout,
+      refreshProfile,
+      persistUser,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
