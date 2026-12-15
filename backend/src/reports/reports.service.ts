@@ -10,6 +10,7 @@ import {
   evaluateCompetency,
   normalizeSkillName,
   POSITION_REQUIRED_SCORES,
+  roundScore,
   type PositionEnum,
 } from '../competency/competency.constants.js';
 import { computeEffectiveStatus } from '../enrollments/enrollment.helpers.js';
@@ -146,6 +147,7 @@ export class ReportsService {
                     course: {
                       select: {
                         skillName: true,
+                        title: true,
                         modules: {
                           where: { deletedAt: null },
                           orderBy: { moduleOrder: 'asc' },
@@ -154,6 +156,21 @@ export class ReportsService {
                       },
                     },
                   },
+                },
+              },
+            },
+          },
+        },
+        courseEnrollments: {
+          select: {
+            course: {
+              select: {
+                skillName: true,
+                title: true,
+                modules: {
+                  where: { deletedAt: null },
+                  orderBy: { moduleOrder: 'asc' },
+                  select: { title: true },
                 },
               },
             },
@@ -170,29 +187,48 @@ export class ReportsService {
       scoreMap.set(row.skillName, Number(row.proficiencyScore));
     }
 
+    const collectCourseSkills = (
+      course: {
+        skillName?: string | null;
+        title?: string | null;
+        modules?: Array<{ title: string }>;
+      } | null,
+      target: Set<string>,
+    ) => {
+      if (!course) return;
+      const courseSkill = course.skillName?.trim();
+      if (courseSkill) {
+        target.add(courseSkill);
+        return;
+      }
+      if (course.modules && course.modules.length > 0) {
+        for (const mod of course.modules) {
+          target.add(normalizeSkillName(mod.title));
+        }
+      } else if (course.title) {
+        target.add(normalizeSkillName(course.title));
+      }
+    };
+
     const expectedSkills = new Set<string>();
     for (const pe of user?.pathEnrollments ?? []) {
       for (const pc of pe.learningPath.pathCourses) {
-        const courseSkill = pc.course.skillName?.trim();
-        if (courseSkill) {
-          expectedSkills.add(courseSkill);
-        } else {
-          for (const mod of pc.course.modules) {
-            expectedSkills.add(normalizeSkillName(mod.title));
-          }
-        }
+        collectCourseSkills(pc.course, expectedSkills);
       }
+    }
+    for (const ce of user?.courseEnrollments ?? []) {
+      collectCourseSkills(ce.course, expectedSkills);
     }
     for (const k of scoreMap.keys()) {
       expectedSkills.add(k);
     }
 
     const competencies = [...expectedSkills].map((skillName) => {
-      const rawScore = scoreMap.get(skillName) ?? 0;
+      const rawScore = scoreMap.has(skillName) ? scoreMap.get(skillName)! : null;
       const evaluation = evaluateCompetency(rawScore, position);
       return {
         skillName,
-        score: Math.round(rawScore * 10) / 10,
+        score: rawScore !== null ? roundScore(rawScore) : null,
         requiredScore: evaluation.requiredScore,
         status: evaluation.status,
         level: evaluation.level,
@@ -200,17 +236,22 @@ export class ReportsService {
       };
     });
 
+    const assessedScores = competencies
+      .map((c) => c.score)
+      .filter((s): s is number => s !== null);
     const avgScore =
-      competencies.length > 0
-        ? Math.round(
-            (competencies.reduce((s, c) => s + c.score, 0) /
-              competencies.length) *
-              10,
-          ) / 10
+      assessedScores.length > 0
+        ? roundScore(
+            assessedScores.reduce((sum, s) => sum + s, 0) /
+              assessedScores.length,
+          )
         : 0;
 
     const passedCount = competencies.filter((c) => c.status === 'PASSED').length;
-    const gapCount = competencies.length - passedCount;
+    const gapCount = competencies.filter((c) => c.status === 'GAP').length;
+    const notAssessedCount = competencies.filter(
+      (c) => c.status === 'NOT_ASSESSED',
+    ).length;
 
     return {
       userId: actor.id,
@@ -222,6 +263,7 @@ export class ReportsService {
       avgScore,
       passedCount,
       gapCount,
+      notAssessedCount,
       competencies,
     };
   }
@@ -624,9 +666,14 @@ export class ReportsService {
 
       skills.forEach((skill, idx) => {
         const comp = compMap.get(skill);
-        rowData[`skill_${idx}`] = comp
-          ? `${comp.score}% (${comp.status})`
-          : '0% (GAP)';
+        const isUnassessed =
+          !comp ||
+          comp.status === 'NOT_ASSESSED' ||
+          comp.score === null ||
+          comp.score === undefined;
+        rowData[`skill_${idx}`] = isUnassessed
+          ? 'Chưa đánh giá (NOT_ASSESSED)'
+          : `${comp.score}% (${comp.status})`;
       });
 
       sheet.addRow(rowData);
@@ -1117,25 +1164,16 @@ export class ReportsService {
   private async getTrainerScopedLearnerIds(
     trainerId: string,
   ): Promise<Set<string>> {
-    const [peRows, ceRows] = await Promise.all([
-      this.prisma.pathEnrollment.findMany({
-        where: { assignedById: trainerId },
-        select: { userId: true },
-      }),
-      this.prisma.courseEnrollment.findMany({
-        where: {
-          OR: [
-            { assignedById: trainerId },
-            { course: { createdById: trainerId } },
-          ],
-        },
-        select: { userId: true },
-      }),
-    ]);
+    const ceRows = await this.prisma.courseEnrollment.findMany({
+      where: {
+        OR: [
+          { assignedById: trainerId },
+          { course: { createdById: trainerId } },
+        ],
+      },
+      select: { userId: true },
+    });
 
-    return new Set([
-      ...peRows.map((r) => r.userId),
-      ...ceRows.map((r) => r.userId),
-    ]);
+    return new Set(ceRows.map((r) => r.userId));
   }
 }

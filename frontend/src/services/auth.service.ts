@@ -1,15 +1,7 @@
 import { apiGet, apiPost, apiPut } from '@/lib/api-client';
-import type {
-  AuthUser,
-  HealthStatusResponse,
-  LoginResponse,
-} from '@/types/api.types';
+import type { AuthUser, LoginResponse } from '@/types/api.types';
 
 export const authService = {
-  getHealth(): Promise<HealthStatusResponse> {
-    return apiGet<HealthStatusResponse>('/health');
-  },
-
   login(email: string, password: string): Promise<LoginResponse> {
     return apiPost<LoginResponse>('/auth/login', { email, password });
   },

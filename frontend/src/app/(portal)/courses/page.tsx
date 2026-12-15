@@ -41,7 +41,6 @@ export default function CoursesManagementPage() {
   const [publishedFilter, setPublishedFilter] = useState<'' | 'true' | 'false'>(
     '',
   );
-  const [onlyMine, setOnlyMine] = useState(false);
 
   // Create Course Modal
   const [createOpen, setCreateOpen] = useState(false);
@@ -69,7 +68,6 @@ export default function CoursesManagementPage() {
         search: search.trim() || undefined,
         isPublished:
           publishedFilter === '' ? '' : publishedFilter === 'true',
-        mine: onlyMine || undefined,
       });
       setList(res);
     } catch (err) {
@@ -80,7 +78,7 @@ export default function CoursesManagementPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, search, publishedFilter, onlyMine, showError]);
+  }, [page, search, publishedFilter, showError]);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -294,7 +292,9 @@ export default function CoursesManagementPage() {
       {/* Minimal Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-          Kho khóa học & Học liệu
+          {user?.role === 'TRAINER'
+            ? 'Khóa học do tôi biên soạn'
+            : 'Kho khóa học & Học liệu'}
         </h1>
         {canCreate && (
           <Button
@@ -346,21 +346,6 @@ export default function CoursesManagementPage() {
                 {tab.label}
               </button>
             ))
-          )}
-
-          {user?.role === 'TRAINER' && (
-            <label className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={onlyMine}
-                onChange={(e) => {
-                  setPage(1);
-                  setOnlyMine(e.target.checked);
-                }}
-                className="accent-[var(--accent)]"
-              />
-              Của tôi
-            </label>
           )}
         </div>
 

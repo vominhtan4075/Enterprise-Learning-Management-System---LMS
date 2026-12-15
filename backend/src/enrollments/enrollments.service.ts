@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma.service.js';
 import { RedisService } from '../common/redis/redis.service.js';
@@ -9,6 +9,7 @@ import { BusinessException } from '../common/exceptions/business.exception.js';
 import { ErrorCode } from '../common/constants/error-codes.js';
 import { paginate } from '../common/utils/pagination.util.js';
 import {
+  CourseStructureChangedEvent,
   DomainEvents,
   EnrollmentCreatedEvent,
 } from '../common/events/domain-events.js';
@@ -30,6 +31,7 @@ import {
 import {
   calculateProgressPercentage,
   computeEffectiveStatus,
+  computeEndOfDayDeadlineVn,
   normalizeAndValidateDeadline,
 } from './enrollment.helpers.js';
 
@@ -160,10 +162,18 @@ export class EnrollmentsService {
     };
 
     const targetCode = positionToCode[user.position];
-    const path = await this.prisma.learningPath.findFirst({
+    let path = await this.prisma.learningPath.findFirst({
       where: { code: targetCode, archivedAt: null },
       select: { id: true, code: true, title: true, estimatedDays: true },
     });
+
+    if (!path) {
+      path = await this.prisma.learningPath.findFirst({
+        where: { targetPosition: user.position, archivedAt: null },
+        orderBy: [{ isMandatory: 'desc' }, { createdAt: 'asc' }],
+        select: { id: true, code: true, title: true, estimatedDays: true },
+      });
+    }
 
     if (!path) {
       this.logger.warn(
@@ -175,7 +185,7 @@ export class EnrollmentsService {
     const deadlineDays =
       this.configService.get<number>('ONBOARDING_DEADLINE_DAYS') ??
       (path.estimatedDays > 0 ? path.estimatedDays : 30);
-    const deadline = new Date(Date.now() + deadlineDays * 86_400_000);
+    const deadline = computeEndOfDayDeadlineVn(deadlineDays);
 
     const created = await this.prisma.$transaction(async (tx) => {
       const enrollment = await tx.pathEnrollment.create({
@@ -412,27 +422,6 @@ export class EnrollmentsService {
     return paginate(pagedData, filtered.length, page, limit);
   }
 
-  async findOne(id: string, actor: AuthenticatedUser) {
-    const now = new Date();
-    const record = await this.findEnrollmentByIdOrThrow(id);
-
-    this.assertReadScope(record.entry, actor);
-
-    const effectiveStatus = computeEffectiveStatus(
-      record.entry.status,
-      record.entry.deadline,
-      now,
-    );
-
-    return {
-      ...record.entry,
-      type: record.type,
-      status: effectiveStatus,
-      progressPercentage: Number(record.entry.progressPercentage),
-      assignedAt: record.entry.createdAt,
-    };
-  }
-
   async updateDeadline(
     id: string,
     dto: UpdateEnrollmentDto,
@@ -603,13 +592,20 @@ export class EnrollmentsService {
 
       const pct = calculateProgressPercentage(totalItems, doneItems);
       const isDone = totalItems > 0 && doneItems >= totalItems;
+      const nextStatus = isDone
+        ? EnrollmentStatus.COMPLETED
+        : ce.status === EnrollmentStatus.COMPLETED
+          ? now > ce.deadline
+            ? EnrollmentStatus.OVERDUE
+            : EnrollmentStatus.IN_PROGRESS
+          : ce.status;
 
       await this.prisma.courseEnrollment.update({
         where: { id: ce.id },
         data: {
           progressPercentage: pct,
-          status: isDone ? EnrollmentStatus.COMPLETED : ce.status,
-          completedAt: isDone ? (ce.completedAt ?? now) : ce.completedAt,
+          status: nextStatus,
+          completedAt: isDone ? (ce.completedAt ?? now) : null,
         },
       });
     }
@@ -619,7 +615,7 @@ export class EnrollmentsService {
       let doneItems = 0;
 
       for (const pc of pe.learningPath.pathCourses) {
-        if (pc.course.deletedAt) continue;
+        if (pc.course.deletedAt || pc.course.isPublished === false) continue;
         for (const mod of pc.course.modules) {
           for (const les of mod.lessons) {
             totalItems++;
@@ -650,6 +646,69 @@ export class EnrollmentsService {
           completedAt: isDone ? (pe.completedAt ?? now) : null,
         },
       });
+    }
+  }
+
+  /**
+   * Tự động tính lại % tiến độ và trạng thái hoàn thành của mọi học viên liên quan
+   * (ghi danh khóa học lẻ hoặc lộ trình hoạt động chứa khóa học) khi cấu trúc học liệu thay đổi.
+   */
+  async refreshCourseEnrollmentsProgress(courseId: string): Promise<void> {
+    const [directEnrollments, pathEnrollments] = await Promise.all([
+      this.prisma.courseEnrollment.findMany({
+        where: { courseId },
+        select: { userId: true },
+      }),
+      this.prisma.pathEnrollment.findMany({
+        where: {
+          learningPath: {
+            archivedAt: null,
+            pathCourses: {
+              some: { courseId },
+            },
+          },
+        },
+        select: { userId: true },
+      }),
+    ]);
+
+    const affectedUserIds = new Set<string>();
+    for (const item of directEnrollments) {
+      affectedUserIds.add(item.userId);
+    }
+    for (const item of pathEnrollments) {
+      affectedUserIds.add(item.userId);
+    }
+
+    if (affectedUserIds.size === 0) {
+      return;
+    }
+
+    for (const userId of affectedUserIds) {
+      await this.refreshUserEnrollmentsProgress(userId);
+    }
+
+    await Promise.all([
+      this.invalidateEnrollmentCaches(),
+      this.redis.delByPattern('lms:dash:*'),
+    ]);
+  }
+
+  @OnEvent(DomainEvents.COURSE_STRUCTURE_CHANGED)
+  async handleCourseStructureChanged(
+    event: CourseStructureChangedEvent,
+  ): Promise<void> {
+    if (!event?.courseId) {
+      return;
+    }
+    try {
+      await this.refreshCourseEnrollmentsProgress(event.courseId);
+    } catch (error) {
+      this.logger.warn(
+        `Không thể đồng bộ lại tiến độ enrollment khi thay đổi học liệu course=${event.courseId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
     }
   }
 
@@ -1204,40 +1263,6 @@ export class EnrollmentsService {
     throw new BusinessException(
       ErrorCode.NOT_FOUND,
       `Không tìm thấy bản ghi giao bài ${id}.`,
-      HttpStatus.NOT_FOUND,
-    );
-  }
-
-  /**
-   * Kiểm tra phạm vi quyền xem Enrollment (Mục 5.3 – trả 404 thay vì 403 nếu ngoài scope để không lộ ID)
-   */
-  private assertReadScope(
-    entry: {
-      userId: string;
-      assignedById: string | null;
-      course?: { createdById?: string | null } | null;
-    },
-    actor: AuthenticatedUser,
-  ): void {
-    if (actor.role === RoleCode.ADMIN || actor.role === RoleCode.HR) {
-      return;
-    }
-
-    if (
-      actor.role === RoleCode.TRAINER &&
-      (entry.assignedById === actor.id ||
-        entry.course?.createdById === actor.id)
-    ) {
-      return;
-    }
-
-    if (actor.role === RoleCode.EMPLOYEE && entry.userId === actor.id) {
-      return;
-    }
-
-    throw new BusinessException(
-      ErrorCode.NOT_FOUND,
-      'Không tìm thấy bản ghi giao bài.',
       HttpStatus.NOT_FOUND,
     );
   }

@@ -23,10 +23,6 @@ export const enrollmentsService = {
     return apiGet<PaginatedResponse<EnrollmentItem>>('/enrollments', params);
   },
 
-  getById(id: string): Promise<EnrollmentItem> {
-    return apiGet<EnrollmentItem>(`/enrollments/${id}`);
-  },
-
   assignCourse(
     payload: AssignCourseEnrollmentPayload,
   ): Promise<BatchAssignResponse> {

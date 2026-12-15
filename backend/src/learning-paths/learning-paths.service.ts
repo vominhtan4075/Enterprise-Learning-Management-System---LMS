@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../prisma.service.js';
 import { RedisService } from '../common/redis/redis.service.js';
+import { calculateProgressPercentage } from '../enrollments/enrollment.helpers.js';
 import { AccessService } from '../progress/access.service.js';
 import { BusinessException } from '../common/exceptions/business.exception.js';
 import { ErrorCode } from '../common/constants/error-codes.js';
@@ -40,7 +41,11 @@ export class LearningPathsService {
 
   async findAll(actor: AuthenticatedUser, query: QueryLearningPathsDto) {
     const scopeKey =
-      actor.role === RoleCode.EMPLOYEE ? `emp:${actor.id}` : 'staff';
+      actor.role === RoleCode.EMPLOYEE
+        ? `emp:${actor.id}`
+        : actor.role === RoleCode.TRAINER
+          ? `trainer:${actor.id}`
+          : 'staff';
     const queryHash = createHash('md5')
       .update(JSON.stringify(query))
       .digest('hex');
@@ -70,6 +75,15 @@ export class LearningPathsService {
       if (actor.role === RoleCode.EMPLOYEE) {
         where.pathEnrollments = {
           some: { userId: actor.id },
+        };
+      } else if (actor.role === RoleCode.TRAINER) {
+        where.pathCourses = {
+          some: {
+            course: {
+              deletedAt: null,
+              createdById: actor.id,
+            },
+          },
         };
       }
 
@@ -153,6 +167,7 @@ export class LearningPathsService {
                 description: true,
                 estimatedHours: true,
                 isPublished: true,
+                createdById: true,
                 deletedAt: true,
                 modules: {
                   where: { deletedAt: null },
@@ -262,6 +277,24 @@ export class LearningPathsService {
           })),
         };
       }
+    }
+
+    if (actor.role === RoleCode.TRAINER) {
+      this.assertTrainerCanViewPath(path, actor.id, idOrCode);
+      return {
+        ...path,
+        pathCourses: path.pathCourses.map((pc) =>
+          pc.course.createdById === actor.id
+            ? pc
+            : {
+                ...pc,
+                course: {
+                  ...pc.course,
+                  modules: [],
+                },
+              },
+        ),
+      };
     }
 
     return path;
@@ -662,10 +695,7 @@ export class LearningPathsService {
       ]);
 
       const doneItems = doneLessons + passedQuizzes.length;
-      const pct =
-        totalItems > 0
-          ? Math.min(100, Math.round((doneItems / totalItems) * 10000) / 100)
-          : 0;
+      const pct = calculateProgressPercentage(totalItems, doneItems);
       const isDone = totalItems > 0 && doneItems >= totalItems;
       const nextStatus = isDone
         ? EnrollmentStatus.COMPLETED
@@ -688,9 +718,37 @@ export class LearningPathsService {
     }
   }
 
-  async validateStructure(idOrCode: string): Promise<PathValidationResult> {
+  async validateStructure(
+    idOrCode: string,
+    actor?: AuthenticatedUser,
+  ): Promise<PathValidationResult> {
     const path = await this.getOrderedStructure(idOrCode);
+    if (actor?.role === RoleCode.TRAINER) {
+      this.assertTrainerCanViewPath(path, actor.id, idOrCode);
+    }
     return validatePathStructure(path);
+  }
+
+  private assertTrainerCanViewPath(
+    path: {
+      pathCourses: Array<{
+        course: { deletedAt: Date | null; createdById?: string };
+      }>;
+    },
+    trainerId: string,
+    idOrCode: string,
+  ): void {
+    const hasOwnCourse = path.pathCourses.some(
+      (pc) =>
+        pc.course.deletedAt === null && pc.course.createdById === trainerId,
+    );
+    if (!hasOwnCourse) {
+      throw new BusinessException(
+        ErrorCode.NOT_FOUND,
+        `Không tìm thấy lộ trình học tập "${idOrCode}".`,
+        HttpStatus.NOT_FOUND,
+      );
+    }
   }
 
   async invalidatePathCaches(): Promise<void> {
@@ -741,6 +799,7 @@ export class LearningPathsService {
         HttpStatus.NOT_FOUND,
       );
     }
+
     return path;
   }
 

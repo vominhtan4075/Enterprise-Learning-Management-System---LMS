@@ -2,6 +2,8 @@ import type { BackendErrorPayload } from '@/types/api.types';
 
 const TOKEN_STORAGE_KEY = 'novatech_lms_access_token';
 const USER_STORAGE_KEY = 'novatech_lms_user';
+const EXPIRES_AT_STORAGE_KEY = 'novatech_lms_expires_at';
+const DEFAULT_SESSION_TTL_MS = 45 * 60 * 1000; // 45 phút
 
 export const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api/v1'
@@ -26,30 +28,89 @@ export class ApiError extends Error {
   }
 }
 
+function decodeJwtExpiryMs(token: string): number | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+    const payload = JSON.parse(window.atob(padded)) as { exp?: unknown };
+    if (typeof payload.exp === 'number' && Number.isFinite(payload.exp)) {
+      return payload.exp * 1000;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function purgeLegacyLocalStorage(): void {
+  try {
+    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+    window.localStorage.removeItem(USER_STORAGE_KEY);
+    window.localStorage.removeItem(EXPIRES_AT_STORAGE_KEY);
+  } catch {
+    // ignore storage access errors
+  }
+}
+
+export function getSessionExpiryMs(): number | null {
+  if (typeof window === 'undefined') return null;
+  const raw = window.sessionStorage.getItem(EXPIRES_AT_STORAGE_KEY);
+  if (raw) {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return parsed;
+    }
+  }
+  const token = window.sessionStorage.getItem(TOKEN_STORAGE_KEY);
+  return token ? decodeJwtExpiryMs(token) : null;
+}
+
 export function getAccessToken(): string | null {
   if (typeof window === 'undefined') return null;
-  return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+  purgeLegacyLocalStorage();
+  const token = window.sessionStorage.getItem(TOKEN_STORAGE_KEY);
+  if (!token) return null;
+
+  const expiresAt = getSessionExpiryMs();
+  if (expiresAt !== null && Date.now() >= expiresAt) {
+    clearAccessToken();
+    return null;
+  }
+  return token;
 }
 
 export function setAccessToken(token: string): void {
   if (typeof window === 'undefined') return;
-  window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  purgeLegacyLocalStorage();
+  const jwtExp = decodeJwtExpiryMs(token);
+  const maxSessionExp = Date.now() + DEFAULT_SESSION_TTL_MS;
+  const effectiveExp =
+    jwtExp !== null ? Math.min(jwtExp, maxSessionExp) : maxSessionExp;
+
+  window.sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+  window.sessionStorage.setItem(EXPIRES_AT_STORAGE_KEY, String(effectiveExp));
 }
 
 export function clearAccessToken(): void {
   if (typeof window === 'undefined') return;
-  window.localStorage.removeItem(TOKEN_STORAGE_KEY);
-  window.localStorage.removeItem(USER_STORAGE_KEY);
+  purgeLegacyLocalStorage();
+  window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+  window.sessionStorage.removeItem(USER_STORAGE_KEY);
+  window.sessionStorage.removeItem(EXPIRES_AT_STORAGE_KEY);
 }
 
 export function getStoredUserRaw(): string | null {
   if (typeof window === 'undefined') return null;
-  return window.localStorage.getItem(USER_STORAGE_KEY);
+  if (!getAccessToken()) return null;
+  return window.sessionStorage.getItem(USER_STORAGE_KEY);
 }
 
 export function setStoredUserRaw(json: string): void {
   if (typeof window === 'undefined') return;
-  window.localStorage.setItem(USER_STORAGE_KEY, json);
+  purgeLegacyLocalStorage();
+  window.sessionStorage.setItem(USER_STORAGE_KEY, json);
 }
 
 type QueryParams = Record<

@@ -43,10 +43,6 @@ export const usersService = {
     return res;
   },
 
-  getById(id: string): Promise<UserSummary> {
-    return apiGet<UserSummary>(`/users/${id}`);
-  },
-
   create(payload: CreateUserPayload): Promise<UserSummary> {
     return apiPost<UserSummary>('/users', payload);
   },
