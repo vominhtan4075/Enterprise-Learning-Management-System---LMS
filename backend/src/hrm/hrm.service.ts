@@ -10,6 +10,7 @@ import {
   computeEffectiveStatus,
   computeEndOfDayDeadlineVn,
 } from '../enrollments/enrollment.helpers.js';
+import { formatVnDate } from '../notifications/reminder.helper.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   EnrollmentSource,
@@ -940,7 +941,7 @@ export class HrmService {
               userId,
               type: NotificationType.ENROLLMENT_ASSIGNED,
               title: `Lộ trình đào tạo: ${matchedPath.title}`,
-              body: `Bạn đã được gán lộ trình "${matchedPath.title}" từ đồng bộ HRM với hạn hoàn thành ${deadline.toISOString().slice(0, 10)}.`,
+              body: `Bạn đã được gán lộ trình "${matchedPath.title}" từ đồng bộ HRM với hạn hoàn thành ${formatVnDate(deadline)}.`,
               refType: 'path',
               refId: matchedPath.id,
               dedupeKey: `enroll:path:${matchedPath.id}:${userId}`,

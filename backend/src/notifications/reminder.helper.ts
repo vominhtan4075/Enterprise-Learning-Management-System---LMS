@@ -13,7 +13,7 @@ function toVnDayIndex(date: Date): number {
 /**
  * Trả về chuỗi ngày YYYY-MM-DD theo múi giờ Asia/Ho_Chi_Minh (UTC+7).
  */
-function formatVnDate(date: Date): string {
+export function formatVnDate(date: Date): string {
   return new Date(date.getTime() + VN_OFFSET_MS).toISOString().slice(0, 10);
 }
 

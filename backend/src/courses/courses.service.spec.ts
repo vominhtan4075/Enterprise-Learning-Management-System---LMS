@@ -210,7 +210,7 @@ describe('CoursesService (WP5 – 5.1 Course)', () => {
   });
 
   describe('findOne() cho EMPLOYEE', () => {
-    it('EMPLOYEE xem khóa học chưa được giao -> 404 NOT_FOUND', async () => {
+    it('EMPLOYEE xem khóa học chưa được giao -> 403 NOT_ENROLLED', async () => {
       prismaMock.course.findFirst.mockResolvedValue({
         id: 'c-1',
         isPublished: true,
@@ -222,8 +222,8 @@ describe('CoursesService (WP5 – 5.1 Course)', () => {
       await expect(
         service.findOne('c-1', employeeUser),
       ).rejects.toMatchObject({
-        errorCode: 'NOT_FOUND',
-        status: 404,
+        errorCode: 'NOT_ENROLLED',
+        status: 403,
       });
     });
 

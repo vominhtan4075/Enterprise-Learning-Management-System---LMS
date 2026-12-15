@@ -313,14 +313,14 @@ describe('WP6 – LearningPaths & PathStructureValidator', () => {
       expect(res.stepOrder).toBe(2);
     });
 
-    it('EMPLOYEE xem lộ trình chưa được giao -> 404 NOT_FOUND', async () => {
+    it('EMPLOYEE xem lộ trình chưa được giao -> 403 NOT_ENROLLED', async () => {
       prismaMock.pathEnrollment.count.mockResolvedValue(0 as never);
 
       await expect(
         service.findOne('path-fresher-java', employeeUser),
       ).rejects.toMatchObject({
-        errorCode: 'NOT_FOUND',
-        status: 404,
+        errorCode: 'NOT_ENROLLED',
+        status: 403,
       });
     });
 

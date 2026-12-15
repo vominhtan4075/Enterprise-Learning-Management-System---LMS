@@ -96,6 +96,7 @@ export class LearningPathsController {
     description: 'ID hoặc mã code của lộ trình (VD: path-fresher-java)',
   })
   @ApiResponse({ status: 200, description: 'Cấu trúc chi tiết lộ trình' })
+  @ApiResponse({ status: 403, description: 'Chưa ghi danh vào lộ trình học tập (NOT_ENROLLED)' })
   @ApiResponse({ status: 404, description: 'Không tìm thấy lộ trình' })
   findOne(
     @Param('id') idOrCode: string,

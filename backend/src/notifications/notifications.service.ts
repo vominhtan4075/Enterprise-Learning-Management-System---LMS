@@ -22,6 +22,7 @@ import { QueryNotificationsDto } from './dto/notification.dto.js';
 import {
   buildReminderDedupeKey,
   calcReminderKind,
+  formatVnDate,
 } from './reminder.helper.js';
 
 @Injectable()
@@ -181,7 +182,7 @@ export class NotificationsService {
             userId: item.user.id,
             type: NotificationType.ENROLLMENT_OVERDUE,
             title: `Quá hạn hoàn thành: ${item.targetTitle}`,
-            body: `Nội dung đào tạo "${item.targetTitle}" đã quá hạn chót (${item.deadline.toISOString().slice(0, 10)}). Vui lòng hoàn thành sớm hoặc liên hệ HR/Trainer.`,
+            body: `Nội dung đào tạo "${item.targetTitle}" đã quá hạn chót (${formatVnDate(item.deadline)}). Vui lòng hoàn thành sớm hoặc liên hệ HR/Trainer.`,
             refType: item.refType,
             refId: item.targetId,
             dedupeKey: learnerKey,
@@ -193,7 +194,7 @@ export class NotificationsService {
             userId: item.assignedBy.id,
             type: NotificationType.ENROLLMENT_OVERDUE,
             title: `Học viên quá hạn: ${item.user.fullName}`,
-            body: `Học viên ${item.user.fullName} (${item.user.email}) đã quá hạn hoàn thành "${item.targetTitle}" (Hạn: ${item.deadline.toISOString().slice(0, 10)}).`,
+            body: `Học viên ${item.user.fullName} (${item.user.email}) đã quá hạn hoàn thành "${item.targetTitle}" (Hạn: ${formatVnDate(item.deadline)}).`,
             refType: item.refType,
             refId: item.targetId,
             dedupeKey: buildReminderDedupeKey(
@@ -215,7 +216,7 @@ export class NotificationsService {
           await this.mailService.sendMailSafe({
             to: item.user.email,
             subject: `[NovaTech LMS] Cảnh báo quá hạn đào tạo: ${item.targetTitle}`,
-            text: `Xin chào ${item.user.fullName},\nNội dung "${item.targetTitle}" đã quá hạn hoàn thành (${item.deadline.toISOString().slice(0, 10)}).`,
+            text: `Xin chào ${item.user.fullName},\nNội dung "${item.targetTitle}" đã quá hạn hoàn thành (${formatVnDate(item.deadline)}).`,
           });
         }
       } else {
@@ -237,7 +238,7 @@ export class NotificationsService {
               userId: item.user.id,
               type: NotificationType.DEADLINE_REMINDER,
               title: `Nhắc hạn đào tạo (${labelMap[reminderKind]}): ${item.targetTitle}`,
-              body: `Nội dung đào tạo "${item.targetTitle}" sẽ ${labelMap[reminderKind]} (Hạn chót: ${item.deadline.toISOString().slice(0, 10)}).`,
+              body: `Nội dung đào tạo "${item.targetTitle}" sẽ ${labelMap[reminderKind]} (Hạn chót: ${formatVnDate(item.deadline)}).`,
               refType: item.refType,
               refId: item.targetId,
               dedupeKey,
@@ -251,7 +252,7 @@ export class NotificationsService {
           await this.mailService.sendMailSafe({
             to: item.user.email,
             subject: `[NovaTech LMS] Nhắc hạn đào tạo (${labelMap[reminderKind]}): ${item.targetTitle}`,
-            text: `Xin chào ${item.user.fullName},\nNội dung "${item.targetTitle}" của bạn ${labelMap[reminderKind]} (Hạn: ${item.deadline.toISOString().slice(0, 10)}).`,
+            text: `Xin chào ${item.user.fullName},\nNội dung "${item.targetTitle}" của bạn ${labelMap[reminderKind]} (Hạn: ${formatVnDate(item.deadline)}).`,
           });
         }
       }
@@ -279,7 +280,7 @@ export class NotificationsService {
         await this.mailService.sendMailSafe({
           to: u.email,
           subject: `[NovaTech LMS] Nội dung đào tạo mới: ${event.targetTitle}`,
-          text: `Xin chào ${u.fullName},\nBạn vừa được giao ${event.targetType === 'PATH' ? 'Lộ trình học tập' : 'Khóa học'} "${event.targetTitle}".\nHạn hoàn thành: ${event.deadline.toISOString().slice(0, 10)}.`,
+          text: `Xin chào ${u.fullName},\nBạn vừa được giao ${event.targetType === 'PATH' ? 'Lộ trình học tập' : 'Khóa học'} "${event.targetTitle}".\nHạn hoàn thành: ${formatVnDate(event.deadline)}.`,
         });
       }
     } catch (err) {
