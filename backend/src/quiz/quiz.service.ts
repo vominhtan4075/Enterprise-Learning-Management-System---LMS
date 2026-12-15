@@ -6,6 +6,7 @@ import {
   StreamableFile,
 } from '@nestjs/common';
 import ExcelJS from 'exceljs';
+import { randomBytes } from 'node:crypto';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma.service.js';
 import { AccessService } from '../progress/access.service.js';
@@ -69,6 +70,45 @@ const EXCEL_OPTION_KEYS = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
 @Injectable()
 export class QuizService {
   private readonly localActiveSessions = new Map<string, ActiveQuizSession>();
+  private lastQuestionIdTimestampMs = 0;
+  private lastQuestionIdSeq = 0;
+
+  /**
+   * Sinh UUID v7 tuần tự theo thời gian (RFC 9562) cho Question.id:
+   * - Giữ chuẩn định dạng UUID 36 ký tự (không cần đổi DB schema).
+   * - Đảm bảo orderBy: { id: 'asc' } luôn giữ đúng thứ tự tạo / thứ tự dòng import Excel (1..N)
+   *   và tuyệt đối không bị nhảy câu xuống cuối đề khi chỉnh sửa nội dung (ST-01).
+   */
+  private generateOrderedQuestionId(): string {
+    let tsMs = Date.now();
+    if (tsMs === this.lastQuestionIdTimestampMs) {
+      this.lastQuestionIdSeq += 1;
+      if (this.lastQuestionIdSeq > 0xfff) {
+        tsMs += 1;
+        this.lastQuestionIdTimestampMs = tsMs;
+        this.lastQuestionIdSeq = 0;
+      }
+    } else if (tsMs < this.lastQuestionIdTimestampMs) {
+      tsMs = this.lastQuestionIdTimestampMs;
+      this.lastQuestionIdSeq += 1;
+      if (this.lastQuestionIdSeq > 0xfff) {
+        tsMs += 1;
+        this.lastQuestionIdTimestampMs = tsMs;
+        this.lastQuestionIdSeq = 0;
+      }
+    } else {
+      this.lastQuestionIdTimestampMs = tsMs;
+      this.lastQuestionIdSeq = 0;
+    }
+
+    const tsHex = BigInt(tsMs).toString(16).padStart(12, '0');
+    const seqHex = this.lastQuestionIdSeq.toString(16).padStart(3, '0');
+    const rand = randomBytes(8);
+    rand[0] = (rand[0] & 0x3f) | 0x80; // RFC 9562 variant 10xx
+    const randHex = rand.toString('hex');
+
+    return `${tsHex.slice(0, 8)}-${tsHex.slice(8, 12)}-7${seqHex}-${randHex.slice(0, 4)}-${randHex.slice(4, 16)}`;
+  }
 
   constructor(
     private prisma: PrismaService,
@@ -346,6 +386,7 @@ export class QuizService {
 
     const created = await this.prisma.question.create({
       data: {
+        id: this.generateOrderedQuestionId(),
         quizId,
         questionText: dto.questionText.trim(),
         options: normalizedOptions as unknown as Prisma.InputJsonValue,
@@ -775,6 +816,7 @@ export class QuizService {
       if (typeof tx.question?.createMany === 'function') {
         await tx.question.createMany({
           data: validRows.map((item) => ({
+            id: this.generateOrderedQuestionId(),
             quizId,
             questionText: item.questionText,
             options: item.options as unknown as Prisma.InputJsonValue,
@@ -788,6 +830,7 @@ export class QuizService {
         for (const item of validRows) {
           await tx.question.create({
             data: {
+              id: this.generateOrderedQuestionId(),
               quizId,
               questionText: item.questionText,
               options: item.options as unknown as Prisma.InputJsonValue,
@@ -843,7 +886,7 @@ export class QuizService {
         },
         questions: {
           where: { deletedAt: null },
-          orderBy: { updatedAt: 'asc' },
+          orderBy: { id: 'asc' },
           include: {
             relatedLesson: {
               select: { id: true, title: true, lessonOrder: true },
@@ -1242,7 +1285,16 @@ export class QuizService {
 
     if (!lastAttempt)
       throw new NotFoundException('Không tìm thấy lịch sử làm bài.');
-    if (lastAttempt.isPassed) {
+
+    const passedAttemptCount =
+      !lastAttempt.isPassed &&
+      typeof this.prisma.quizAttempt?.count === 'function'
+        ? ((await this.prisma.quizAttempt.count({
+            where: { quizId, userId, isPassed: true },
+          })) ?? 0)
+        : 0;
+
+    if (lastAttempt.isPassed || passedAttemptCount > 0) {
       return {
         message: 'Bạn đã hoàn thành bài kiểm tra này.',
         suggestedLessons: [],
@@ -1279,11 +1331,12 @@ export class QuizService {
       ? this.evaluateAnswers(quiz, savedAnswers).suggestedLessons
       : [];
 
+    const passingScore = Number(quiz?.passingScore ?? 70);
+
     return {
       quizId,
       lastAttemptScore: lastAttempt.score,
-      message:
-        'Bạn chưa đạt điểm chuẩn 70%. Hệ thống đã ghi nhận lượt thi hỏng và kích hoạt chế độ thi lại.',
+      message: `Bạn chưa đạt điểm chuẩn ${passingScore}%. Hệ thống đã ghi nhận lượt thi chưa đạt và kích hoạt chế độ thi lại.`,
       suggestedLessons,
     };
   }
