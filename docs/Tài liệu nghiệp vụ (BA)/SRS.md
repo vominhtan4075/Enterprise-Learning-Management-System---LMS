@@ -5,7 +5,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản | 1.0 — bản cơ sở theo hiện trạng repository |
-| Ngày lập | 10/12/2026 (Cập nhật đồng bộ mã nguồn: 14/12/2026 @ `de37957`) |
+| Ngày lập | 10/12/2026 (Cập nhật đồng bộ mã nguồn: 15/12/2026 @ `924c455`, PR #68) |
 | Mã dự án | DT02 |
 | Trạng thái | Bản nháp cần chủ sở hữu nghiệp vụ xác nhận các điểm mở |
 | Căn cứ | Mã nguồn frontend/backend, Prisma schema, API guide, README, E2E tests và tài liệu dự án trong `doc/` |
@@ -28,7 +28,7 @@ Hệ thống cung cấp cổng web và REST API để:
 
 Phạm vi hiện tại không chứng minh có tích hợp với một HRM sản xuất thực tế, hệ thống thanh toán, lớp học trực tuyến đồng bộ hoặc ứng dụng di động riêng.
 
-Các tài liệu đầu vào đặt mục tiêu dữ liệu MVP tối thiểu là 20 khóa học, 100 tài khoản, 200 câu hỏi và 5 lộ trình. Seed hiện kiểm tra 100 người dùng, 20 khóa học, 5 lộ trình và 230 câu hỏi; đây là tiêu chí dữ liệu seed, chưa phải bằng chứng về chất lượng nội dung triển khai hay năng lực tải. Tài liệu cũng chưa thống nhất ngân hàng câu hỏi chỉ gồm MCQ hay có thêm câu tự luận ngắn.
+Các tài liệu đầu vào đặt mục tiêu dữ liệu MVP tối thiểu là 20 khóa học, 100 tài khoản, 200 câu hỏi và 5 lộ trình. Seed hiện kiểm tra 100 người dùng, 20 khóa học, 5 lộ trình và 230 câu hỏi; đây là tiêu chí dữ liệu seed, chưa phải bằng chứng về chất lượng nội dung triển khai hay năng lực tải. Về dạng câu hỏi, **MVP v1.0 đã chốt chỉ hỗ trợ trắc nghiệm 1 đáp án đúng (MCQ từ 2–6 lựa chọn A–F)**; câu tự luận ngắn chuyển sang Phase 2 (`DEC-QUIZ-01`).
 
 ### 1.3 Thuật ngữ
 
@@ -127,7 +127,7 @@ Mức ưu tiên: **Cao** = thiết yếu cho luồng LMS; **Trung bình** = hỗ
 | ID | Yêu cầu | Vai trò | Ưu tiên |
 |---|---|---|---|
 | FR-040 | TRAINER (trong phạm vi khóa sở hữu) và ADMIN phải tạo/cấu hình quiz gắn với học phần, đặt điểm đạt, thời gian làm bài, số lượt tối đa và trạng thái xuất bản. | TRAINER, ADMIN | Cao |
-| FR-041 | Người biên soạn phải quản lý câu hỏi trắc nghiệm gồm nội dung, 2–6 phương án, đáp án đúng, giải thích, kỹ năng và bài học liên quan; hỗ trợ nhập câu hỏi từ Excel theo mẫu. | TRAINER, ADMIN | Cao |
+| FR-041 | Người biên soạn phải quản lý câu hỏi trắc nghiệm 1 đáp án đúng (MCQ) gồm nội dung, 2–6 phương án (`A–F`), đáp án đúng và giải thích (nhãn kỹ năng đánh giá kế thừa từ `Course.skillName`); hỗ trợ nhập câu hỏi từ Excel theo mẫu (`append`/`replace`). | TRAINER, ADMIN | Cao |
 | FR-042 | Học viên được phép làm bài phải xem câu hỏi và lựa chọn nhưng không được nhận đáp án đúng hoặc lời giải trước khi nộp. | EMPLOYEE | Cao |
 | FR-043 | Hệ thống phải chấm điểm, xác định đạt/không đạt, ghi lại lượt thi và số lượt còn lại; không cho nộp vượt quá số lượt tối đa. | EMPLOYEE | Cao |
 | FR-044 | Nếu cấu hình thời gian làm bài (`timeLimitMin`), hệ thống phải khởi tạo/khôi phục phiên làm bài phía server (`POST /quizzes/:id/start`), hiển thị đồng hồ đếm ngược, giữ đáp án/timer khi tải lại trang (F5) và tự nộp khi hết giờ. | EMPLOYEE | Cao |
@@ -165,13 +165,13 @@ Mức ưu tiên: **Cao** = thiết yếu cho luồng LMS; **Trung bình** = hỗ
 
 | ID | Quy tắc |
 |---|---|
-| BR-01 | Điểm đạt quiz mặc định/tối thiểu hiện được cấu hình là 70%; quiz cho phép cấu hình điểm đạt trong khoảng 70–100%. |
+| BR-01 | Điểm đạt quiz mặc định là 70%; cấu hình trực tiếp trên từng đề trong khoảng 70–100% (`QUIZ_PASS_MIN` đã gỡ khỏi `env.validation.ts`). Học viên được phép thi lại cải thiện `bestScore` miễn còn lượt (`DEC-QUIZ-02`). |
 | BR-02 | Hệ thống có cơ chế mở khóa tuần tự và trả lỗi `BR02_LOCK_CONSTRAINT` khi học viên truy cập nội dung hoặc quiz bị khóa. Giá trị `STRICT_LESSON_ORDER` hiện có thể cấu hình; cần xác nhận cách bật trong từng môi trường. |
-| BR-03 | Câu hỏi có thể liên kết với bài học; khi học viên không đạt, hệ thống trả gợi ý bài học liên quan để ôn tập. |
-| BR-04 | Số lượt thi bị giới hạn bởi `maxAttempts`; giá trị mặc định trong schema là 3. |
-| BR-05 | Ngưỡng năng lực theo vị trí được tài liệu hóa: INTERN 60%, FRESHER 70%, JUNIOR 75%, SENIOR 85%, LEAD 90%. |
+| BR-03 | Khi học viên không đạt, tầng API trả gợi ý bài học theo `relatedLessonId` của câu sai (fallback bài đầu module), còn tầng UI lớp học hiển thị danh sách bài giảng của học phần vừa trượt để ôn tập nhanh (`DEC-QUIZ-04`). |
+| BR-04 | Số lượt thi bị giới hạn bởi `maxAttempts`; giá trị mặc định trong schema là 3 (cấu hình 1–20). |
+| BR-05 | Ngưỡng năng lực theo vị trí được tài liệu hóa: INTERN 60%, FRESHER 70%, JUNIOR 75%, SENIOR 85%, LEAD 90%. Lưu ý: Ma trận năng lực tính theo `bestScore` của học viên, còn Báo cáo điểm Quiz tính theo lượt thi (`Attempt-based`). |
 | BR-06 | Trạng thái ghi danh gồm IN_PROGRESS, COMPLETED và OVERDUE. |
-| BR-07 | Quiz hỗ trợ loại MODULE và FINAL; mỗi học phần có tối đa một quiz theo API guide. |
+| BR-07 | Mỗi học phần có tối đa một quiz (`1-1`). Trong MVP v1.0, hệ thống đối xử đồng nhất mọi quiz theo cấp học phần (học phần cuối lộ trình bắt buộc có quiz published; tách riêng `FINAL` & `FINAL_FAILED_ALERT` dời sang Phase 2 theo `DEC-QUIZ-03`). |
 | BR-08 | Nội dung học liệu hỗ trợ VIDEO, PDF và MARKDOWN; upload PDF giới hạn 20 MB và backend kiểm tra định dạng PDF. |
 | BR-09 | API dùng JWT và RBAC; backend áp dụng giới hạn tốc độ toàn cục cấu hình 200 yêu cầu mỗi 60 giây. |
 | BR-10 | Cấp bậc, vai trò và nguồn ghi danh được giới hạn bởi các enum tương ứng trong dữ liệu. |
@@ -258,7 +258,7 @@ Quyền cụ thể phải được quyết định bởi backend; bảng này l�
 6. **Nhắc hạn:** cần xác nhận múi giờ, thời điểm gửi, kênh gửi (trong ứng dụng/email), chống gửi trùng và cách xử lý ngày nghỉ. Cấu hình hiện có cron mặc định 08:00 `Asia/Ho_Chi_Minh`; API guide mô tả mốc D-3/D-1/D-0.
 7. **Tiêu chí vận hành production:** cần đặt mục tiêu hiệu năng, tải đồng thời, uptime, sao lưu/khôi phục, lưu trữ dữ liệu và trình duyệt được hỗ trợ.
 8. **Các vai trò xem trước:** cần chốt liệu HR/ADMIN/TRAINER có chỉ được xem nội dung/quiz hay có quyền truy cập toàn bộ file và đáp án cho mọi khóa.
-9. **Dạng câu hỏi MVP:** tài liệu kỹ thuật mô tả 200 câu MCQ; roadmap lại nêu MCQ và tự luận ngắn. DTO submit có trường `answer`, nhưng logic chấm điểm hiện đối chiếu `selectedOption` với `correctAnswer`. Cần xác nhận tự luận ngắn có thuộc scope và cách chấm hay không.
+9. **Dạng câu hỏi MVP (`Đã chốt — DEC-QUIZ-01`):** Chốt MVP v1.0 chỉ hỗ trợ trắc nghiệm 1 đáp án đúng (MCQ từ `2–6` lựa chọn `A–F`); dạng nhiều đáp án đúng và tự luận ngắn chuyển sang ngoài phạm vi MVP (Phase 2). Chi tiết xem [QUIZ-STATUS-AND-DECISIONS.md](./QUIZ-STATUS-AND-DECISIONS.md).
 10. **Bảo vệ tài liệu đào tạo:** tài liệu kỹ thuật yêu cầu mã hóa dữ liệu nhạy cảm, gồm tài liệu nội bộ; cần xác định mã hóa ở tầng lưu trữ hay ứng dụng và yêu cầu quản lý khóa. Hiện file service ghi PDF trực tiếp vào thư mục upload; cần xác nhận thêm cấu hình mã hóa ở hạ tầng lưu trữ.
 11. **Chuẩn API:** tài liệu kỹ thuật ghi OpenAPI v4, trong khi API contract ghi OpenAPI 3.0.3. Cần thống nhất phiên bản và lấy Swagger được sinh từ backend làm hợp đồng triển khai.
 

@@ -1,7 +1,7 @@
 # BÁO CÁO TỔNG HỢP HIỆN TRẠNG TRIỂN KHAI HỆ THỐNG (SYSTEM IMPLEMENTATION SUMMARY)
 **Dự án:** Hệ thống Quản lý Đào tạo Nội bộ & Đánh giá Năng lực Nhân sự — **Corporate LMS NovaTech**  
 **Mục đích tài liệu:** Cung cấp hiện trạng nghiệp vụ và kỹ thuật **chính xác 100% theo mã nguồn thực tế** (Backend NestJS + Prisma PostgreSQL/pgvector + Redis & Frontend Next.js) để Business Analyst (BA) và QA đối chiếu thiết kế Test Case (API Testing & UI/E2E Testing).  
-**Ngày trích xuất mã nguồn:** 14/12/2026 (nhánh `develop` @ commit `de37957`)
+**Ngày trích xuất mã nguồn:** 14/12/2026 (cập nhật đồng bộ tới 15/12/2026 — nhánh `develop` @ commit `924c455`, PR #68)
 
 ---
 

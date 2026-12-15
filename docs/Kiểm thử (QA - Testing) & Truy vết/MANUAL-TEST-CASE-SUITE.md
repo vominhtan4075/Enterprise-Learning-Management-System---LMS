@@ -359,7 +359,7 @@ browser log hoặc console và dữ liệu test.
   2. Mở trực tiếp URL hoặc gọi API tương ứng bằng Employee.
 - **Kết quả mong đợi:** Backend/UI chặn truy cập, không hiển thị nội dung bảo vệ:
   API `courses`/`lessons`/`quizzes`/`files` chưa ghi danh đồng nhất trả `403 NOT_ENROLLED`
-  *(đã chốt đồng nhất `403 NOT_ENROLLED` — đang chờ BE cập nhật `GET /courses/:id` ở `BUG-BE-03`)*.
+  *(đã chốt và sửa BE đồng nhất `403 NOT_ENROLLED` tại PR #68 @ `924c455`, đóng `BUG-BE-03`)*.
 
 ### MT-025 — Gia hạn và hủy enrollment
 
@@ -383,10 +383,10 @@ browser log hoặc console và dữ liệu test.
   1. Mở course builder.
   2. Tạo quiz gắn với module.
   3. Nhập passing score, time limit và số lượt.
-  4. Thêm câu hỏi với 2–6 phương án, đáp án đúng, giải thích và skill.
+  4. Thêm câu hỏi MCQ (2–6 phương án `A–F`), đáp án đúng và giải thích *(nhãn kỹ năng đánh giá kế thừa tự động từ `Course.skillName`)*.
   5. Lưu/publish quiz.
-- **Kết quả mong đợi:** Quiz/câu hỏi hợp lệ được lưu; giá trị ngoài phạm vi bị từ
-  chối; quiz không publish khi TRAINER chưa có câu active.
+- **Kết quả mong đợi:** Quiz/câu hỏi hợp lệ được lưu; giá trị ngoài phạm vi (`passingScore` ngoài `70–100%`, `maxAttempts` ngoài `1–20`) bị từ
+  chối; cả `TRAINER` và `ADMIN` đều bị chặn `422` khi publish quiz chưa có câu active (`DEC-QUIZ-05`).
 
 ### MT-027 — Không tạo quiz trùng trong cùng module
 
@@ -419,9 +419,7 @@ browser log hoặc console và dữ liệu test.
   3. Kiểm tra điểm, trạng thái và bài ôn tập gợi ý.
   4. Thi lại với đáp án đạt.
   5. Kiểm tra trạng thái progress.
-- **Kết quả mong đợi:** Điểm thấp hơn passing score trả `isPassed=false` và có bài
-  ôn tập; điểm đạt trả `isPassed=true`, cập nhật tiến độ/năng lực và danh sách gợi ý
-  rỗng hoặc không bắt buộc.
+- **Kết quả mong đợi:** Điểm thấp hơn passing score trả `isPassed=false`, API trả `suggestedLessons` (`relatedLessonId` / fallback bài đầu module) và UI lớp học hiển thị danh sách bài giảng học phần để ôn tập (`DEC-QUIZ-04`); điểm đạt trả `isPassed=true`, cập nhật tiến độ/năng lực (`bestScore`) và danh sách gợi ý rỗng. Nếu còn lượt sau khi đạt, học viên vẫn được phép làm lại cải thiện điểm (`DEC-QUIZ-02`).
 
 ### MT-030 — Giới hạn lượt thi
 
@@ -442,9 +440,7 @@ browser log hoặc console và dữ liệu test.
   2. Chọn đáp án.
   3. Chờ hết giờ.
   4. Làm quiz khác, chọn đáp án rồi bấm F5.
-- **Kết quả mong đợi:** Khi hết giờ, hệ thống xử lý nộp theo policy đã chốt; F5
-  không xóa đáp án đã chọn hoặc reset timer trong phạm vi chờ phê duyệt. Trường hợp
-  F5 chưa hoạt động phải ghi **BLOCKED/FAIL theo yêu cầu nghiệp vụ**, không pass nhầm.
+- **Kết quả mong đợi:** Khi mở đề có `timeLimitMin`, gọi `POST /quizzes/:id/start` cố định mốc giờ phía server; nhấn F5 khôi phục nguyên vẹn đáp án đã chọn, cờ đánh dấu và đồng hồ tiếp tục đếm lùi (không reset); khi đồng hồ chạm `00:00`, trình duyệt tự động nộp bài (`auto-submit`), và nếu nộp quá hạn server (+ `15s` ân hạn) hệ thống ghi `1` lượt `EXPIRED` (`0%`) và trả `422`.
 
 ## 7. Thông báo, báo cáo và năng lực
 

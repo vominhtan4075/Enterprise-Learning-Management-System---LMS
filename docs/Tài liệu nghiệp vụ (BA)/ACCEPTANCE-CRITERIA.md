@@ -63,10 +63,10 @@ Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 14
 | ID | Tiêu chí nghiệm thu | Trạng thái |
 |---|---|---|
 | AC-UC05-01 | **Given** module đã có quiz, **When** tạo quiz thứ hai cho cùng module, **Then** API từ chối do quan hệ một quiz trên mỗi module. | Đang triển khai |
-| AC-UC05-02 | **Given** TRAINER xuất bản quiz chưa có câu hỏi active, **When** yêu cầu publish, **Then** API từ chối; quiz có ít nhất một câu active mới đủ điều kiện theo luồng TRAINER. | Đang triển khai |
-| AC-UC05-03 | **Given** học viên xem quiz trước khi nộp, **When** lấy chi tiết quiz, **Then** dữ liệu không chứa `correctAnswer` hoặc `explanation`. | Đang triển khai |
-| AC-UC05-04 | **Given** cấu hình quiz, **When** lưu `passingScore` ngoài 70–100 hoặc `maxAttempts` ngoài 1–20, **Then** backend từ chối validation. | Đang triển khai |
-| AC-UC05-05 | **Given** ADMIN publish quiz chưa có câu active, **When** lưu quiz, **Then** hành vi hiện tại khác luồng TRAINER; cần xác nhận có yêu cầu cùng áp dụng điều kiện câu hỏi active cho ADMIN hay không. | Cần xác nhận |
+| AC-UC05-02 | **Given** TRAINER hoặc ADMIN xuất bản quiz chưa có câu hỏi active, **When** yêu cầu publish, **Then** API từ chối (`422 UNPROCESSABLE_ENTITY`); quiz phải có ít nhất một câu active mới đủ điều kiện xuất bản (`DEC-QUIZ-05`). | Đã chốt & triển khai |
+| AC-UC05-03 | **Given** học viên (hoặc HR) xem quiz trước khi nộp, **When** lấy chi tiết quiz, **Then** dữ liệu không chứa `correctAnswer` hoặc `explanation`. | Đã triển khai |
+| AC-UC05-04 | **Given** cấu hình quiz, **When** lưu `passingScore` ngoài 70–100 hoặc `maxAttempts` ngoài 1–20, **Then** backend từ chối validation. | Đã triển khai |
+| AC-UC05-05 | **Given** ADMIN publish quiz chưa có câu active, **When** lưu quiz, **Then** backend chặn đồng nhất như luồng TRAINER (`422`, xác minh bằng unit test `quiz.service.spec.ts` và chốt tại `DEC-QUIZ-05`). | Đã chốt & triển khai |
 | AC-UC05-06 | **Given** quiz đã có lượt thi, **When** TRAINER xóa quiz, **Then** backend chặn thao tác; ADMIN có thể quản trị vượt giới hạn này theo hành vi hiện tại. | Đang triển khai |
 
 ### UC-06 — Quản lý và kiểm định lộ trình
@@ -126,7 +126,7 @@ Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 14
 | AC-UC10-01 | **Given** EMPLOYEE có quyền truy cập quiz và còn lượt, **When** nộp câu trả lời, **Then** backend chấm trên các câu active, lưu QuizAttempt, trả điểm/đạt-không đạt và số lượt còn lại. | Đang triển khai |
 | AC-UC10-02 | **Given** điểm bằng hoặc cao hơn `passingScore`, **When** quiz được chấm, **Then** `isPassed=true`; điểm thấp hơn ngưỡng trả `isPassed=false`. | Đang triển khai |
 | AC-UC10-03 | **Given** quiz chưa mở khóa hoặc đã dùng hết lượt, **When** EMPLOYEE nộp bài, **Then** backend lần lượt trả `BR02_LOCK_CONSTRAINT` hoặc `QUIZ_MAX_ATTEMPTS_REACHED`. | Đang triển khai |
-| AC-UC10-04 | **Given** EMPLOYEE không đạt, **When** nhận kết quả, **Then** response cung cấp bài học gợi ý; khi đạt, danh sách gợi ý rỗng. | Đang triển khai |
+| AC-UC10-04 | **Given** EMPLOYEE không đạt, **When** nhận kết quả, **Then** API trả `suggestedLessons` theo `relatedLessonId` (fallback bài đầu module) và UI lớp học hiển thị danh sách bài giảng của học phần vừa trượt (`DEC-QUIZ-04`); khi đạt, danh sách gợi ý rỗng. Nếu còn lượt sau khi đạt, học viên vẫn được phép làm lại cải thiện `bestScore` (`DEC-QUIZ-02`). | Đã chốt & triển khai |
 | AC-UC10-05 | **Given** người gọi là TRAINER/HR/ADMIN, **When** gửi bài thi tính điểm qua endpoint submit, **Then** backend từ chối; xem trước nội dung không tạo QuizAttempt. | Đang triển khai |
 | AC-UC10-06 | **Given** quiz có `timeLimitMin` và phiên thi đã khởi tạo qua `POST /quizzes/:id/start`, **When** hết thời gian, **Then** hệ thống tự nộp bài và kiểm tra thời hạn phía server theo mốc bắt đầu của phiên thi. | Đã triển khai (commit `f9eb786`; `MT-031` PASS) |
 | AC-UC10-07 | **Given** EMPLOYEE đang làm quiz và đã chọn một hoặc nhiều đáp án, **When** tải lại trang bằng F5, **Then** các đáp án đã chọn được khôi phục và thời gian còn lại tiếp tục theo phiên làm bài ban đầu từ server; tải lại không xóa bài hoặc đặt lại thời lượng quiz. | Đã triển khai (commit `f9eb786`; `MT-031` PASS) |

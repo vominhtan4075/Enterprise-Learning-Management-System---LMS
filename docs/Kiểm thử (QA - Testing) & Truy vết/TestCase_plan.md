@@ -1,6 +1,6 @@
 **KẾ HOẠCH XÂY DỰNG TEST CASE — CORPORATE LMS**
 
-Dự án: Corporate LMS — NovaTech Solutions  \|  Cập nhật: 14/12/2026
+Dự án: Corporate LMS — NovaTech Solutions  \|  Cập nhật: 15/12/2026 (`develop` @ `924c455`)
 
 Tài liệu liên quan:
 
@@ -66,7 +66,7 @@ Phạm vi kiểm thử được phân bổ thành 9 nhóm chức năng/phi chứ
 
 | Nhóm | Yêu cầu / Use Case | Nội dung cần viết | Ưu tiên |
 | :---- | :---- | :---- | ----- |
-| **Xác thực và tài khoản** | FR-001–006; UC-01–03 | Login sai/đúng, JWT hết hạn theo cấu hình `JWT_EXPIRES_IN` (**đã chốt `45m`** + `sessionStorage` theo commit `14a0364`; Tân đang cập nhật đồng bộ Staging/CI từ `86400` sang `45m` tại `BUG-OPS-02`), đổi mật khẩu lần đầu, logout, tài khoản bị khóa, CRUD user, lọc/phân trang, role access và truy cập sai scope. | **P0** |
+| **Xác thực và tài khoản** | FR-001–006; UC-01–03 | Login sai/đúng, JWT hết hạn theo cấu hình `JWT_EXPIRES_IN=45m` + `sessionStorage` (**đã đồng bộ Local/Staging/CI** tại PR #68 @ `924c455`, đóng `BUG-OPS-02`), đổi mật khẩu lần đầu, logout, tài khoản bị khóa, CRUD user, lọc/phân trang, role access và truy cập sai scope. | **P0** |
 | **Nội dung và file** | FR-010–016; UC-04 | Tạo/sửa/xóa mềm/publish course, module, lesson; sắp xếp; file PDF hợp lệ/không hợp lệ/quá cỡ; truy cập file khi chưa enroll/chưa mở khóa. | **P0/P1** |
 | **Path và enrollment** | FR-020–026; UC-06–08, UC-13 | Validation path, thứ tự course, giao cho người/nhóm, deadline, duplicate, extend/cancel, nguồn giao và onboarding. | **P0/P1** |
 | **Học tập và unlock** | FR-030–033; UC-09 | Đánh dấu hoàn thành, tiến độ, lesson/course/module locked/unlocked, thử truy cập trực tiếp qua API và các cấu hình strict order. | **P0** |
@@ -143,13 +143,14 @@ Mỗi thành viên phụ trách một mảng test; phần sửa lỗi do đúng 
 
 # **6.1 Tình trạng hiện tại sau đợt thực thi**
 
-· Backend unit: **184/184 test pass**, 17 suites pass.
+· Backend unit: **187/187 test pass** (`develop` @ `924c455`, PR #68), 17 suites pass.
 · Backend typecheck và lint: **pass**.
 · Frontend build và typecheck: **pass**; lint có 3 cảnh báo unused variables, không có lỗi.
 · Playwright: **18/18 pass** theo suite tuần 3–5.
-· `quiz timeout/F5 recovery`: **đã implement và kiểm thử PASS ở `MT-031`** (không còn là gap).
+· `quiz timeout/F5 recovery`: **đã implement và kiểm thử PASS ở `MT-031`** (không còn là gap); 5 quyết định Quiz (`DEC-QUIZ-01`..`05`) đã chốt cho MVP v1.0 tại `QUIZ-STATUS-AND-DECISIONS.md`.
 · **AI Tutor (RAG)** (PR #64, #65, #66): đã tích hợp đầy đủ Backend (7 API `/api/v1/ai/*`, `pgvector`, unit test `ai.service.spec.ts`) và Frontend (`ai-tutor-drawer.tsx` cho `EMPLOYEE`), **đã chốt là mục bổ sung ngoài phạm vi 44 ca UAT MVP đợt này (`N/A`)**; sẽ bổ sung bộ kịch bản thủ công riêng ở đợt kế tiếp nếu cần.
-· Các hạng mục đang xử lý trước bàn giao: cập nhật `JWT_EXPIRES_IN=45m` trên Staging/CI (`BUG-OPS-02`), đồng nhất `GET /courses/:id` trả `403 NOT_ENROLLED` (`BUG-BE-03`), fix 4 bug FE (`BUG-FE-01..04`), ma trận RBAC end-to-end, reminder integration và load/restore/production NFR.
+· **Đã đóng 4 lỗi Staging/Backend của Minh Tân tại PR #68 (`924c455`):** `BUG-OPS-01` (Nginx `/nginx-health`), `BUG-OPS-02` (JWT `45m` trên Staging/CI), `BUG-BE-02` (UTC+7 nhắc hạn) và `BUG-BE-03` (`GET /courses/:id` trả đồng nhất `403 NOT_ENROLLED`).
+· Các hạng mục còn đang xử lý trước bàn giao: fix 4 bug FE (`BUG-FE-01..04`), sửa nhẹ `CF-03` & `ST-01` (`orderBy: updatedAt -> id`) cho Quiz, đồng bộ `backend/guideAPI.md`, ma trận RBAC end-to-end, reminder integration và load/restore/production NFR.
 
 # **7\. Quy tắc chạy và báo cáo**
 
