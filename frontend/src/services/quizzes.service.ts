@@ -11,6 +11,7 @@ import type {
   CreateQuizPayload,
   ImportQuestionsResult,
   QuestionManageItem,
+  QuizActiveSessionState,
   QuizForTaking,
   QuizManageDetail,
   SubmitQuizResponse,
@@ -41,6 +42,10 @@ export const quizzesService = {
 
   getForManage(quizId: string): Promise<QuizManageDetail> {
     return apiGet<QuizManageDetail>(`/quizzes/${quizId}`);
+  },
+
+  startAttempt(quizId: string): Promise<QuizActiveSessionState> {
+    return apiPost<QuizActiveSessionState>(`/quizzes/${quizId}/start`);
   },
 
   submit(

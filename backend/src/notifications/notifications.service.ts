@@ -17,13 +17,12 @@ import {
   EnrollmentStatus,
   NotificationType,
   Prisma,
-  QuizType,
-  RoleCode,
 } from '../generated/prisma/client.js';
 import { QueryNotificationsDto } from './dto/notification.dto.js';
 import {
   buildReminderDedupeKey,
   calcReminderKind,
+  formatVnDate,
 } from './reminder.helper.js';
 
 @Injectable()
@@ -183,7 +182,7 @@ export class NotificationsService {
             userId: item.user.id,
             type: NotificationType.ENROLLMENT_OVERDUE,
             title: `Quá hạn hoàn thành: ${item.targetTitle}`,
-            body: `Nội dung đào tạo "${item.targetTitle}" đã quá hạn chót (${item.deadline.toISOString().slice(0, 10)}). Vui lòng hoàn thành sớm hoặc liên hệ HR/Trainer.`,
+            body: `Nội dung đào tạo "${item.targetTitle}" đã quá hạn chót (${formatVnDate(item.deadline)}). Vui lòng hoàn thành sớm hoặc liên hệ HR/Trainer.`,
             refType: item.refType,
             refId: item.targetId,
             dedupeKey: learnerKey,
@@ -195,7 +194,7 @@ export class NotificationsService {
             userId: item.assignedBy.id,
             type: NotificationType.ENROLLMENT_OVERDUE,
             title: `Học viên quá hạn: ${item.user.fullName}`,
-            body: `Học viên ${item.user.fullName} (${item.user.email}) đã quá hạn hoàn thành "${item.targetTitle}" (Hạn: ${item.deadline.toISOString().slice(0, 10)}).`,
+            body: `Học viên ${item.user.fullName} (${item.user.email}) đã quá hạn hoàn thành "${item.targetTitle}" (Hạn: ${formatVnDate(item.deadline)}).`,
             refType: item.refType,
             refId: item.targetId,
             dedupeKey: buildReminderDedupeKey(
@@ -217,7 +216,7 @@ export class NotificationsService {
           await this.mailService.sendMailSafe({
             to: item.user.email,
             subject: `[NovaTech LMS] Cảnh báo quá hạn đào tạo: ${item.targetTitle}`,
-            text: `Xin chào ${item.user.fullName},\nNội dung "${item.targetTitle}" đã quá hạn hoàn thành (${item.deadline.toISOString().slice(0, 10)}).`,
+            text: `Xin chào ${item.user.fullName},\nNội dung "${item.targetTitle}" đã quá hạn hoàn thành (${formatVnDate(item.deadline)}).`,
           });
         }
       } else {
@@ -239,7 +238,7 @@ export class NotificationsService {
               userId: item.user.id,
               type: NotificationType.DEADLINE_REMINDER,
               title: `Nhắc hạn đào tạo (${labelMap[reminderKind]}): ${item.targetTitle}`,
-              body: `Nội dung đào tạo "${item.targetTitle}" sẽ ${labelMap[reminderKind]} (Hạn chót: ${item.deadline.toISOString().slice(0, 10)}).`,
+              body: `Nội dung đào tạo "${item.targetTitle}" sẽ ${labelMap[reminderKind]} (Hạn chót: ${formatVnDate(item.deadline)}).`,
               refType: item.refType,
               refId: item.targetId,
               dedupeKey,
@@ -253,7 +252,7 @@ export class NotificationsService {
           await this.mailService.sendMailSafe({
             to: item.user.email,
             subject: `[NovaTech LMS] Nhắc hạn đào tạo (${labelMap[reminderKind]}): ${item.targetTitle}`,
-            text: `Xin chào ${item.user.fullName},\nNội dung "${item.targetTitle}" của bạn ${labelMap[reminderKind]} (Hạn: ${item.deadline.toISOString().slice(0, 10)}).`,
+            text: `Xin chào ${item.user.fullName},\nNội dung "${item.targetTitle}" của bạn ${labelMap[reminderKind]} (Hạn: ${formatVnDate(item.deadline)}).`,
           });
         }
       }
@@ -281,7 +280,7 @@ export class NotificationsService {
         await this.mailService.sendMailSafe({
           to: u.email,
           subject: `[NovaTech LMS] Nội dung đào tạo mới: ${event.targetTitle}`,
-          text: `Xin chào ${u.fullName},\nBạn vừa được giao ${event.targetType === 'PATH' ? 'Lộ trình học tập' : 'Khóa học'} "${event.targetTitle}".\nHạn hoàn thành: ${event.deadline.toISOString().slice(0, 10)}.`,
+          text: `Xin chào ${u.fullName},\nBạn vừa được giao ${event.targetType === 'PATH' ? 'Lộ trình học tập' : 'Khóa học'} "${event.targetTitle}".\nHạn hoàn thành: ${formatVnDate(event.deadline)}.`,
         });
       }
     } catch (err) {
@@ -293,9 +292,7 @@ export class NotificationsService {
 
   /**
    * Xử lý kết quả làm bài kiểm tra Quiz (WP10 10.4):
-   * - Gửi thông báo QUIZ_PASSED / QUIZ_FAILED cho học viên.
-   * - Đặc biệt ([W2] bước 6): nếu trượt bài kiểm tra tổng hợp cuối khóa (quizType = FINAL & isPassed = false),
-   *   gửi cảnh báo FINAL_FAILED_ALERT tới Trainer đã giao và toàn bộ HR đang hoạt động.
+   * - Đồng nhất mọi đề kiểm tra theo học phần: gửi thông báo QUIZ_PASSED / QUIZ_FAILED trực tiếp cho học viên.
    */
   @OnEvent(DomainEvents.QUIZ_ATTEMPT_COMPLETED)
   async handleQuizAttemptCompleted(
@@ -309,13 +306,14 @@ export class NotificationsService {
         }),
         this.prisma.quiz.findUnique({
           where: { id: event.quizId },
-          select: { id: true, title: true, quizType: true },
+          select: { id: true, title: true, passingScore: true },
         }),
       ]);
 
       if (!learner || !quiz) return;
 
       const roundedScore = Math.round(event.score * 10) / 10;
+      const passingScore = Number(quiz.passingScore ?? 70);
 
       await this.prisma.notification.createMany({
         data: [
@@ -329,7 +327,7 @@ export class NotificationsService {
               : `Chưa đạt bài kiểm tra: ${quiz.title}`,
             body: event.isPassed
               ? `Bạn đã đạt ${roundedScore}% trong bài kiểm tra "${quiz.title}". Học phần tiếp theo đã được mở khóa!`
-              : `Bạn đạt ${roundedScore}% (chưa đủ 70%) trong bài kiểm tra "${quiz.title}". Vui lòng xem danh sách bài học gợi ý ôn tập (BR-03) và làm lại.`,
+              : `Bạn đạt ${roundedScore}% (chưa đủ ${passingScore}%) trong bài kiểm tra "${quiz.title}". Vui lòng ôn lại các bài giảng trong học phần và làm lại.`,
             refType: 'quiz',
             refId: quiz.id,
             dedupeKey: `quiz:attempt:${event.attemptId}:${learner.id}`,
@@ -337,89 +335,6 @@ export class NotificationsService {
         ],
         skipDuplicates: true,
       });
-
-      const effectiveQuizType = quiz.quizType ?? event.quizType;
-      if (effectiveQuizType === QuizType.FINAL && !event.isPassed) {
-        const [hrUsers, pathEnrollments, courseEnrollments] = await Promise.all([
-          this.prisma.user.findMany({
-            where: {
-              deletedAt: null,
-              isActive: true,
-              role: { code: RoleCode.HR },
-            },
-            select: { id: true, email: true, fullName: true },
-          }),
-          this.prisma.pathEnrollment.findMany({
-            where: { userId: learner.id, assignedById: { not: null } },
-            select: { assignedById: true },
-          }),
-          event.courseId
-            ? this.prisma.courseEnrollment.findMany({
-                where: {
-                  userId: learner.id,
-                  courseId: event.courseId,
-                  assignedById: { not: null },
-                },
-                select: { assignedById: true },
-              })
-            : Promise.resolve([]),
-        ]);
-
-        const assignerIds = new Set<string>();
-        for (const pe of pathEnrollments) {
-          if (pe.assignedById) assignerIds.add(pe.assignedById);
-        }
-        for (const ce of courseEnrollments) {
-          if (ce.assignedById) assignerIds.add(ce.assignedById);
-        }
-
-        const assigners =
-          assignerIds.size > 0
-            ? await this.prisma.user.findMany({
-                where: {
-                  id: { in: [...assignerIds] },
-                  deletedAt: null,
-                  isActive: true,
-                },
-                select: { id: true, email: true, fullName: true },
-              })
-            : [];
-
-        const recipientsMap = new Map<
-          string,
-          { id: string; email: string; fullName: string }
-        >();
-        for (const hr of hrUsers) recipientsMap.set(hr.id, hr);
-        for (const tr of assigners) recipientsMap.set(tr.id, tr);
-
-        const alertRows: Prisma.NotificationCreateManyInput[] = [];
-        for (const recipient of recipientsMap.values()) {
-          alertRows.push({
-            userId: recipient.id,
-            type: NotificationType.FINAL_FAILED_ALERT,
-            title: `Cảnh báo trượt bài thi tổng hợp (FINAL): ${learner.fullName}`,
-            body: `Học viên ${learner.fullName} (${learner.email}) vừa thi trượt bài kiểm tra tổng hợp cuối khóa "${quiz.title}" với điểm ${roundedScore}% (< 70%).`,
-            refType: 'quiz',
-            refId: quiz.id,
-            dedupeKey: `final:failed:${event.attemptId}:${recipient.id}`,
-          });
-        }
-
-        if (alertRows.length > 0) {
-          await this.prisma.notification.createMany({
-            data: alertRows,
-            skipDuplicates: true,
-          });
-
-          for (const recipient of recipientsMap.values()) {
-            await this.mailService.sendMailSafe({
-              to: recipient.email,
-              subject: `[NovaTech LMS] CẢNH BÁO: Học viên ${learner.fullName} trượt bài kiểm tra tổng hợp FINAL`,
-              text: `Xin chào ${recipient.fullName},\nHọc viên ${learner.fullName} (${learner.email}) đạt ${roundedScore}% trong bài thi tổng hợp "${quiz.title}". Hệ thống đã gửi gợi ý bài ôn tập cho học viên.`,
-            });
-          }
-        }
-      }
     } catch (err) {
       this.logger.error(
         `Lỗi xử lý thông báo QuizAttemptCompletedEvent: ${(err as Error).message}`,

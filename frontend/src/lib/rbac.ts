@@ -23,7 +23,7 @@ export interface NavItemConfig {
 
 export const NAV_ITEMS: NavItemConfig[] = [
   {
-    label: 'Tổng quan',
+    label: 'Trang chủ',
     href: '/dashboard',
     icon: 'dashboard',
     roles: ['EMPLOYEE', 'TRAINER', 'HR', 'ADMIN'],
@@ -47,7 +47,7 @@ export const NAV_ITEMS: NavItemConfig[] = [
     label: 'Lộ trình 5 cấp bậc',
     href: '/learning-paths',
     icon: 'paths',
-    roles: ['HR', 'ADMIN', 'TRAINER'],
+    roles: ['TRAINER', 'HR', 'ADMIN'],
     section: 'main',
   },
   {
@@ -116,15 +116,28 @@ export function canAccessRoute(pathname: string, role: RoleCode): boolean {
   if (pathname.startsWith('/hrm')) {
     return role === 'HR' || role === 'ADMIN';
   }
+  if (pathname.startsWith('/competency')) {
+    return role === 'HR' || role === 'ADMIN' || role === 'TRAINER';
+  }
   if (
     pathname.startsWith('/enrollments') ||
-    pathname.startsWith('/competency') ||
     pathname.startsWith('/reports')
   ) {
     return role === 'HR' || role === 'ADMIN' || role === 'TRAINER';
   }
   if (pathname === '/learning-paths') {
     return role === 'HR' || role === 'ADMIN' || role === 'TRAINER';
+  }
+  if (pathname.startsWith('/learning-paths/')) {
+    return (
+      role === 'EMPLOYEE' ||
+      role === 'HR' ||
+      role === 'ADMIN' ||
+      role === 'TRAINER'
+    );
+  }
+  if (pathname === '/courses') {
+    return role === 'TRAINER' || role === 'HR' || role === 'ADMIN';
   }
   if (/^\/courses\/[^/]+\/builder/.test(pathname)) {
     return role === 'TRAINER' || role === 'ADMIN';

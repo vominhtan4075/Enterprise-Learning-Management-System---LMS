@@ -39,7 +39,7 @@ export default defineConfig({
       JWT_SECRET:
         process.env.JWT_SECRET ??
         'novatech_lms_super_secret_jwt_key_2026_min_32_chars',
-      JWT_EXPIRES_IN: '86400',
+      JWT_EXPIRES_IN: '45m',
       HRM_API_KEY: process.env.HRM_API_KEY ?? 'hrm-secret-api-key-2026',
       CORS_ORIGINS: 'http://localhost:3000,http://localhost:3001',
     },

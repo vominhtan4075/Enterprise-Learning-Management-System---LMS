@@ -2,6 +2,7 @@ import { jest, describe, beforeEach, it, expect } from '@jest/globals';
 import {
   buildReminderDedupeKey,
   calcReminderKind,
+  formatVnDate,
 } from './reminder.helper.js';
 import { NotificationsService } from './notifications.service.js';
 import { MailService } from './mail.service.js';
@@ -61,6 +62,15 @@ describe('WP10 – Notifications & Deadline Reminders', () => {
         'emp-1',
       );
       expect(k1).not.toBe(k2);
+    });
+
+    it('formatVnDate: hiển thị đúng ngày dương lịch UTC+7 trong khung 00:00–06:59 ICT (không bị lùi 1 ngày theo UTC)', () => {
+      // 2026-12-14T20:00:00Z = 2026-12-15 03:00:00 +07:00
+      const boundaryUtc = new Date('2026-12-14T20:00:00.000Z');
+      expect(formatVnDate(boundaryUtc)).toBe('2026-12-15');
+      // 2026-12-15T16:59:59.999Z = 2026-12-15 23:59:59.999 +07:00
+      const endOfDayVn = new Date('2026-12-15T16:59:59.999Z');
+      expect(formatVnDate(endOfDayVn)).toBe('2026-12-15');
     });
   });
 
@@ -169,9 +179,19 @@ describe('WP10 – Notifications & Deadline Reminders', () => {
         data: { status: 'OVERDUE' },
       });
       expect(prismaMock.notification.createMany).toHaveBeenCalled();
+      const createdPayload =
+        prismaMock.notification.createMany.mock.calls[0][0].data;
+      // 2026-11-15T23:59:59Z = 2026-11-16 06:59:59 +07:00 -> nội dung hiển thị ngày UTC+7 là 2026-11-16
+      expect(createdPayload[0].body).toContain('2026-11-16');
+      expect(createdPayload[1].body).toContain('2026-11-16');
+      expect(mailServiceMock.sendMailSafe).toHaveBeenCalledWith(
+        expect.objectContaining({
+          text: expect.stringContaining('2026-11-16'),
+        }),
+      );
     });
 
-    it('handleQuizAttemptCompleted: khi trượt bài thi FINAL (isPassed=false) phải gửi FINAL_FAILED_ALERT tới Trainer đã giao và toàn bộ HR ([W2] bước 6)', async () => {
+    it('handleQuizAttemptCompleted: đồng nhất mọi đề Quiz — chỉ gửi thông báo QUIZ_FAILED cho học viên, không gửi FINAL_FAILED_ALERT', async () => {
       prismaMock.user.findUnique.mockResolvedValue({
         id: 'emp-1',
         fullName: 'Nguyễn Văn Huấn',
@@ -179,32 +199,17 @@ describe('WP10 – Notifications & Deadline Reminders', () => {
         department: 'Backend Division',
       });
       prismaMock.quiz.findUnique.mockResolvedValue({
-        id: 'quiz-final-1',
-        title: 'Kiểm tra Tổng hợp Onboarding',
-        quizType: QuizType.FINAL,
+        id: 'quiz-1',
+        title: 'Kiểm tra Học phần 1',
+        passingScore: 70,
       });
-      // Lần 1: tìm danh sách HR; Lần 2: tìm thông tin Trainer đã giao
-      prismaMock.user.findMany
-        .mockResolvedValueOnce([
-          { id: 'hr-1', email: 'hr@novatech.com', fullName: 'HR Specialist' },
-        ])
-        .mockResolvedValueOnce([
-          {
-            id: 'trainer-1',
-            email: 'trainer@novatech.com',
-            fullName: 'Trainer 1',
-          },
-        ]);
-      prismaMock.pathEnrollment.findMany.mockResolvedValue([
-        { assignedById: 'trainer-1' },
-      ]);
 
       const event = new QuizAttemptCompletedEvent(
         'att-99',
         'emp-1',
-        'quiz-final-1',
-        'mod-final',
-        'course-final',
+        'quiz-1',
+        'mod-1',
+        'course-1',
         QuizType.FINAL,
         50,
         false,
@@ -212,15 +217,13 @@ describe('WP10 – Notifications & Deadline Reminders', () => {
 
       await service.handleQuizAttemptCompleted(event);
 
-      // Lần 1: tạo QUIZ_FAILED cho học viên; Lần 2: tạo FINAL_FAILED_ALERT cho HR + Trainer
-      expect(prismaMock.notification.createMany).toHaveBeenCalledTimes(2);
-      const secondCallArgs =
-        prismaMock.notification.createMany.mock.calls[1][0];
-      expect(secondCallArgs.data).toHaveLength(2);
-      expect(secondCallArgs.data[0].type).toBe(
-        NotificationType.FINAL_FAILED_ALERT,
-      );
-      expect(mailServiceMock.sendMailSafe).toHaveBeenCalledTimes(2);
+      expect(prismaMock.notification.createMany).toHaveBeenCalledTimes(1);
+      const firstCallArgs =
+        prismaMock.notification.createMany.mock.calls[0][0];
+      expect(firstCallArgs.data).toHaveLength(1);
+      expect(firstCallArgs.data[0].type).toBe(NotificationType.QUIZ_FAILED);
+      expect(firstCallArgs.data[0].userId).toBe('emp-1');
+      expect(mailServiceMock.sendMailSafe).not.toHaveBeenCalled();
     });
   });
 });

@@ -64,6 +64,7 @@ export class AccessService {
                                 title: true,
                                 quizType: true,
                                 isPublished: true,
+                                passingScore: true,
                               },
                             },
                           },
@@ -104,6 +105,7 @@ export class AccessService {
                         title: true,
                         quizType: true,
                         isPublished: true,
+                        passingScore: true,
                       },
                     },
                   },
@@ -243,43 +245,6 @@ export class AccessService {
     };
   }
 
-  /**
-   * WP9 9.5 Helper cho BR-03: Lấy bài học đầu tiên của một học phần khi câu hỏi có relatedLessonId = null
-   */
-  async getFirstLessonOfModule(moduleId: string) {
-    return this.prisma.lesson.findFirst({
-      where: { moduleId, deletedAt: null },
-      orderBy: { lessonOrder: 'asc' },
-      select: {
-        id: true,
-        title: true,
-        contentType: true,
-        lessonOrder: true,
-        moduleId: true,
-      },
-    });
-  }
-
-  /**
-   * WP9 9.5 Helper cho BR-03: Lấy thông tin Học phần và Khóa học của một Quiz
-   */
-  async getModuleOfQuiz(quizId: string) {
-    const quiz = await this.prisma.quiz.findUnique({
-      where: { id: quizId },
-      include: {
-        module: {
-          select: {
-            id: true,
-            title: true,
-            moduleOrder: true,
-            courseId: true,
-          },
-        },
-      },
-    });
-    return quiz?.module ?? null;
-  }
-
   mapCourseToNode(course: any, stepOrder: number): CourseNode {
     return {
       id: course.id,
@@ -301,6 +266,11 @@ export class AccessService {
               title: mod.quiz.title,
               type: mod.quiz.quizType,
               isPublished: mod.quiz.isPublished,
+              passingScore:
+                mod.quiz.passingScore !== undefined &&
+                mod.quiz.passingScore !== null
+                  ? Number(mod.quiz.passingScore)
+                  : undefined,
             }
           : null,
       })),

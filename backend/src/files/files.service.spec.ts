@@ -229,54 +229,73 @@ describe('FilesService (WP5 – 5.4 File Service)', () => {
         'lesson-mod2-1',
       );
     });
-  });
 
-  describe('remove()', () => {
-    it('Trainer B xóa tệp của Trainer A -> 403 AUTH_FORBIDDEN', async () => {
+    it('HR không tải được tệp PDF thuộc khóa học Bản nháp (isPublished=false) -> 404 NOT_FOUND', async () => {
       prismaMock.file.findUnique.mockResolvedValue({
-        id: 'file-1',
+        id: 'file-draft',
+        storageKey: 'draft.pdf',
+        originalName: 'draft.pdf',
+        mimeType: 'application/pdf',
         uploadedById: trainerA.id,
-        lessons: [],
+        lessons: [
+          {
+            id: 'lesson-draft-1',
+            module: {
+              deletedAt: null,
+              courseId: 'course-draft',
+              course: {
+                id: 'course-draft',
+                isPublished: false,
+                createdById: trainerA.id,
+                deletedAt: null,
+              },
+            },
+          },
+        ],
       } as never);
 
       await expect(
-        service.remove('file-1', trainerB),
+        service.downloadFile('file-draft', {
+          ...trainerA,
+          id: 'hr-1',
+          role: RoleCode.HR,
+        }),
       ).rejects.toMatchObject({
-        errorCode: 'AUTH_FORBIDDEN',
-        status: 403,
+        errorCode: 'NOT_FOUND',
+        status: 404,
       });
     });
 
-    it('chặn xóa tệp đang được gắn với bài học đang hoạt động -> 422 UNPROCESSABLE_ENTITY', async () => {
+    it('Trainer B không tải được tệp PDF thuộc khóa học do Trainer A tạo -> 404 NOT_FOUND', async () => {
       prismaMock.file.findUnique.mockResolvedValue({
-        id: 'file-1',
+        id: 'file-pub-a',
+        storageKey: 'pub-a.pdf',
+        originalName: 'pub-a.pdf',
+        mimeType: 'application/pdf',
         uploadedById: trainerA.id,
-        lessons: [{ id: 'lesson-1', title: 'Bài 1: Giới thiệu Java' }],
+        lessons: [
+          {
+            id: 'lesson-pub-a',
+            module: {
+              deletedAt: null,
+              courseId: 'course-pub-a',
+              course: {
+                id: 'course-pub-a',
+                isPublished: true,
+                createdById: trainerA.id,
+                deletedAt: null,
+              },
+            },
+          },
+        ],
       } as never);
 
       await expect(
-        service.remove('file-1', trainerA),
+        service.downloadFile('file-pub-a', trainerB),
       ).rejects.toMatchObject({
-        errorCode: 'UNPROCESSABLE_ENTITY',
-        status: 422,
+        errorCode: 'NOT_FOUND',
+        status: 404,
       });
-    });
-
-    it('ADMIN được phép xóa tệp đang gắn với bài học mà không bị chặn', async () => {
-      prismaMock.file.findUnique.mockResolvedValue({
-        id: 'file-1',
-        storageKey: 'nonexistent.pdf',
-        uploadedById: trainerA.id,
-        lessons: [{ id: 'lesson-1', title: 'Bài 1' }],
-      } as never);
-      prismaMock.file.delete.mockResolvedValue({ id: 'file-1' } as never);
-
-      const res = await service.remove('file-1', {
-        ...trainerA,
-        id: 'admin-1',
-        role: RoleCode.ADMIN,
-      });
-      expect(res.deleted).toBe(true);
     });
   });
 });

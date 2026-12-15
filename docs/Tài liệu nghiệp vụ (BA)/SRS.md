@@ -1,0 +1,283 @@
+# Đặc tả yêu cầu phần mềm (SRS)
+
+## Corporate LMS — NovaTech Solutions
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Phiên bản | 1.0 — bản cơ sở theo hiện trạng repository |
+| Ngày lập | 10/12/2026 (Cập nhật đồng bộ mã nguồn: 15/12/2026 @ `924c455`, PR #68) |
+| Mã dự án | DT02 |
+| Trạng thái | Bản nháp cần chủ sở hữu nghiệp vụ xác nhận các điểm mở |
+| Căn cứ | Mã nguồn frontend/backend, Prisma schema, API guide, README, E2E tests và tài liệu dự án trong `doc/` |
+
+## 1. Giới thiệu
+
+### 1.1 Mục đích
+
+Tài liệu mô tả yêu cầu chức năng và phi chức năng của Corporate LMS, nền tảng quản lý đào tạo nội bộ và đánh giá năng lực nhân viên NovaTech Solutions. Tài liệu được tổng hợp từ hệ thống hiện có để làm cơ sở trao đổi, nghiệm thu và phát triển tiếp; không thay thế quyết định nghiệp vụ của chủ sở hữu sản phẩm.
+
+### 1.2 Phạm vi sản phẩm
+
+Hệ thống cung cấp cổng web và REST API để:
+
+- Quản lý tài khoản, vai trò và hồ sơ nhân viên.
+- Tạo khóa học, học phần, bài học và bài kiểm tra trắc nghiệm.
+- Tạo lộ trình học tập, giao khóa học/lộ trình và theo dõi tiến độ.
+- Chấm điểm bài kiểm tra, đề xuất bài học cần ôn tập và tổng hợp năng lực.
+- Cung cấp thông báo, báo cáo, dashboard và tích hợp HRM dạng mô phỏng.
+
+Phạm vi hiện tại không chứng minh có tích hợp với một HRM sản xuất thực tế, hệ thống thanh toán, lớp học trực tuyến đồng bộ hoặc ứng dụng di động riêng.
+
+Các tài liệu đầu vào đặt mục tiêu dữ liệu MVP tối thiểu là 20 khóa học, 100 tài khoản, 200 câu hỏi và 5 lộ trình. Seed hiện kiểm tra 100 người dùng, 20 khóa học, 5 lộ trình và 230 câu hỏi; đây là tiêu chí dữ liệu seed, chưa phải bằng chứng về chất lượng nội dung triển khai hay năng lực tải. Về dạng câu hỏi, **MVP v1.0 đã chốt chỉ hỗ trợ trắc nghiệm 1 đáp án đúng (MCQ từ 2–6 lựa chọn A–F)**; câu tự luận ngắn chuyển sang Phase 2 (`DEC-QUIZ-01`).
+
+### 1.3 Thuật ngữ
+
+| Thuật ngữ | Ý nghĩa |
+|---|---|
+| LMS | Learning Management System — hệ thống quản lý học tập |
+| Lộ trình | Tập hợp khóa học được sắp thứ tự và giao cho nhân viên |
+| Ghi danh / giao bài | Liên kết một nhân viên hoặc nhóm nhân viên với khóa học/lộ trình và hạn hoàn thành |
+| Học phần (module) | Phần nội dung trong một khóa học; có thể có bài học và bài kiểm tra |
+| Quiz | Bài kiểm tra trắc nghiệm lựa chọn đáp án |
+| RBAC | Kiểm soát truy cập dựa trên vai trò |
+| HRM | Hệ thống quản lý nhân sự; trong repository hiện tại là nguồn dữ liệu mô phỏng |
+| Ma trận năng lực | Tổng hợp kết quả đánh giá kỹ năng theo nhân viên và cấp bậc |
+
+## 2. Mô tả tổng thể
+
+### 2.1 Bối cảnh hệ thống
+
+Hệ thống là ứng dụng web gồm frontend Next.js, backend REST API NestJS, cơ sở dữ liệu PostgreSQL và Redis. API được đặt dưới tiền tố `/api/v1`; tài liệu tương tác Swagger được cấu hình tại `/api/docs`. Docker Compose cung cấp môi trường chạy ứng dụng và Nginx reverse proxy cho cấu hình staging.
+
+### 2.2 Nhóm người dùng
+
+| Vai trò | Mục tiêu và phạm vi chính |
+|---|---|
+| **EMPLOYEE — Học viên** | Xem công việc học được giao, học nội dung được mở khóa, làm bài kiểm tra, theo dõi tiến độ/năng lực và quản lý thông báo/hồ sơ cá nhân. |
+| **TRAINER — Giảng viên** | Soạn khóa học, học liệu và quiz trong phạm vi được phân quyền; giao khóa học; theo dõi báo cáo thuộc phạm vi của mình. |
+| **HR — Nhân sự/đào tạo** | Quản lý lộ trình, giao khóa học/lộ trình, theo dõi ghi danh, báo cáo, ma trận năng lực và đồng bộ HRM. |
+| **ADMIN — Quản trị viên** | Quản trị người dùng và vai trò; có quyền quản trị toàn hệ thống đối với nội dung, lộ trình, giao bài, báo cáo và HRM. |
+
+### 2.3 Môi trường và giới hạn
+
+- Frontend: Next.js, chạy trên trình duyệt web hiện đại.
+- Backend: Node.js/NestJS; dữ liệu chính lưu ở PostgreSQL; Redis được sử dụng cho cache.
+- Nội dung bài học hỗ trợ VIDEO, PDF và MARKDOWN. PDF được stream qua API.
+- File PDF tải lên tối đa 20 MB.
+- Bộ dữ liệu seed và tài khoản demo phục vụ phát triển/kiểm thử, không phải dữ liệu sản xuất.
+
+### 2.4 Giả định và phụ thuộc
+
+- Mỗi người dùng có một vai trò chính trong số EMPLOYEE, TRAINER, HR và ADMIN.
+- Mỗi tài khoản gắn với một cấp bậc nhân sự: INTERN, FRESHER, JUNIOR, SENIOR hoặc LEAD.
+- Chức năng phụ thuộc vào PostgreSQL; một số chức năng phụ thuộc Redis.
+- HRM hiện được thể hiện là mock API/dữ liệu mô phỏng; hợp đồng với HRM thật chưa được xác định.
+- Các quy tắc chi tiết trong tài liệu này phản ánh hành vi/thiết kế hiện có. Những điểm được nêu ở mục 9 cần được xác nhận trước khi coi là cam kết nghiệp vụ cuối cùng.
+
+## 3. Yêu cầu chức năng
+
+Mức ưu tiên: **Cao** = thiết yếu cho luồng LMS; **Trung bình** = hỗ trợ vận hành; **Thấp** = tiện ích/phụ thuộc xác nhận.
+
+### 3.1 Xác thực, tài khoản và phân quyền
+
+| ID | Yêu cầu | Vai trò | Ưu tiên |
+|---|---|---|---|
+| FR-001 | Hệ thống phải cho phép người dùng đăng nhập bằng email và mật khẩu, cấp JWT khi thông tin hợp lệ và cung cấp hồ sơ cùng vai trò hiện tại. | Tất cả | Cao |
+| FR-002 | Hệ thống phải cho phép người dùng xem/cập nhật tên hiển thị, đổi mật khẩu và đăng xuất. | Tất cả | Cao |
+| FR-003 | Khi tài khoản yêu cầu đổi mật khẩu lần đầu, hệ thống phải giới hạn truy cập cho đến khi đổi mật khẩu thành công. | Tất cả | Cao |
+| FR-004 | ADMIN phải có thể tạo, xem, cập nhật, phân vai, khóa/mở khóa và xóa mềm tài khoản. Hệ thống phải ngăn tự khóa/tự hạ quyền và thao tác làm mất ADMIN cuối cùng theo các ràng buộc hiện hành. | ADMIN | Cao |
+| FR-005 | Danh sách người dùng phải hỗ trợ tìm kiếm, lọc và phân trang; TRAINER chỉ được xem thông tin học viên rút gọn theo phạm vi API. | ADMIN, HR, TRAINER | Trung bình |
+| FR-006 | Hệ thống phải kiểm tra quyền ở backend cho từng thao tác; giao diện chỉ hiển thị các mục phù hợp nhưng không thay thế kiểm tra quyền phía server. | Tất cả | Cao |
+
+### 3.2 Quản lý nội dung đào tạo
+
+| ID | Yêu cầu | Vai trò | Ưu tiên |
+|---|---|---|---|
+| FR-010 | TRAINER được tạo, sửa, xuất bản và xóa mềm khóa học do mình sở hữu; ADMIN được quản trị mọi khóa học. | TRAINER, ADMIN | Cao |
+| FR-011 | Khóa học phải hỗ trợ mã, tên, mô tả, kỹ năng liên quan, thời lượng dự kiến và trạng thái xuất bản; danh sách hỗ trợ tìm kiếm/lọc/phân trang. | TRAINER, HR, ADMIN; EMPLOYEE theo quyền xem | Cao |
+| FR-012 | Người có quyền biên soạn phải thêm, sửa, xóa và sắp thứ tự học phần trong khóa học. | TRAINER, ADMIN | Cao |
+| FR-013 | Người có quyền biên soạn phải tạo, sửa, xóa và sắp thứ tự bài học; bài học có một trong các loại VIDEO, PDF hoặc MARKDOWN. | TRAINER, ADMIN | Cao |
+| FR-014 | Hệ thống phải hỗ trợ tải lên, lưu trữ/stream và xóa file PDF, đồng thời kiểm tra loại file và giới hạn dung lượng. | TRAINER, ADMIN; người học đủ quyền được xem | Trung bình |
+| FR-015 | Hệ thống phải ngăn học viên chưa được ghi danh hoặc chưa mở khóa truy cập nội dung được bảo vệ. | EMPLOYEE | Cao |
+| FR-016 | Hệ thống phải hạn chế thay đổi cấu trúc nội dung có thể ảnh hưởng người đang học hoặc lịch sử đánh giá; ADMIN có quyền quản trị vượt qua các giới hạn nghiệp vụ được ghi trong API guide. | TRAINER, ADMIN | Cao |
+
+### 3.3 Lộ trình, giao bài và ghi danh
+
+| ID | Yêu cầu | Vai trò | Ưu tiên |
+|---|---|---|---|
+| FR-020 | HR và ADMIN phải tạo, xem, cập nhật, lưu trữ lộ trình, gắn khóa học và sắp xếp thứ tự khóa học. | HR, ADMIN | Cao |
+| FR-021 | Hệ thống phải kiểm định lộ trình và báo các vấn đề cấu trúc; lộ trình được giao phải đáp ứng điều kiện xuất bản và bài kiểm tra cuối theo validator hiện hành. | HR, ADMIN; TRAINER xem kiểm định | Cao |
+| FR-022 | HR, TRAINER và ADMIN phải có thể giao khóa học cho một nhân viên hoặc nhóm được xác định theo người dùng, phòng ban hay cấp bậc, kèm hạn hoàn thành. | HR, TRAINER, ADMIN | Cao |
+| FR-023 | HR và ADMIN phải có thể giao lộ trình theo nhân viên/nhóm phù hợp, kèm hạn hoàn thành. | HR, ADMIN | Cao |
+| FR-024 | Hệ thống phải ghi nhận nguồn giao bài (thủ công, HRM hoặc onboarding tự động), trạng thái, người giao và hạn hoàn thành. | Hệ thống | Trung bình |
+| FR-025 | Người dùng được phép phải xem danh sách ghi danh trong phạm vi vai trò; người giao phù hợp được gia hạn hạn hoàn thành; HR/ADMIN được hủy ghi danh mà vẫn giữ lịch sử học/thi. | Tất cả theo phạm vi | Cao |
+| FR-026 | Hệ thống phải tự áp dụng lộ trình onboarding mặc định cho người FRESHER chưa có lộ trình theo cấu hình hiện tại. | Hệ thống | Trung bình |
+
+### 3.4 Học tập, tiến độ và mở khóa
+
+| ID | Yêu cầu | Vai trò | Ưu tiên |
+|---|---|---|---|
+| FR-030 | Học viên phải xem được các khóa học/lộ trình được giao, trạng thái, phần trăm tiến độ, nội dung tiếp theo và các hạn sắp đến. | EMPLOYEE | Cao |
+| FR-031 | Học viên phải có thể đánh dấu bài học hoàn thành; hệ thống lưu thời điểm hoàn thành và cập nhật trạng thái học tập. | EMPLOYEE | Cao |
+| FR-032 | Hệ thống phải trả trạng thái khóa học/học phần/bài học phù hợp, gồm LOCKED, UNLOCKED hoặc COMPLETED, cùng lý do khóa khi có. | Hệ thống | Cao |
+| FR-033 | Hệ thống phải thực thi quy tắc thứ tự học và chặn truy cập tài nguyên chưa mở khóa khi cấu hình áp dụng quy tắc này. | EMPLOYEE | Cao |
+
+### 3.5 Quiz và đánh giá
+
+| ID | Yêu cầu | Vai trò | Ưu tiên |
+|---|---|---|---|
+| FR-040 | TRAINER (trong phạm vi khóa sở hữu) và ADMIN phải tạo/cấu hình quiz gắn với học phần, đặt điểm đạt, thời gian làm bài, số lượt tối đa và trạng thái xuất bản. | TRAINER, ADMIN | Cao |
+| FR-041 | Người biên soạn phải quản lý câu hỏi trắc nghiệm 1 đáp án đúng (MCQ) gồm nội dung, 2–6 phương án (`A–F`), đáp án đúng và giải thích (nhãn kỹ năng đánh giá kế thừa từ `Course.skillName`); hỗ trợ nhập câu hỏi từ Excel theo mẫu (`append`/`replace`). | TRAINER, ADMIN | Cao |
+| FR-042 | Học viên được phép làm bài phải xem câu hỏi và lựa chọn nhưng không được nhận đáp án đúng hoặc lời giải trước khi nộp. | EMPLOYEE | Cao |
+| FR-043 | Hệ thống phải chấm điểm, xác định đạt/không đạt, ghi lại lượt thi và số lượt còn lại; không cho nộp vượt quá số lượt tối đa. | EMPLOYEE | Cao |
+| FR-044 | Nếu cấu hình thời gian làm bài (`timeLimitMin`), hệ thống phải khởi tạo/khôi phục phiên làm bài phía server (`POST /quizzes/:id/start`), hiển thị đồng hồ đếm ngược, giữ đáp án/timer khi tải lại trang (F5) và tự nộp khi hết giờ. | EMPLOYEE | Cao |
+| FR-045 | Khi học viên không đạt, hệ thống phải cung cấp gợi ý bài học liên quan để ôn tập; khi đạt, kết quả phải được dùng cập nhật tiến độ và dữ liệu năng lực. | EMPLOYEE, hệ thống | Cao |
+
+### 3.6 Thông báo
+
+| ID | Yêu cầu | Vai trò | Ưu tiên |
+|---|---|---|---|
+| FR-050 | Hệ thống phải tạo và hiển thị thông báo liên quan đến chào mừng, giao bài, nhắc hạn, quá hạn và kết quả quiz theo các loại đã định nghĩa. | Tất cả | Trung bình |
+| FR-051 | Người dùng phải xem danh sách thông báo, số lượng chưa đọc và đánh dấu từng thông báo hoặc toàn bộ là đã đọc. | Tất cả | Trung bình |
+| FR-052 | Hệ thống phải quét hạn định kỳ theo cấu hình và hỗ trợ HR/ADMIN chạy quét thủ công; quy tắc hiện được tài liệu hóa gồm nhắc D-3, D-1, D-0 và đánh dấu quá hạn. | Hệ thống; HR, ADMIN | Trung bình |
+
+### 3.7 Báo cáo và năng lực
+
+| ID | Yêu cầu | Vai trò | Ưu tiên |
+|---|---|---|---|
+| FR-060 | Dashboard phải hiển thị số liệu theo vai trò: số liệu vận hành toàn hệ thống cho HR/ADMIN, phạm vi khóa học được giao cho TRAINER và tiến độ/năng lực cá nhân cho EMPLOYEE. | Tất cả | Cao |
+| FR-061 | Người có quyền phải xem báo cáo hoàn thành, tiến độ, quá hạn và điểm quiz; bộ lọc có thể gồm phòng ban, cấp bậc, khóa học hoặc lộ trình. | HR, ADMIN, TRAINER theo phạm vi | Cao |
+| FR-062 | Hệ thống phải tổng hợp ma trận năng lực theo nhân viên/kỹ năng, trạng thái đạt hoặc thiếu hụt và chuẩn điểm theo cấp bậc. | HR, ADMIN, TRAINER theo phạm vi | Cao |
+| FR-063 | Học viên phải xem hồ sơ năng lực cá nhân; HR/ADMIN phải có thể yêu cầu tính lại ma trận từ kết quả quiz. | EMPLOYEE; HR, ADMIN | Trung bình |
+| FR-064 | Hệ thống phải cho phép xuất ma trận năng lực thành tệp Excel cho người có quyền. | HR, ADMIN, TRAINER theo phạm vi | Trung bình |
+
+### 3.8 HRM
+
+| ID | Yêu cầu | Vai trò | Ưu tiên |
+|---|---|---|---|
+| FR-070 | Hệ thống hiện tại phải cung cấp API dữ liệu nhân sự mô phỏng và chức năng đồng bộ hồ sơ nhân viên vào LMS; đồng bộ phải phân loại tạo mới, cập nhật, thay đổi cấp bậc, vô hiệu hóa, bỏ qua và lỗi. | Tích hợp HRM | Trung bình |
+| FR-071 | HR/ADMIN phải xem nhật ký đồng bộ và trạng thái đào tạo tổng hợp của nhân viên. | HR, ADMIN | Trung bình |
+| FR-080 | *(PR #64–#66)* EMPLOYEE có thể hỏi đáp trợ lý AI Tutor (RAG + pgvector + Gemini) trong phạm vi học liệu đã được giao và mở khóa, kèm trích dẫn nguồn bài học và giới hạn tần suất (15 câu/60 giây/userId). | EMPLOYEE | Trung bình |
+| FR-081 | *(PR #64–#66)* EMPLOYEE có thể xem danh sách, lịch sử tin nhắn và xóa các phiên hội thoại AI của chính mình. | EMPLOYEE | Thấp |
+| FR-082 | *(PR #64–#66)* TRAINER/ADMIN có thể lập chỉ mục vector lại cho bài học; ADMIN có thể tái lập chỉ mục toàn hệ thống. | TRAINER, ADMIN | Thấp |
+
+## 4. Quy tắc nghiệp vụ
+
+| ID | Quy tắc |
+|---|---|
+| BR-01 | Điểm đạt quiz mặc định là 70%; cấu hình trực tiếp trên từng đề trong khoảng 70–100% (`QUIZ_PASS_MIN` đã gỡ khỏi `env.validation.ts`). Học viên được phép thi lại cải thiện `bestScore` miễn còn lượt (`DEC-QUIZ-02`). |
+| BR-02 | Hệ thống có cơ chế mở khóa tuần tự và trả lỗi `BR02_LOCK_CONSTRAINT` khi học viên truy cập nội dung hoặc quiz bị khóa. Giá trị `STRICT_LESSON_ORDER` hiện có thể cấu hình; cần xác nhận cách bật trong từng môi trường. |
+| BR-03 | Khi học viên không đạt, tầng API trả gợi ý bài học theo `relatedLessonId` của câu sai (fallback bài đầu module), còn tầng UI lớp học hiển thị danh sách bài giảng của học phần vừa trượt để ôn tập nhanh (`DEC-QUIZ-04`). |
+| BR-04 | Số lượt thi bị giới hạn bởi `maxAttempts`; giá trị mặc định trong schema là 3 (cấu hình 1–20). |
+| BR-05 | Ngưỡng năng lực theo vị trí được tài liệu hóa: INTERN 60%, FRESHER 70%, JUNIOR 75%, SENIOR 85%, LEAD 90%. Lưu ý: Ma trận năng lực tính theo `bestScore` của học viên, còn Báo cáo điểm Quiz tính theo lượt thi (`Attempt-based`). |
+| BR-06 | Trạng thái ghi danh gồm IN_PROGRESS, COMPLETED và OVERDUE. |
+| BR-07 | Mỗi học phần có tối đa một quiz (`1-1`). Trong MVP v1.0, hệ thống đối xử đồng nhất mọi quiz theo cấp học phần (học phần cuối lộ trình bắt buộc có quiz published; tách riêng `FINAL` & `FINAL_FAILED_ALERT` dời sang Phase 2 theo `DEC-QUIZ-03`). |
+| BR-08 | Nội dung học liệu hỗ trợ VIDEO, PDF và MARKDOWN; upload PDF giới hạn 20 MB và backend kiểm tra định dạng PDF. |
+| BR-09 | API dùng JWT và RBAC; backend áp dụng giới hạn tốc độ toàn cục cấu hình 200 yêu cầu mỗi 60 giây. |
+| BR-10 | Cấp bậc, vai trò và nguồn ghi danh được giới hạn bởi các enum tương ứng trong dữ liệu. |
+
+## 5. Yêu cầu giao diện và giao tiếp
+
+### 5.1 Giao diện người dùng
+
+Các khu vực chức năng hiện diện trong frontend gồm đăng nhập/đổi mật khẩu, dashboard, học tập của tôi, khóa học, builder khóa học, quiz, lộ trình, ghi danh, tiến độ, thông báo, hồ sơ, báo cáo, ma trận năng lực, HRM và quản trị người dùng.
+
+Giao diện cần:
+
+- Ẩn/hiện điều hướng theo vai trò và chuyển người dùng chưa xác thực đến đăng nhập.
+- Hiển thị trạng thái tải, lỗi, dữ liệu rỗng và thông báo kết quả thao tác.
+- Không hiển thị đáp án đúng/lời giải quiz cho học viên trước khi nộp.
+- Phản ánh trạng thái khóa/mở khóa, hoàn thành, quá hạn và số lượt thi.
+
+### 5.2 Giao diện phần mềm
+
+- REST/JSON API dưới `/api/v1`.
+- Xác thực API bằng `Authorization: Bearer <JWT>`, trừ endpoint được đánh dấu public.
+- PostgreSQL lưu dữ liệu nghiệp vụ; Redis cung cấp cache.
+- Tệp PDF được truyền dưới dạng multipart khi tải lên và binary khi đọc.
+- Báo cáo ma trận năng lực hỗ trợ xuất Excel `.xlsx`.
+- Health endpoint cung cấp trạng thái backend, PostgreSQL và Redis.
+
+### 5.3 Quy ước phản hồi API
+
+- Danh sách phân trang theo cấu trúc `{ data, total, page, limit, totalPages }`, trừ các ngoại lệ được mô tả trong API guide.
+- Lỗi API có `statusCode`, `message`, `errorCode`, `timestamp`, `path`, `method` và `requestId`; `details` có thể xuất hiện.
+- Mã lỗi quan trọng gồm `AUTH_UNAUTHORIZED`, `AUTH_MUST_CHANGE_PASSWORD`, `AUTH_FORBIDDEN`, `NOT_ENROLLED`, `BR02_LOCK_CONSTRAINT`, `QUIZ_MAX_ATTEMPTS_REACHED`, `PATH_IN_USE` và `PATH_STRUCTURE_INVALID`.
+
+## 6. Yêu cầu phi chức năng
+
+| ID | Yêu cầu |
+|---|---|
+| NFR-001 — Bảo mật | Mật khẩu phải được băm; API cần xác thực JWT và phân quyền theo vai trò. Mật khẩu mới theo yêu cầu hiện tại phải dài tối thiểu 8 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt. |
+| NFR-002 — Bảo mật | Token phải có thời hạn; đổi mật khẩu/đăng xuất phải vô hiệu hóa token theo cơ chế token version hiện có. |
+| NFR-003 — Bảo mật | Không trả đáp án đúng và lời giải quiz cho học viên trước khi nộp; kiểm tra quyền đọc file và nội dung học tập ở backend. |
+| NFR-004 — Bảo mật | Cấu hình production phải cung cấp bí mật JWT và thông tin kết nối riêng; log cần che thông tin xác thực và mật khẩu. |
+| NFR-005 — Tính toàn vẹn | CSDL phải duy trì ràng buộc quan hệ và trạng thái lịch sử của ghi danh/lượt thi; xóa người dùng/nội dung dùng cơ chế xóa mềm ở các trường hợp đã thiết kế. |
+| NFR-006 — Khả năng quan sát | Backend phải ghi log có request ID; healthcheck báo trạng thái kết nối PostgreSQL/Redis. |
+| NFR-007 — Khả năng tương thích API | API phải trả lỗi có cấu trúc và hỗ trợ phân trang/lọc cho các danh sách lớn theo hợp đồng hiện hành. |
+| NFR-008 — Giới hạn tải tệp | Tệp PDF tải lên không vượt quá 20 MB và phải được xác minh định dạng ở backend. |
+| NFR-009 — Kiểm thử | CI hiện chạy lint/build frontend, lint/build/unit test backend, migration/seed và E2E hồi quy với PostgreSQL/Redis. |
+| NFR-010 — Triển khai | Hệ thống phải có thể chạy bằng Docker Compose; staging định tuyến frontend/API qua Nginx reverse proxy. |
+| NFR-011 — Hiệu năng và độ sẵn sàng | Tài liệu tổng quan yêu cầu hỗ trợ ít nhất **150 tài khoản truy cập đồng thời**. Chưa có ngưỡng thời gian phản hồi/tỷ lệ lỗi, workload kiểm thử, uptime, RPO/RTO hoặc chính sách backup được phê duyệt; chưa thấy load-test chứng minh mức 150 đồng thời. Đây là mục tiêu được ghi trong tài liệu, chưa phải năng lực đã xác nhận. |
+| NFR-012 — Khả năng sử dụng | Giao diện phải phân biệt khu vực học viên và vận hành, cung cấp trạng thái thao tác rõ ràng và điều hướng phù hợp quyền người dùng. |
+
+## 7. Ma trận quyền ở mức nghiệp vụ
+
+| Chức năng | EMPLOYEE | TRAINER | HR | ADMIN |
+|---|---:|---:|---:|---:|
+| Học nội dung được giao / nộp quiz | Có | Không (xem trước) | Không (xem trước) | Không (xem trước) |
+| Biên soạn khóa học, học liệu, quiz | Không | Khóa do mình sở hữu | Không (xem kho) | Toàn quyền |
+| Quản lý lộ trình | Xem lộ trình của mình | Kiểm định cấu trúc | Quản lý | Toàn quyền |
+| Giao khóa học | Không | Có | Có | Có |
+| Giao lộ trình | Không | Không | Có | Có |
+| Dashboard/báo cáo | Cá nhân | Phạm vi đào tạo | Toàn hệ thống | Toàn hệ thống |
+| Ma trận năng lực | Cá nhân | Báo cáo theo quyền | Quản lý/tính lại | Quản lý/tính lại |
+| Đồng bộ HRM | Không | Không | Có | Có |
+| Quản trị người dùng/vai trò | Không | Không | Không | Có |
+| Thông báo/hồ sơ | Cá nhân | Cá nhân | Cá nhân | Cá nhân |
+
+Quyền cụ thể phải được quyết định bởi backend; bảng này là tóm tắt nghiệp vụ từ API guide và cấu hình RBAC hiện tại.
+
+## 8. Tiêu chí nghiệm thu tổng quát
+
+1. Tài khoản ở từng vai trò chỉ thực hiện được các thao tác được cấp quyền; các thao tác không được phép bị backend từ chối.
+2. Người học xem được tiến độ/giao bài; truy cập nội dung chưa được giao hoặc chưa mở khóa bị chặn đúng mã lỗi.
+3. Hoàn thành bài học làm cập nhật tiến độ; quiz ghi nhận điểm, trạng thái đạt/không đạt và số lượt còn lại.
+4. Học viên không thể xem đáp án trước khi nộp; không thể làm vượt số lượt tối đa.
+5. Giao bài có hạn hoàn thành; danh sách ghi danh và báo cáo phản ánh trạng thái, quá hạn và tiến độ.
+6. Đồng bộ HRM ghi nhận kết quả từng nhân viên và có thể tra cứu qua nhật ký.
+7. Các chức năng cốt lõi có thể kiểm thử qua API và các luồng hồi quy frontend/backend hiện có.
+
+## 9. Điểm cần xác nhận với chủ sở hữu nghiệp vụ
+
+1. **Cấu trúc và phân loại lộ trình:** tài liệu mô tả 4 học phần MODULE + 1 FINAL; các tài liệu khác vừa nói 5 cấp bậc (Intern, Fresher, Junior, Senior, Lead), vừa nêu lộ trình theo chuyên môn (Fresher Java, React, QA, BA, PM). Cần chốt 5 lộ trình là theo cấp bậc hay chức danh/chuyên môn, cấu trúc 5 chặng có bắt buộc không; validator hiện cho phép số lượng linh hoạt.
+2. **Quy tắc thứ tự học:** cấu hình `STRICT_LESSON_ORDER` mặc định là `false`, trong khi mô tả sản phẩm và E2E có nhắc đến khóa tuần tự theo lộ trình. Cần chốt quy tắc mặc định và phạm vi tuần tự (bài học, học phần hay khóa học).
+3. **Phân quyền HRM:** API guide trước đây ghi hai route mock là public; controller hiện dùng `@AllowApiKey()` + `ApiKeyGuard`, chấp nhận API key hoặc JWT HR/ADMIN. Cần xác nhận chính sách này có phù hợp khi tích hợp HRM thật.
+4. **Tích hợp HRM:** hiện là mock; cần chốt giao thức, xác thực, lịch đồng bộ, ánh xạ dữ liệu, xử lý nhân viên nghỉ việc và chính sách retry khi kết nối HRM thật. Tài liệu kỹ thuật có đề xuất dùng Redis cache khi HRM lỗi, nhưng chưa thấy luồng gọi HRM ngoài hoặc fallback này trong service hiện hành.
+5. **Định nghĩa điểm năng lực:** cần xác nhận cách tổng hợp điểm theo kỹ năng (trung bình, điểm cao nhất hay lần gần nhất), xử lý khi chưa đánh giá và thời điểm tính lại. Hiện E2E ghi nhận các trạng thái PASSED/GAP/NOT_ASSESSED và mức UNRATED khi chưa đánh giá.
+6. **Nhắc hạn:** cần xác nhận múi giờ, thời điểm gửi, kênh gửi (trong ứng dụng/email), chống gửi trùng và cách xử lý ngày nghỉ. Cấu hình hiện có cron mặc định 08:00 `Asia/Ho_Chi_Minh`; API guide mô tả mốc D-3/D-1/D-0.
+7. **Tiêu chí vận hành production:** cần đặt mục tiêu hiệu năng, tải đồng thời, uptime, sao lưu/khôi phục, lưu trữ dữ liệu và trình duyệt được hỗ trợ.
+8. **Các vai trò xem trước:** cần chốt liệu HR/ADMIN/TRAINER có chỉ được xem nội dung/quiz hay có quyền truy cập toàn bộ file và đáp án cho mọi khóa.
+9. **Dạng câu hỏi MVP (`Đã chốt — DEC-QUIZ-01`):** Chốt MVP v1.0 chỉ hỗ trợ trắc nghiệm 1 đáp án đúng (MCQ từ `2–6` lựa chọn `A–F`); dạng nhiều đáp án đúng và tự luận ngắn chuyển sang ngoài phạm vi MVP (Phase 2). Chi tiết xem [QUIZ-STATUS-AND-DECISIONS.md](./QUIZ-STATUS-AND-DECISIONS.md).
+10. **Bảo vệ tài liệu đào tạo:** tài liệu kỹ thuật yêu cầu mã hóa dữ liệu nhạy cảm, gồm tài liệu nội bộ; cần xác định mã hóa ở tầng lưu trữ hay ứng dụng và yêu cầu quản lý khóa. Hiện file service ghi PDF trực tiếp vào thư mục upload; cần xác nhận thêm cấu hình mã hóa ở hạ tầng lưu trữ.
+11. **Chuẩn API:** tài liệu kỹ thuật ghi OpenAPI v4, trong khi API contract ghi OpenAPI 3.0.3. Cần thống nhất phiên bản và lấy Swagger được sinh từ backend làm hợp đồng triển khai.
+
+## 10. Tài liệu và dấu vết tham chiếu
+
+- [Stakeholder & Role Matrix](./STAKEHOLDER-ROLE-MATRIX.md): stakeholder, trách nhiệm và quyền theo vai trò.
+- [Project Vision / Scope](./PROJECT-VISION-SCOPE.md): bối cảnh, tầm nhìn, ranh giới phạm vi và tiêu chí thành công đề xuất.
+- [Business Process / BPMN](./BUSINESS-PROCESS.md): quy trình AS-IS mức giả thuyết, TO-BE và các luồng ngoại lệ cần xác nhận.
+- [Business Rules Catalog](./BUSINESS-RULES-CATALOG.md): quy tắc chi tiết về quiz, mở khóa, deadline và chuẩn năng lực, có phân biệt hiện trạng/cấu hình/điểm cần chốt.
+- [User Stories & Acceptance Criteria](./ACCEPTANCE-CRITERIA.md): tiêu chí nghiệm thu Given/When/Then cho từng Use Case.
+- [Glossary](./GLOSSARY.md): thuật ngữ chuẩn và cách phân biệt tên nghiệp vụ với tên code/API.
+- [Traceability Matrix](../Ki%E1%BB%83m%20th%E1%BB%AD%20%28QA%20-%20Testing%29%20&%20Truy%20v%E1%BA%BFt/TRACEABILITY-MATRIX.md): truy vết FR/NFR đến Use Case, API, Acceptance Criteria và test/evidence.
+- [Project Gap Analysis](../K%E1%BB%B9%20thu%E1%BA%ADt%2C%20Ki%E1%BA%BFn%20tr%C3%BAc%20&%20Hi%E1%BB%87n%20tr%E1%BA%A1ng/PROJECT-GAPS.md): vấn đề còn thiếu, mức ưu tiên, bằng chứng và điều kiện đóng.
+- [API Reference](../K%E1%BB%B9%20thu%E1%BA%ADt%2C%20Ki%E1%BA%BFn%20tr%C3%BAc%20&%20Hi%E1%BB%87n%20tr%E1%BA%A1ng/API-REFERENCE.md): endpoint, quyền hiện hành và mô hình dữ liệu API.
+- [Use Case](./USE-CASES.md): tác nhân, Use Case, luồng chính/ngoại lệ, đối tượng nghiệp vụ và truy vết API.
+- [Sơ đồ tổng quan và luồng nghiệp vụ](../K%E1%BB%B9%20thu%E1%BA%ADt%2C%20Ki%E1%BA%BFn%20tr%C3%BAc%20&%20Hi%E1%BB%87n%20tr%E1%BA%A1ng/SYSTEM-FLOWS.md): kiến trúc, luồng chức năng và mô hình đối tượng.
+- [README.md](../../README.md): mục tiêu sản phẩm, kiến trúc, triển khai và CI.
+- [backend/guideAPI.md](../../backend/guideAPI.md): hợp đồng REST API, phân quyền và quy tắc nghiệp vụ.
+- [backend/prisma/schema.prisma](../../backend/prisma/schema.prisma): mô hình dữ liệu, trạng thái và enum.
+- [frontend/frontend_devplan.md](../../frontend/frontend_devplan.md): cấu trúc giao diện, vai trò và luồng người dùng.
+- [frontend/src/lib/rbac.ts](../../frontend/src/lib/rbac.ts): điều hướng và ma trận quyền frontend.
+- [e2e/tests/week5-regression.spec.ts](../../e2e/tests/week5-regression.spec.ts): kiểm thử hồi quy về seed data, khóa tuần tự, ma trận năng lực và RBAC.

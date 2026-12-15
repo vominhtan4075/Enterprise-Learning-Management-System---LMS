@@ -12,6 +12,7 @@ export interface QuizNode {
   title?: string;
   type?: 'MODULE' | 'FINAL';
   isPublished?: boolean;
+  passingScore?: number;
 }
 
 export interface ModuleNode {
@@ -181,7 +182,12 @@ export function computeUnlock(input: EngineInput): EngineOutput {
           if (!allRequiredLessonsDone) {
             prevModuleBlockingReason = `Vui lòng hoàn thành các bài học bắt buộc trong "${modLabel}" trước khi sang học phần tiếp theo (BR-02).`;
           } else {
-            prevModuleBlockingReason = `Vui lòng vượt qua bài kiểm tra của "${modLabel}" (điểm >= 70%) để mở khóa học phần tiếp theo (BR-02).`;
+            const targetScoreText =
+              mod.quiz?.passingScore !== undefined &&
+              mod.quiz?.passingScore !== null
+                ? ` (điểm >= ${Number(mod.quiz.passingScore)}%)`
+                : ' (đạt điểm chuẩn yêu cầu)';
+            prevModuleBlockingReason = `Vui lòng vượt qua bài kiểm tra của "${modLabel}"${targetScoreText} để mở khóa học phần tiếp theo (BR-02).`;
           }
         }
         prevModuleDone = false;

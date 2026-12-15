@@ -9,8 +9,6 @@ import { BusinessException } from '../common/exceptions/business.exception.js';
 import { ErrorCode } from '../common/constants/error-codes.js';
 import {
   DomainEvents,
-  LessonCompletedEvent,
-  ModuleCompletedEvent,
   PathCompletedEvent,
   QuizAttemptCompletedEvent,
 } from '../common/events/domain-events.js';
@@ -19,6 +17,7 @@ import { EnrollmentStatus, RoleCode } from '../generated/prisma/client.js';
 import { AccessService } from './access.service.js';
 import { computeUnlock, type CourseNode } from './unlock-engine.js';
 import { UpdateProgressDto } from './dto/progress.dto.js';
+import { COMPETENCY_CACHE_PREFIX } from '../competency/competency.constants.js';
 
 @Injectable()
 export class ProgressService {
@@ -415,29 +414,6 @@ export class ProgressService {
       nextUnlocked = { type: 'QUIZ', id: quizId };
     }
 
-    this.eventEmitter.emit(
-      DomainEvents.LESSON_COMPLETED,
-      new LessonCompletedEvent(
-        actor.id,
-        lesson.id,
-        lesson.moduleId,
-        lesson.module.courseId,
-        progress.completedAt ?? now,
-      ),
-    );
-
-    if (moduleState === 'COMPLETED') {
-      this.eventEmitter.emit(
-        DomainEvents.MODULE_COMPLETED,
-        new ModuleCompletedEvent(
-          actor.id,
-          lesson.moduleId,
-          lesson.module.courseId,
-          now,
-        ),
-      );
-    }
-
     this.logger.log(
       `Audit: actor=${actor.id} completed lesson=${lesson.id} moduleState=${moduleState} quizUnlocked=${quizUnlocked}`,
     );
@@ -454,7 +430,7 @@ export class ProgressService {
 
   /**
    * Consumer nhận kết quả nộp bài Quiz từ SV04 (WP8 8.2 & WP9 9.4):
-   * Tự động tính lại % tiến độ Enrollment, phát ModuleCompletedEvent và PathCompletedEvent
+   * Tự động tính lại % tiến độ Enrollment và phát PathCompletedEvent
    */
   @OnEvent(DomainEvents.QUIZ_ATTEMPT_COMPLETED)
   async handleQuizAttemptCompleted(
@@ -467,16 +443,6 @@ export class ProgressService {
       await this.invalidateProgressCaches();
 
       if (event.isPassed) {
-        this.eventEmitter.emit(
-          DomainEvents.MODULE_COMPLETED,
-          new ModuleCompletedEvent(
-            event.userId,
-            event.moduleId,
-            event.courseId,
-            event.completedAt,
-          ),
-        );
-
         const completedPaths = await this.prisma.pathEnrollment.findMany({
           where: {
             userId: event.userId,
@@ -507,7 +473,7 @@ export class ProgressService {
   private async invalidateProgressCaches(): Promise<void> {
     await Promise.all([
       this.redis.delByPattern('lms:dash:*'),
-      this.redis.delByPattern('lms:competency:*'),
+      this.redis.delByPattern(`${COMPETENCY_CACHE_PREFIX}:*`),
     ]);
   }
 }

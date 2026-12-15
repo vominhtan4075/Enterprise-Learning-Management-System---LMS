@@ -25,6 +25,7 @@ import { CompetencyModule } from './competency/competency.module.js';
 import { ReportsModule } from './reports/reports.module.js';
 import { HrmModule } from './hrm/hrm.module.js';
 import { QuizModule } from './quiz/quiz.module.js';
+import { AiModule } from './ai/ai.module.js';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard.js';
 import { MustChangePasswordGuard } from './auth/guards/must-change-password.guard.js';
 import { RolesGuard } from './auth/guards/roles.guard.js';
@@ -77,6 +78,7 @@ import { RolesGuard } from './auth/guards/roles.guard.js';
     ReportsModule,
     HrmModule,
     QuizModule,
+    AiModule,
   ],
   providers: [
     // Guard toàn cục – chạy theo đúng thứ tự khai báo (WP1 1.10, WP3):

@@ -71,6 +71,19 @@ export function normalizeAndValidateDeadline(
 }
 
 /**
+ * Tính mốc 23:59:59.999 theo múi giờ Asia/Ho_Chi_Minh (UTC+7) sau `days` ngày (Mục 3.6):
+ * Dùng thống nhất cho mọi luồng tự động gán lộ trình Onboarding và đồng bộ HRM.
+ */
+export function computeEndOfDayDeadlineVn(days: number): Date {
+  const vnOffsetMs = 7 * 60 * 60 * 1000;
+  const targetVn = new Date(
+    Date.now() + days * 24 * 60 * 60 * 1000 + vnOffsetMs,
+  );
+  targetVn.setUTCHours(23, 59, 59, 999);
+  return new Date(targetVn.getTime() - vnOffsetMs);
+}
+
+/**
  * Công thức tính % tiến độ chuẩn (Mục 3.5):
  * items = (số lesson isRequired) + (số quiz đã publish)
  * done  = (số lesson isRequired đã hoàn thành) + (số quiz đã PASSED)

@@ -13,7 +13,6 @@ import type {
   CreateCoursePayload,
   CreateLessonPayload,
   CreateModulePayload,
-  LessonContentResponse,
   LessonItem,
   ModuleItem,
   PaginatedResponse,
@@ -84,10 +83,6 @@ export const coursesService = {
     return apiGet<LessonItem>(`/lessons/${lessonId}`);
   },
 
-  getLessonContent(lessonId: string): Promise<LessonContentResponse> {
-    return apiGet<LessonContentResponse>(`/lessons/${lessonId}/content`);
-  },
-
   createLesson(
     moduleId: string,
     payload: CreateLessonPayload,
@@ -129,9 +124,5 @@ export const coursesService = {
       .replace(/^.*\/api\/v1\/files\//, '')
       .replace(/^\/files\//, '');
     return apiBlob(`/files/${cleanId}`);
-  },
-
-  removeFile(fileId: string): Promise<{ id: string; deleted: boolean }> {
-    return apiDelete(`/files/${fileId}`);
   },
 };

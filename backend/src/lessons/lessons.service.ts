@@ -1,4 +1,5 @@
 import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma.service.js';
 import { CoursesService } from '../courses/courses.service.js';
@@ -7,6 +8,12 @@ import type { UploadedFilePayload } from '../files/files.service.js';
 import { AccessService } from '../progress/access.service.js';
 import { BusinessException } from '../common/exceptions/business.exception.js';
 import { ErrorCode } from '../common/constants/error-codes.js';
+import {
+  CourseStructureChangedEvent,
+  DomainEvents,
+  LessonContentChangedEvent,
+  LessonSoftDeletedEvent,
+} from '../common/events/domain-events.js';
 import { validateReorderIds } from '../common/utils/reorder.util.js';
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
 import { ContentType, Prisma, RoleCode } from '../generated/prisma/client.js';
@@ -25,6 +32,7 @@ export class LessonsService {
     private readonly coursesService: CoursesService,
     private readonly filesService: FilesService,
     @Optional() private readonly accessService?: AccessService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   async create(
@@ -94,6 +102,16 @@ export class LessonsService {
     });
 
     await this.coursesService.invalidateCourseCaches(mod.courseId);
+    this.eventEmitter?.emit(
+      DomainEvents.LESSON_CONTENT_CHANGED,
+      new LessonContentChangedEvent(created.id, moduleId, mod.courseId),
+    );
+    if (created.isRequired) {
+      this.eventEmitter?.emit(
+        DomainEvents.COURSE_STRUCTURE_CHANGED,
+        new CourseStructureChangedEvent(mod.courseId, 'LESSON_CREATED'),
+      );
+    }
     this.logger.log(
       `Audit: actor=${actor.id} created lesson=${created.id} type=${created.contentType} in module=${moduleId} order=${created.lessonOrder}`,
     );
@@ -102,6 +120,18 @@ export class LessonsService {
 
   async findOne(id: string, actor: AuthenticatedUser) {
     const lesson = await this.findActiveLessonWithCourseOrThrow(id);
+
+    if (
+      (actor.role === RoleCode.TRAINER &&
+        lesson.module.course.createdById !== actor.id) ||
+      (actor.role === RoleCode.HR && !lesson.module.course.isPublished)
+    ) {
+      throw new BusinessException(
+        ErrorCode.NOT_FOUND,
+        `Không tìm thấy bài học ${id}.`,
+        HttpStatus.NOT_FOUND,
+      );
+    }
 
     if (actor.role === RoleCode.EMPLOYEE) {
       if (!lesson.module.course.isPublished) {
@@ -138,17 +168,6 @@ export class LessonsService {
     }
 
     return lesson;
-  }
-
-  async getContent(id: string, actor: AuthenticatedUser) {
-    const lesson = await this.findOne(id, actor);
-    return {
-      id: lesson.id,
-      title: lesson.title,
-      contentType: lesson.contentType,
-      contentUrl: lesson.contentUrl,
-      contentText: lesson.contentText,
-    };
   }
 
   async update(
@@ -207,6 +226,26 @@ export class LessonsService {
     });
 
     await this.coursesService.invalidateCourseCaches(existing.module.courseId);
+    this.eventEmitter?.emit(
+      DomainEvents.LESSON_CONTENT_CHANGED,
+      new LessonContentChangedEvent(
+        updated.id,
+        existing.moduleId,
+        existing.module.courseId,
+      ),
+    );
+    if (
+      dto.isRequired !== undefined &&
+      dto.isRequired !== existing.isRequired
+    ) {
+      this.eventEmitter?.emit(
+        DomainEvents.COURSE_STRUCTURE_CHANGED,
+        new CourseStructureChangedEvent(
+          existing.module.courseId,
+          'LESSON_REQUIRED_TOGGLED',
+        ),
+      );
+    }
     return updated;
   }
 
@@ -274,6 +313,19 @@ export class LessonsService {
     }
 
     await this.coursesService.invalidateCourseCaches(existing.module.courseId);
+    this.eventEmitter?.emit(
+      DomainEvents.LESSON_SOFT_DELETED,
+      new LessonSoftDeletedEvent(id, existing.module.courseId),
+    );
+    if (existing.isRequired) {
+      this.eventEmitter?.emit(
+        DomainEvents.COURSE_STRUCTURE_CHANGED,
+        new CourseStructureChangedEvent(
+          existing.module.courseId,
+          'LESSON_REMOVED',
+        ),
+      );
+    }
     this.logger.log(
       `Audit: actor=${actor.id} soft-deleted lesson=${id} in module=${existing.moduleId}`,
     );
@@ -420,7 +472,7 @@ export class LessonsService {
     }
 
     return {
-      contentUrl: `/api/v1/lessons/${lessonId}/content`,
+      contentUrl: `/api/v1/lessons/${lessonId}`,
       contentText: markdownText,
       fileId: null,
     };

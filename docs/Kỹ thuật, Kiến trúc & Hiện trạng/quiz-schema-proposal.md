@@ -1,3 +1,7 @@
+> **[ARCHIVE — ĐỀ XUẤT THIẾT KẾ CŨ TỪ ĐẦU DỰ ÁN]**  
+> Tài liệu này chỉ lưu giữ để tham khảo lịch sử thiết kế ban đầu cho phân hệ Quiz và **không khớp với CSDL thực tế hiện tại** (ví dụ: thực tế dùng `timeLimitMin`, `QuizType` = `MODULE | FINAL`, không có enum `QuestionType` / `AttemptStatus`).  
+> Nguồn sự thật duy nhất (Single Source of Truth) về schema hiện tại xem tại [backend/prisma/schema.prisma](../../backend/prisma/schema.prisma).
+
 // 1. Thông tin bài kiểm tra (Quiz)
 model Quiz {
   id                 String         @id @default(uuid())

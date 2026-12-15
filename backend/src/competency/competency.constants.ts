@@ -28,7 +28,7 @@ export const ALL_POSITIONS: PositionEnum[] = [
 ];
 
 export const COMPETENCY_CACHE_TTL_SECONDS = 900; // 15 phút
-export const COMPETENCY_CACHE_PREFIX = 'competency:matrix';
+export const COMPETENCY_CACHE_PREFIX = 'lms:reports:competency-matrix';
 
 /**
  * Quy tắc gom nhóm tiêu đề Module/Course về danh mục kỹ năng chuẩn của NovaTech

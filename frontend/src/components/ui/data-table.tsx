@@ -25,6 +25,7 @@ export function DataTable<T>({
   total,
   onPageChange,
   onRowClick,
+  tableClassName = '',
 }: {
   columns: TableColumn<T>[];
   data: T[];
@@ -38,6 +39,7 @@ export function DataTable<T>({
   total?: number;
   onPageChange?: (nextPage: number) => void;
   onRowClick?: (row: T) => void;
+  tableClassName?: string;
 }) {
   const alignClass = (align?: 'left' | 'center' | 'right') => {
     if (align === 'right') return 'text-right tabular-nums';
@@ -58,13 +60,13 @@ export function DataTable<T>({
   return (
     <div className="overflow-hidden rounded-lg border border-[var(--border-default)] bg-white">
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-sm">
+        <table className={`w-full border-collapse text-sm ${tableClassName}`}>
           <thead>
             <tr className="border-b border-[var(--border-default)] bg-[var(--bg-subtle)]">
               {columns.map((col) => (
                 <th
                   key={col.key}
-                  className={`px-4 py-3 text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)] ${alignClass(
+                  className={`whitespace-nowrap px-3.5 py-3 text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)] ${alignClass(
                     col.align,
                   )} ${col.className || ''}`}
                 >
@@ -78,7 +80,7 @@ export function DataTable<T>({
               ? Array.from({ length: 5 }).map((_, idx) => (
                   <tr key={`sk-${idx}`}>
                     {columns.map((col) => (
-                      <td key={col.key} className="px-4 py-3.5">
+                      <td key={col.key} className="px-3.5 py-3.5">
                         <Skeleton className="h-4 w-4/5" />
                       </td>
                     ))}
@@ -95,7 +97,7 @@ export function DataTable<T>({
                     {columns.map((col) => (
                       <td
                         key={col.key}
-                        className={`px-4 py-3.5 text-[var(--text-primary)] ${alignClass(
+                        className={`px-3.5 py-3 text-[var(--text-primary)] ${alignClass(
                           col.align,
                         )} ${col.className || ''}`}
                       >

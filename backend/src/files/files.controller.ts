@@ -1,6 +1,5 @@
 import {
   Controller,
-  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -91,22 +90,6 @@ export class FilesController {
       'Content-Disposition': `inline; filename="${safeFilename}"; filename*=UTF-8''${safeFilename}`,
     });
     return streamable;
-  }
-
-  @Delete(':id')
-  @Roles(RoleCode.TRAINER, RoleCode.ADMIN)
-  @ApiOperation({
-    summary:
-      'Xóa tệp tài liệu (Owner TRAINER, ADMIN – Chặn nếu còn bài học đang tham chiếu)',
-  })
-  @ApiParam({ name: 'id', description: 'ID của tệp tài liệu' })
-  @ApiResponse({ status: 200, description: 'Xóa tệp thành công' })
-  @ApiResponse({ status: 422, description: 'Tệp đang được gắn với bài học' })
-  remove(
-    @Param('id') id: string,
-    @CurrentUser() actor: AuthenticatedUser,
-  ) {
-    return this.filesService.remove(id, actor);
   }
 }
 

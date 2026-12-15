@@ -78,6 +78,12 @@ enum HrmSyncStatus {
   FAILED
 }
 
+/// Vai trò người gửi tin nhắn trong phiên hỏi đáp AI Tutor [EXT-18]
+enum ChatRole {
+  USER
+  ASSISTANT
+}
+
 // =============================================================================
 // BASELINE TABLES [W2] – 14 bảng (giữ nguyên tên @@map)
 // =============================================================================
@@ -126,6 +132,7 @@ model User {
   competencyMatrices     CompetencyMatrix[]
   notifications          Notification[]
   filesUploaded          File[]              @relation("FileUploadedBy")
+  aiChatSessions         AiChatSession[]
 
   @@index([email])
   @@index([position, department])
@@ -210,6 +217,7 @@ model Lesson {
   file         File?          @relation(fields: [fileId], references: [id])
   userProgresses UserProgress[]
   questions    Question[]     @relation("RelatedLesson") /// SV04: relatedLessonId
+  documentChunks DocumentChunk[]
 
   @@index([moduleId, lessonOrder])
   @@map("lessons")
@@ -478,4 +486,62 @@ model HrmSyncLog {
 
   @@index([createdAt])
   @@map("hrm_sync_logs")
+}
+
+/// Đoạn văn bản học liệu đã nhúng vector 768 chiều cho AI Tutor RAG [EXT-17]
+model DocumentChunk {
+  id          String                       @id @default(uuid())
+  courseId    String                       @map("course_id")
+  moduleId    String                       @map("module_id")
+  lessonId    String                       @map("lesson_id")
+  chunkIndex  Int                          @map("chunk_index")
+  heading     String?
+  content     String
+  contentHash String                       @map("content_hash")
+  tokenCount  Int                          @default(0) @map("token_count")
+  embedding   Unsupported("vector(768)")?
+
+  createdAt   DateTime                     @default(now()) @map("created_at")
+  updatedAt   DateTime                     @updatedAt      @map("updated_at")
+
+  lesson      Lesson                       @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([lessonId, chunkIndex])
+  @@index([lessonId])
+  @@index([courseId])
+  @@map("document_chunks")
+}
+
+/// Phiên trò chuyện giữa người dùng và AI Tutor [EXT-18]
+model AiChatSession {
+  id        String          @id @default(uuid())
+  userId    String          @map("user_id")
+  courseId  String?         @map("course_id")
+  lessonId  String?         @map("lesson_id")
+  title     String
+  createdAt DateTime        @default(now()) @map("created_at")
+  updatedAt DateTime        @updatedAt      @map("updated_at")
+  deletedAt DateTime?       @map("deleted_at")
+
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  AiChatMessage[]
+
+  @@index([userId, updatedAt])
+  @@map("ai_chat_sessions")
+}
+
+/// Tin nhắn trong phiên hỏi đáp AI Tutor kèm trích dẫn nguồn học liệu [EXT-18]
+model AiChatMessage {
+  id        String        @id @default(uuid())
+  sessionId String        @map("session_id")
+  role      ChatRole
+  content   String
+  citations Json?
+  latencyMs Int?          @map("latency_ms")
+  createdAt DateTime      @default(now()) @map("created_at")
+
+  session   AiChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+  @@map("ai_chat_messages")
 }

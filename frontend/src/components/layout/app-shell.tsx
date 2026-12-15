@@ -193,7 +193,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setNotifOpen(false);
     if (item.refType === 'course' && item.refId) {
       router.push(`/courses/${item.refId}`);
-    } else if (item.refType === 'path' && item.refId) {
+    } else if (
+      item.refType === 'path' &&
+      item.refId &&
+      user?.role !== 'TRAINER'
+    ) {
       router.push(`/learning-paths/${item.refId}`);
     } else if (item.refType === 'quiz' && item.refId) {
       const targetHref = await quizzesService.resolveClassroomHref(

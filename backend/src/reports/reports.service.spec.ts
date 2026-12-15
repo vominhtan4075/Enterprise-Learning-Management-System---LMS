@@ -1,5 +1,6 @@
 import { jest, describe, beforeEach, it, expect } from '@jest/globals';
 import { StreamableFile } from '@nestjs/common';
+import ExcelJS from 'exceljs';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { ReportsService } from './reports.service.js';
@@ -193,6 +194,14 @@ describe('WP11 – ReportsService (Dashboard, Competency Matrix, Completion, Qui
                   level: 'ADVANCED',
                   gapDelta: 17.5,
                 },
+                {
+                  skillName: 'PostgreSQL & RESTful API',
+                  score: null,
+                  requiredScore: 70,
+                  status: 'NOT_ASSESSED',
+                  level: 'UNRATED',
+                  gapDelta: -70,
+                },
               ],
             },
             {
@@ -231,16 +240,58 @@ describe('WP11 – ReportsService (Dashboard, Competency Matrix, Completion, Qui
     expect(empDash.competencySummary.gapCount).toBe(1);
   });
 
-  it('getMyCompetencyMatrix: nên tính đúng hồ sơ năng lực cá nhân (PASSED / GAP) của học viên', async () => {
+  it('getMyCompetencyMatrix: nên tính đúng hồ sơ năng lực cá nhân (PASSED / GAP / NOT_ASSESSED) gồm cả khóa học lẻ', async () => {
+    prismaMock.user.findUnique.mockResolvedValueOnce({
+      id: employeeUser.id,
+      fullName: employeeUser.fullName,
+      email: employeeUser.email,
+      department: employeeUser.department,
+      position: PositionLevel.FRESHER,
+      competencyMatrices: [
+        {
+          skillName: 'Java Core & Spring Boot',
+          proficiencyScore: 87.5,
+          updatedAt: new Date(),
+        },
+        {
+          skillName: 'PostgreSQL & RESTful API',
+          proficiencyScore: 60.0,
+          updatedAt: new Date(),
+        },
+      ],
+      pathEnrollments: [],
+      courseEnrollments: [
+        {
+          course: {
+            skillName: 'Docker & CI/CD',
+            title: 'Docker Fundamentals',
+            modules: [{ title: 'Container Basics' }],
+          },
+        },
+      ],
+    });
+
     const me = await service.getMyCompetencyMatrix(employeeUser);
     expect(me.userId).toBe(employeeUser.id);
     expect(me.requiredScore).toBe(70);
     expect(me.passedCount).toBe(1);
     expect(me.gapCount).toBe(1);
-    expect(me.competencies).toHaveLength(2);
+    expect(me.notAssessedCount).toBe(1);
+    expect(me.avgScore).toBe(73.75);
+    expect(me.competencies).toHaveLength(3);
+    expect(
+      me.competencies.find((c) => c.skillName === 'Docker & CI/CD'),
+    ).toMatchObject({
+      score: null,
+      status: 'NOT_ASSESSED',
+      level: 'UNRATED',
+    });
   });
 
   it('getCompetencyMatrix: TRAINER chỉ nhìn thấy học viên trong phạm vi lớp mình phụ trách', async () => {
+    prismaMock.courseEnrollment.findMany.mockResolvedValueOnce([
+      { userId: 'emp-1' },
+    ]);
     const res = await service.getCompetencyMatrix(trainerUser, {});
     expect(res.data.totalEmployees).toBe(1);
     expect(res.data.employees[0].userId).toBe('emp-1');
@@ -256,11 +307,66 @@ describe('WP11 – ReportsService (Dashboard, Competency Matrix, Completion, Qui
     expect(quizReport.totalQuizzes).toBe(1);
     expect(quizReport.quizzes[0].avgScore).toBe(70);
     expect(quizReport.quizzes[0].passRate).toBe(50);
+    expect(quizReport.overallAvgScore).toBe(70);
+
+    // CF-02: Đề mới tạo chưa có ai thi (0 lượt) không làm kéo tụt overallAvgScore
+    prismaMock.quiz.findMany.mockResolvedValueOnce([
+      {
+        id: 'quiz-1',
+        title: 'Quiz 1: Java Core',
+        quizType: 'MODULE',
+        passingScore: 70,
+        module: {
+          id: 'mod-1',
+          title: 'Học phần 1',
+          moduleOrder: 1,
+          course: { id: 'c-1', code: 'JAVA_01', title: 'Java Core' },
+        },
+        quizAttempts: [
+          { id: 'a1', userId: 'emp-1', score: 80, isPassed: true, attemptNumber: 1 },
+        ],
+      },
+      {
+        id: 'quiz-2-empty',
+        title: 'Quiz 2: Chưa ai làm',
+        quizType: 'MODULE',
+        passingScore: 70,
+        module: {
+          id: 'mod-2',
+          title: 'Học phần 2',
+          moduleOrder: 2,
+          course: { id: 'c-1', code: 'JAVA_01', title: 'Java Core' },
+        },
+        quizAttempts: [],
+      },
+    ]);
+    const mixedQuizReport = await service.getQuizScoresReport(hrUser, {});
+    expect(mixedQuizReport.totalQuizzes).toBe(2);
+    expect(mixedQuizReport.overallAvgScore).toBe(80);
   });
 
-  it('exportCompetencyMatrixExcel: nên sinh luồng tệp Excel (.xlsx) hợp lệ qua StreamableFile', async () => {
+  it('exportCompetencyMatrixExcel: nên sinh luồng tệp Excel (.xlsx) hợp lệ và không xuất "null%" cho kỹ năng NOT_ASSESSED', async () => {
     const file = await service.exportCompetencyMatrixExcel(hrUser, {});
     expect(file).toBeInstanceOf(StreamableFile);
+
+    const chunks: Buffer[] = [];
+    for await (const chunk of file.getStream()) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    const buffer = Buffer.concat(chunks);
+
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(buffer as unknown as any);
+    const sheet = workbook.getWorksheet('Competency Matrix');
+    expect(sheet).toBeDefined();
+
+    const row2 = sheet!.getRow(2);
+    expect(row2.getCell(5).value).toBe('87.5% (PASSED)');
+    expect(row2.getCell(6).value).toBe('Chưa đánh giá (NOT_ASSESSED)');
+
+    const row3 = sheet!.getRow(3);
+    expect(row3.getCell(5).value).toBe('Chưa đánh giá (NOT_ASSESSED)');
+    expect(row3.getCell(6).value).toBe('Chưa đánh giá (NOT_ASSESSED)');
   });
 
   it('getDashboard: hỗ trợ lọc from/to, trả stats/scoreDistribution/courseCompletion/activities và chặn khoảng ngày không hợp lệ', async () => {
@@ -317,6 +423,9 @@ describe('WP11 – ReportsService (Dashboard, Competency Matrix, Completion, Qui
       status: 'Xuất sắc',
     });
 
+    prismaMock.courseEnrollment.findMany.mockResolvedValueOnce([
+      { userId: 'emp-1' },
+    ]);
     const trainerRes = (await service.getCompetencyMatrix(trainerUser, {})) as any;
     expect(trainerRes.data.matrix).toHaveLength(1);
     expect(trainerRes.data.matrix[0].id).toBe('emp-1');

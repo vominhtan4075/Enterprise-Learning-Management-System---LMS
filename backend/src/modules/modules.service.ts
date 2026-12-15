@@ -1,8 +1,13 @@
-import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma.service.js';
 import { CoursesService } from '../courses/courses.service.js';
 import { BusinessException } from '../common/exceptions/business.exception.js';
 import { ErrorCode } from '../common/constants/error-codes.js';
+import {
+  CourseStructureChangedEvent,
+  DomainEvents,
+} from '../common/events/domain-events.js';
 import { validateReorderIds } from '../common/utils/reorder.util.js';
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
 import { EnrollmentStatus, Prisma, RoleCode } from '../generated/prisma/client.js';
@@ -19,6 +24,7 @@ export class ModulesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly coursesService: CoursesService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   async create(
@@ -186,6 +192,10 @@ export class ModulesService {
     });
 
     await this.coursesService.invalidateCourseCaches(existing.courseId);
+    this.eventEmitter?.emit(
+      DomainEvents.COURSE_STRUCTURE_CHANGED,
+      new CourseStructureChangedEvent(existing.courseId, 'MODULE_REMOVED'),
+    );
     this.logger.log(
       `Audit: actor=${actor.id} soft-deleted module=${id} in course=${existing.courseId}`,
     );

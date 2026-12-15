@@ -69,7 +69,7 @@ export class LearningPathsController {
   @Roles(RoleCode.HR, RoleCode.ADMIN, RoleCode.TRAINER)
   @ApiOperation({
     summary:
-      'Kiểm tra cấu trúc chuẩn của lộ trình (4 học phần MODULE + 1 bài kiểm tra FINAL ở cuối – LP-1..LP-3)',
+      'Kiểm tra tính hợp lệ cấu trúc của lộ trình học tập (Khóa học đã xuất bản, có tối thiểu 1 học phần & bài giảng hợp lệ)',
   })
   @ApiParam({
     name: 'id',
@@ -77,10 +77,13 @@ export class LearningPathsController {
   })
   @ApiResponse({
     status: 200,
-    description: 'Kết quả kiểm tra cấu trúc lộ trình (valid, unitCount, hasFinal, finalIsLast, issues)',
+    description: 'Kết quả kiểm tra cấu trúc lộ trình (valid, unitCount, issues)',
   })
-  validateStructure(@Param('id') idOrCode: string) {
-    return this.learningPathsService.validateStructure(idOrCode);
+  validateStructure(
+    @Param('id') idOrCode: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.learningPathsService.validateStructure(idOrCode, actor);
   }
 
   @Get(':id')
@@ -93,6 +96,7 @@ export class LearningPathsController {
     description: 'ID hoặc mã code của lộ trình (VD: path-fresher-java)',
   })
   @ApiResponse({ status: 200, description: 'Cấu trúc chi tiết lộ trình' })
+  @ApiResponse({ status: 403, description: 'Chưa ghi danh vào lộ trình học tập (NOT_ENROLLED)' })
   @ApiResponse({ status: 404, description: 'Không tìm thấy lộ trình' })
   findOne(
     @Param('id') idOrCode: string,

@@ -106,6 +106,18 @@ describe('App Security & Global Guards (e2e)', () => {
       .get('/api/v1/hrm/sync-logs')
       .expect(401);
     expect(hrmLogsRes.body.errorCode).toBe('AUTH_UNAUTHORIZED');
+
+    const hrmSyncUnauthRes = await request(app.getHttpServer())
+      .post('/api/v1/hrm/sync-users')
+      .send({})
+      .expect(401);
+    expect(hrmSyncUnauthRes.body.errorCode).toBe('AUTH_UNAUTHORIZED');
+
+    const hrmEmployeesWithApiKeyRes = await request(app.getHttpServer())
+      .get('/api/v1/hrm/employees')
+      .set('x-api-key', process.env.HRM_API_KEY!)
+      .expect(200);
+    expect(hrmEmployeesWithApiKeyRes.body).toBeDefined();
   });
 
   it('EMPLOYEE token gọi API quản trị nên bị chặn 403 AUTH_FORBIDDEN', async () => {

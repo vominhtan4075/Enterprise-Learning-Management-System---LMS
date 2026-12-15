@@ -14,6 +14,7 @@ import {
   PositionLevel,
   RoleCode,
 } from '../generated/prisma/client.js';
+import { CourseStructureChangedEvent } from '../common/events/domain-events.js';
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
 
 describe('WP7 – EnrollmentsService & Helpers', () => {
@@ -306,11 +307,12 @@ describe('WP7 – EnrollmentsService & Helpers', () => {
       });
     });
 
-    it('Trainer B không được phép xem hoặc sửa deadline của enrollment do người khác giao -> 404 NOT_FOUND', async () => {
+    it('Trainer B không được phép xem hoặc sửa deadline của enrollment không thuộc khóa học của mình -> 404 NOT_FOUND', async () => {
       prismaMock.courseEnrollment.findUnique.mockResolvedValue({
         id: 'enr-1',
         userId: 'emp-1',
         assignedById: 'hr-1',
+        course: { id: 'course-1', createdById: 'trainer-a' },
         status: EnrollmentStatus.IN_PROGRESS,
         deadline: new Date(futureDeadline),
         progressPercentage: 0,
@@ -326,6 +328,159 @@ describe('WP7 – EnrollmentsService & Helpers', () => {
         errorCode: 'NOT_FOUND',
         status: 404,
       });
+    });
+
+    it('Trainer không được phép giao khóa học do giảng viên khác tạo -> 403 AUTH_FORBIDDEN', async () => {
+      prismaMock.course.findFirst.mockResolvedValue({
+        id: 'course-other',
+        code: 'JAVA_OTHER',
+        title: 'Khóa của giảng viên khác',
+        isPublished: true,
+        createdById: 'trainer-a',
+        modules: [],
+      } as never);
+
+      await expect(
+        service.assign(
+          {
+            userId: 'emp-1',
+            courseId: 'course-other',
+            deadline: futureDeadline,
+          },
+          trainerB,
+        ),
+      ).rejects.toMatchObject({
+        errorCode: 'AUTH_FORBIDDEN',
+        status: 403,
+      });
+    });
+
+    it('Trainer được phép gia hạn deadline cho học viên đang học khóa học của chính mình (dù HR là người giao)', async () => {
+      prismaMock.courseEnrollment.findUnique.mockResolvedValue({
+        id: 'enr-own-course',
+        userId: 'emp-1',
+        assignedById: 'hr-1',
+        course: { id: 'course-b', createdById: trainerB.id },
+        status: EnrollmentStatus.OVERDUE,
+        deadline: new Date('2026-01-01T00:00:00.000Z'),
+        progressPercentage: 40,
+      } as never);
+      prismaMock.courseEnrollment.update.mockResolvedValue({
+        id: 'enr-own-course',
+        status: EnrollmentStatus.IN_PROGRESS,
+        deadline: new Date(futureDeadline),
+        progressPercentage: 40,
+      } as never);
+
+      const updated = await service.updateDeadline(
+        'enr-own-course',
+        { deadline: futureDeadline },
+        trainerB,
+      );
+      expect(updated.id).toBe('enr-own-course');
+      expect(prismaMock.courseEnrollment.update).toHaveBeenCalled();
+    });
+
+    it('refreshUserEnrollmentsProgress: nên hạ trạng thái COMPLETED của CourseEnrollment về IN_PROGRESS / OVERDUE và xóa completedAt khi thêm học liệu bắt buộc mới', async () => {
+      prismaMock.courseEnrollment.findMany.mockResolvedValue([
+        {
+          id: 'ce-in-time',
+          userId: 'emp-1',
+          status: EnrollmentStatus.COMPLETED,
+          deadline: new Date('2099-12-31T23:59:59.000Z'),
+          completedAt: new Date('2026-10-01T00:00:00.000Z'),
+          course: {
+            modules: [
+              {
+                lessons: [{ id: 'les-1' }, { id: 'les-2-new' }],
+                quiz: null,
+              },
+            ],
+          },
+        },
+        {
+          id: 'ce-overdue',
+          userId: 'emp-1',
+          status: EnrollmentStatus.COMPLETED,
+          deadline: new Date('2020-01-01T00:00:00.000Z'),
+          completedAt: new Date('2019-12-25T00:00:00.000Z'),
+          course: {
+            modules: [
+              {
+                lessons: [{ id: 'les-1' }, { id: 'les-2-new' }],
+                quiz: null,
+              },
+            ],
+          },
+        },
+      ] as never);
+      prismaMock.pathEnrollment.findMany.mockResolvedValue([] as never);
+      prismaMock.userProgress.findMany.mockResolvedValue([
+        { lessonId: 'les-1' },
+      ] as never);
+      prismaMock.quizAttempt.findMany.mockResolvedValue([] as never);
+
+      await service.refreshUserEnrollmentsProgress('emp-1');
+
+      expect(prismaMock.courseEnrollment.update).toHaveBeenNthCalledWith(1, {
+        where: { id: 'ce-in-time' },
+        data: {
+          progressPercentage: 50,
+          status: EnrollmentStatus.IN_PROGRESS,
+          completedAt: null,
+        },
+      });
+      expect(prismaMock.courseEnrollment.update).toHaveBeenNthCalledWith(2, {
+        where: { id: 'ce-overdue' },
+        data: {
+          progressPercentage: 50,
+          status: EnrollmentStatus.OVERDUE,
+          completedAt: null,
+        },
+      });
+    });
+
+    it('handleCourseStructureChanged: nên tự động tính lại tiến độ cho học viên liên quan và xóa cache khi cấu trúc học liệu thay đổi', async () => {
+      prismaMock.courseEnrollment.findMany
+        .mockResolvedValueOnce([{ userId: 'emp-1' }] as never)
+        .mockResolvedValueOnce([
+          {
+            id: 'ce-1',
+            userId: 'emp-1',
+            status: EnrollmentStatus.COMPLETED,
+            deadline: new Date('2099-12-31T23:59:59.000Z'),
+            completedAt: new Date('2026-10-01T00:00:00.000Z'),
+            course: {
+              modules: [
+                {
+                  lessons: [{ id: 'les-1' }],
+                  quiz: { id: 'quiz-new', isPublished: true },
+                },
+              ],
+            },
+          },
+        ] as never);
+      prismaMock.pathEnrollment.findMany
+        .mockResolvedValueOnce([{ userId: 'emp-1' }] as never)
+        .mockResolvedValueOnce([] as never);
+      prismaMock.userProgress.findMany.mockResolvedValue([
+        { lessonId: 'les-1' },
+      ] as never);
+      prismaMock.quizAttempt.findMany.mockResolvedValue([] as never);
+
+      await service.handleCourseStructureChanged(
+        new CourseStructureChangedEvent('course-1', 'QUIZ_PUBLISHED'),
+      );
+
+      expect(prismaMock.courseEnrollment.update).toHaveBeenCalledWith({
+        where: { id: 'ce-1' },
+        data: {
+          progressPercentage: 50,
+          status: EnrollmentStatus.IN_PROGRESS,
+          completedAt: null,
+        },
+      });
+      expect(redisMock.delByPattern).toHaveBeenCalledWith('lms:dash:*');
     });
   });
 });

@@ -210,7 +210,7 @@ describe('CoursesService (WP5 – 5.1 Course)', () => {
   });
 
   describe('findOne() cho EMPLOYEE', () => {
-    it('EMPLOYEE xem khóa học chưa được giao -> 404 NOT_FOUND', async () => {
+    it('EMPLOYEE xem khóa học chưa được giao -> 403 NOT_ENROLLED', async () => {
       prismaMock.course.findFirst.mockResolvedValue({
         id: 'c-1',
         isPublished: true,
@@ -222,8 +222,8 @@ describe('CoursesService (WP5 – 5.1 Course)', () => {
       await expect(
         service.findOne('c-1', employeeUser),
       ).rejects.toMatchObject({
-        errorCode: 'NOT_FOUND',
-        status: 404,
+        errorCode: 'NOT_ENROLLED',
+        status: 403,
       });
     });
 
@@ -255,6 +255,35 @@ describe('CoursesService (WP5 – 5.1 Course)', () => {
       expect('contentUrl' in lesson).toBe(false);
       expect('contentText' in lesson).toBe(false);
       expect('fileId' in lesson).toBe(false);
+    });
+
+    it('Trainer B không xem được khóa học của Trainer A (kể cả đã xuất bản lẫn bản nháp) -> 404 NOT_FOUND và findAll chỉ lọc theo createdById', async () => {
+      prismaMock.course.findFirst.mockResolvedValue({
+        id: 'c-pub-a',
+        isPublished: true,
+        createdById: trainerA.id,
+        modules: [],
+      } as never);
+
+      await expect(
+        service.findOne('c-pub-a', trainerB),
+      ).rejects.toMatchObject({
+        errorCode: 'NOT_FOUND',
+        status: 404,
+      });
+
+      prismaMock.course.findMany.mockResolvedValue([] as never);
+      prismaMock.course.count.mockResolvedValue(0 as never);
+      await service.findAll(trainerB, {});
+
+      expect(prismaMock.course.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            deletedAt: null,
+            createdById: trainerB.id,
+          }),
+        }),
+      );
     });
   });
 
@@ -323,6 +352,16 @@ describe('CoursesService (WP5 – 5.1 Course)', () => {
 
       const deleted = await service.remove('c-1', adminActor);
       expect(deleted.deletedAt).toBeDefined();
+
+      // Kể cả ADMIN cũng bị chặn xuất bản khóa học rỗng chưa có học phần/bài học
+      prismaMock.module.count.mockResolvedValue(0 as never);
+      prismaMock.lesson.count.mockResolvedValue(0 as never);
+      await expect(
+        service.publish('c-1', { isPublished: true }, adminActor),
+      ).rejects.toMatchObject({
+        errorCode: 'UNPROCESSABLE_ENTITY',
+        status: 422,
+      });
     });
   });
 });

@@ -313,14 +313,14 @@ describe('WP6 – LearningPaths & PathStructureValidator', () => {
       expect(res.stepOrder).toBe(2);
     });
 
-    it('EMPLOYEE xem lộ trình chưa được giao -> 404 NOT_FOUND', async () => {
+    it('EMPLOYEE xem lộ trình chưa được giao -> 403 NOT_ENROLLED', async () => {
       prismaMock.pathEnrollment.count.mockResolvedValue(0 as never);
 
       await expect(
         service.findOne('path-fresher-java', employeeUser),
       ).rejects.toMatchObject({
-        errorCode: 'NOT_FOUND',
-        status: 404,
+        errorCode: 'NOT_ENROLLED',
+        status: 403,
       });
     });
 
@@ -344,6 +344,90 @@ describe('WP6 – LearningPaths & PathStructureValidator', () => {
 
       const archived = await service.remove('path-1', adminUser);
       expect(archived.archivedAt).toBeDefined();
+    });
+
+    it('TRAINER chỉ xem được lộ trình có chứa khóa học của mình; xem lộ trình không liên quan -> 404 NOT_FOUND và ẩn module của khóa thuộc GV khác', async () => {
+      const trainerA: AuthenticatedUser = {
+        ...hrUser,
+        id: 'trainer-a',
+        role: RoleCode.TRAINER,
+      };
+
+      prismaMock.learningPath.findMany.mockResolvedValue([] as never);
+      await service.findAll(trainerA, {});
+      expect(prismaMock.learningPath.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            pathCourses: {
+              some: {
+                course: {
+                  deletedAt: null,
+                  createdById: trainerA.id,
+                },
+              },
+            },
+          }),
+        }),
+      );
+
+      // Lộ trình không có khóa học nào của Trainer A -> 404
+      prismaMock.learningPath.findFirst.mockResolvedValueOnce({
+        id: 'path-unrelated',
+        code: 'path-unrelated',
+        archivedAt: null,
+        pathCourses: [
+          {
+            id: 'pc-other',
+            stepOrder: 1,
+            course: {
+              id: 'c-other',
+              createdById: 'trainer-b',
+              deletedAt: null,
+              modules: [{ id: 'm-other', lessons: [], quiz: null }],
+            },
+          },
+        ],
+      } as never);
+
+      await expect(
+        service.findOne('path-unrelated', trainerA),
+      ).rejects.toMatchObject({
+        errorCode: 'NOT_FOUND',
+        status: 404,
+      });
+
+      // Lộ trình chung có cả khóa học của Trainer A và khóa học của Trainer B -> xem được lộ trình nhưng khóa của Trainer B bị ẩn modules
+      prismaMock.learningPath.findFirst.mockResolvedValueOnce({
+        id: 'path-shared',
+        code: 'path-shared',
+        archivedAt: null,
+        pathCourses: [
+          {
+            id: 'pc-own',
+            stepOrder: 1,
+            course: {
+              id: 'c-own',
+              createdById: trainerA.id,
+              deletedAt: null,
+              modules: [{ id: 'm-own', lessons: [], quiz: null }],
+            },
+          },
+          {
+            id: 'pc-other',
+            stepOrder: 2,
+            course: {
+              id: 'c-other',
+              createdById: 'trainer-b',
+              deletedAt: null,
+              modules: [{ id: 'm-other', lessons: [], quiz: null }],
+            },
+          },
+        ],
+      } as never);
+
+      const sharedView = await service.findOne('path-shared', trainerA);
+      expect(sharedView.pathCourses[0].course.modules).toHaveLength(1);
+      expect(sharedView.pathCourses[1].course.modules).toHaveLength(0);
     });
   });
 });

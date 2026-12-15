@@ -6,10 +6,12 @@ import {
   StreamableFile,
 } from '@nestjs/common';
 import ExcelJS from 'exceljs';
+import { randomBytes } from 'node:crypto';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma.service.js';
 import { AccessService } from '../progress/access.service.js';
 import {
+  CourseStructureChangedEvent,
   DomainEvents,
   QuizAttemptCompletedEvent,
 } from '../common/events/domain-events.js';
@@ -32,10 +34,25 @@ import {
 } from './quiz.dto.js';
 import { CompetencyService } from '../competency/competency.service.js';
 import { CoursesService } from '../courses/courses.service.js';
+import { RedisService } from '../common/redis/redis.service.js';
 
 export interface SuggestedLesson {
   lessonId: string;
   lessonTitle: string;
+}
+
+export interface ActiveQuizSession {
+  quizId: string;
+  userId: string;
+  startedAt: string;
+  expiresAt: string | null;
+}
+
+export interface QuizSessionState {
+  quizId: string;
+  startedAt: string;
+  expiresAt: string | null;
+  remainingSeconds: number | null;
 }
 
 export interface ExcelUploadPayload {
@@ -47,16 +64,59 @@ export interface ExcelUploadPayload {
 
 const MAX_EXCEL_BYTES = 5 * 1024 * 1024;
 const MAX_IMPORT_QUESTIONS = 500;
+const QUIZ_SUBMIT_GRACE_MS = 15_000;
 const EXCEL_OPTION_KEYS = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
 
 @Injectable()
 export class QuizService {
+  private readonly localActiveSessions = new Map<string, ActiveQuizSession>();
+  private lastQuestionIdTimestampMs = 0;
+  private lastQuestionIdSeq = 0;
+
+  /**
+   * Sinh UUID v7 tuần tự theo thời gian (RFC 9562) cho Question.id:
+   * - Giữ chuẩn định dạng UUID 36 ký tự (không cần đổi DB schema).
+   * - Đảm bảo orderBy: { id: 'asc' } luôn giữ đúng thứ tự tạo / thứ tự dòng import Excel (1..N)
+   *   và tuyệt đối không bị nhảy câu xuống cuối đề khi chỉnh sửa nội dung (ST-01).
+   */
+  private generateOrderedQuestionId(): string {
+    let tsMs = Date.now();
+    if (tsMs === this.lastQuestionIdTimestampMs) {
+      this.lastQuestionIdSeq += 1;
+      if (this.lastQuestionIdSeq > 0xfff) {
+        tsMs += 1;
+        this.lastQuestionIdTimestampMs = tsMs;
+        this.lastQuestionIdSeq = 0;
+      }
+    } else if (tsMs < this.lastQuestionIdTimestampMs) {
+      tsMs = this.lastQuestionIdTimestampMs;
+      this.lastQuestionIdSeq += 1;
+      if (this.lastQuestionIdSeq > 0xfff) {
+        tsMs += 1;
+        this.lastQuestionIdTimestampMs = tsMs;
+        this.lastQuestionIdSeq = 0;
+      }
+    } else {
+      this.lastQuestionIdTimestampMs = tsMs;
+      this.lastQuestionIdSeq = 0;
+    }
+
+    const tsHex = BigInt(tsMs).toString(16).padStart(12, '0');
+    const seqHex = this.lastQuestionIdSeq.toString(16).padStart(3, '0');
+    const rand = randomBytes(8);
+    rand[0] = (rand[0] & 0x3f) | 0x80; // RFC 9562 variant 10xx
+    const randHex = rand.toString('hex');
+
+    return `${tsHex.slice(0, 8)}-${tsHex.slice(8, 12)}-7${seqHex}-${randHex.slice(0, 4)}-${randHex.slice(4, 16)}`;
+  }
+
   constructor(
     private prisma: PrismaService,
     @Optional() private readonly accessService?: AccessService,
     @Optional() private readonly eventEmitter?: EventEmitter2,
     @Optional() private readonly competencyService?: CompetencyService,
     @Optional() private readonly coursesService?: CoursesService,
+    @Optional() private readonly redisService?: RedisService,
   ) {}
 
   // ===========================================================================
@@ -98,7 +158,7 @@ export class QuizService {
       );
     }
 
-    if (dto.isPublished === true && actor.role !== RoleCode.ADMIN) {
+    if (dto.isPublished === true) {
       throw new BusinessException(
         ErrorCode.UNPROCESSABLE_ENTITY,
         'Không thể xuất bản ngay đề thi chưa có câu hỏi nào. Vui lòng tạo ở trạng thái nháp và thêm câu hỏi trước.',
@@ -114,8 +174,7 @@ export class QuizService {
         passingScore: dto.passingScore ?? 70,
         timeLimitMin: dto.timeLimitMin ?? null,
         maxAttempts: dto.maxAttempts ?? 3,
-        isPublished:
-          actor.role === RoleCode.ADMIN ? (dto.isPublished ?? false) : false,
+        isPublished: false,
       },
       include: {
         _count: {
@@ -125,6 +184,12 @@ export class QuizService {
     });
 
     await this.coursesService?.invalidateCourseCaches(mod.course.id);
+    if (created.isPublished) {
+      this.eventEmitter?.emit(
+        DomainEvents.COURSE_STRUCTURE_CHANGED,
+        new CourseStructureChangedEvent(mod.course.id, 'QUIZ_PUBLISHED'),
+      );
+    }
     return created;
   }
 
@@ -136,37 +201,50 @@ export class QuizService {
     const quiz = await this.findQuizWithCourseOrThrow(quizId);
     this.assertCourseWritePermission(quiz.module.course, actor);
 
-    if (actor.role !== RoleCode.ADMIN) {
-      if (dto.isPublished === true) {
-        const activeQuestionCount = await this.prisma.question.count({
-          where: { quizId, deletedAt: null, isActive: true },
-        });
-        if (activeQuestionCount < 1) {
-          throw new BusinessException(
-            ErrorCode.UNPROCESSABLE_ENTITY,
-            'Đề thi phải có ít nhất 1 câu hỏi đang hoạt động trước khi xuất bản.',
-            HttpStatus.UNPROCESSABLE_ENTITY,
-          );
-        }
-      } else if (dto.isPublished === false && quiz.isPublished) {
-        const activePathLearnerCount = await this.prisma.pathEnrollment.count({
-          where: {
-            status: EnrollmentStatus.IN_PROGRESS,
-            learningPath: {
-              archivedAt: null,
-              pathCourses: {
-                some: { courseId: quiz.module.course.id },
+    if (dto.isPublished === true) {
+      const activeQuestionCount = await this.prisma.question.count({
+        where: { quizId, deletedAt: null, isActive: true },
+      });
+      if (activeQuestionCount < 1) {
+        throw new BusinessException(
+          ErrorCode.UNPROCESSABLE_ENTITY,
+          'Đề thi phải có ít nhất 1 câu hỏi đang hoạt động trước khi xuất bản.',
+          HttpStatus.UNPROCESSABLE_ENTITY,
+        );
+      }
+    } else if (
+      dto.isPublished === false &&
+      quiz.isPublished &&
+      actor.role !== RoleCode.ADMIN
+    ) {
+      const [activeDirectLearnerCount, activePathLearnerCount] =
+        await Promise.all([
+          this.prisma.courseEnrollment?.count
+            ? this.prisma.courseEnrollment.count({
+                where: {
+                  courseId: quiz.module.course.id,
+                  status: EnrollmentStatus.IN_PROGRESS,
+                },
+              })
+            : Promise.resolve(0),
+          this.prisma.pathEnrollment.count({
+            where: {
+              status: EnrollmentStatus.IN_PROGRESS,
+              learningPath: {
+                archivedAt: null,
+                pathCourses: {
+                  some: { courseId: quiz.module.course.id },
+                },
               },
             },
-          },
-        });
-        if (activePathLearnerCount > 0) {
-          throw new BusinessException(
-            ErrorCode.UNPROCESSABLE_ENTITY,
-            'Không thể hủy xuất bản bài kiểm tra khi khóa học đang nằm trong lộ trình có học viên theo học (IN_PROGRESS).',
-            HttpStatus.UNPROCESSABLE_ENTITY,
-          );
-        }
+          }),
+        ]);
+      if (activeDirectLearnerCount > 0 || activePathLearnerCount > 0) {
+        throw new BusinessException(
+          ErrorCode.UNPROCESSABLE_ENTITY,
+          'Không thể hủy xuất bản bài kiểm tra khi khóa học đang có học viên theo học (IN_PROGRESS).',
+          HttpStatus.UNPROCESSABLE_ENTITY,
+        );
       }
     }
 
@@ -201,6 +279,15 @@ export class QuizService {
     });
 
     await this.coursesService?.invalidateCourseCaches(quiz.module.course.id);
+    if (dto.isPublished !== undefined && dto.isPublished !== quiz.isPublished) {
+      this.eventEmitter?.emit(
+        DomainEvents.COURSE_STRUCTURE_CHANGED,
+        new CourseStructureChangedEvent(
+          quiz.module.course.id,
+          'QUIZ_PUBLISH_TOGGLED',
+        ),
+      );
+    }
     return updated;
   }
 
@@ -266,6 +353,12 @@ export class QuizService {
     });
 
     await this.coursesService?.invalidateCourseCaches(quiz.module.course.id);
+    if (quiz.isPublished) {
+      this.eventEmitter?.emit(
+        DomainEvents.COURSE_STRUCTURE_CHANGED,
+        new CourseStructureChangedEvent(quiz.module.course.id, 'QUIZ_REMOVED'),
+      );
+    }
     return {
       id: quizId,
       message: 'Đã xóa đề kiểm tra thành công.',
@@ -293,6 +386,7 @@ export class QuizService {
 
     const created = await this.prisma.question.create({
       data: {
+        id: this.generateOrderedQuestionId(),
         quizId,
         questionText: dto.questionText.trim(),
         options: normalizedOptions as unknown as Prisma.InputJsonValue,
@@ -722,6 +816,7 @@ export class QuizService {
       if (typeof tx.question?.createMany === 'function') {
         await tx.question.createMany({
           data: validRows.map((item) => ({
+            id: this.generateOrderedQuestionId(),
             quizId,
             questionText: item.questionText,
             options: item.options as unknown as Prisma.InputJsonValue,
@@ -735,6 +830,7 @@ export class QuizService {
         for (const item of validRows) {
           await tx.question.create({
             data: {
+              id: this.generateOrderedQuestionId(),
               quizId,
               questionText: item.questionText,
               options: item.options as unknown as Prisma.InputJsonValue,
@@ -781,6 +877,7 @@ export class QuizService {
                 id: true,
                 code: true,
                 title: true,
+                isPublished: true,
                 createdById: true,
                 deletedAt: true,
               },
@@ -789,7 +886,7 @@ export class QuizService {
         },
         questions: {
           where: { deletedAt: null },
-          orderBy: { updatedAt: 'asc' },
+          orderBy: { id: 'asc' },
           include: {
             relatedLesson: {
               select: { id: true, title: true, lessonOrder: true },
@@ -808,7 +905,6 @@ export class QuizService {
 
     const canViewManageDetails =
       actor?.role === RoleCode.ADMIN ||
-      actor?.role === RoleCode.HR ||
       (actor?.role === RoleCode.TRAINER &&
         quiz.module?.course?.createdById === actor.id);
 
@@ -816,11 +912,38 @@ export class QuizService {
       return quiz;
     }
 
+    if (actor?.role === RoleCode.TRAINER) {
+      throw new NotFoundException('Không tìm thấy bài thi.');
+    }
+
+    if (
+      actor?.role === RoleCode.HR &&
+      quiz.module?.course?.isPublished === false
+    ) {
+      throw new NotFoundException('Không tìm thấy bài thi.');
+    }
+
     if (actor?.role === RoleCode.EMPLOYEE && this.accessService) {
       await this.accessService.assertCanAccessQuiz(actor.id, quizId);
     }
 
     const maxAttempts = Number(quiz.maxAttempts ?? 3);
+    const now = new Date();
+    let activeSession: QuizSessionState | null = null;
+
+    if (
+      actor?.role === RoleCode.EMPLOYEE &&
+      actor.id &&
+      typeof this.prisma.quizAttempt?.count === 'function' &&
+      typeof this.prisma.quizAttempt?.create === 'function'
+    ) {
+      await this.expireStaleSessionIfNeeded(quiz, actor.id, now);
+      const currentSession = await this.getActiveSession(quizId, actor.id);
+      if (currentSession) {
+        activeSession = this.toSessionState(currentSession, now);
+      }
+    }
+
     let attemptsUsed = 0;
     let bestScore: number | null = null;
     let hasPassed = false;
@@ -874,6 +997,7 @@ export class QuizService {
       bestScore,
       hasPassed,
       attemptHistory,
+      activeSession,
       module: rawModule
         ? {
             id: rawModule.id,
@@ -895,12 +1019,113 @@ export class QuizService {
     };
   }
 
+  async startQuizAttempt(
+    quizId: string,
+    actor: AuthenticatedUser,
+  ): Promise<QuizSessionState> {
+    if (actor.role !== RoleCode.EMPLOYEE) {
+      throw new BusinessException(
+        ErrorCode.AUTH_FORBIDDEN,
+        'Chỉ Học viên (EMPLOYEE) mới được khởi tạo phiên làm bài kiểm tra chính thức.',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+
+    if (this.accessService) {
+      await this.accessService.assertCanAccessQuiz(actor.id, quizId);
+    }
+
+    const quiz = await this.prisma.quiz.findUnique({
+      where: { id: quizId },
+      include: {
+        questions: {
+          where: { deletedAt: null, isActive: true },
+          select: { id: true },
+        },
+        module: {
+          include: {
+            course: {
+              select: { id: true, deletedAt: true, isPublished: true },
+            },
+          },
+        },
+      },
+    });
+
+    if (
+      !quiz ||
+      !quiz.isPublished ||
+      quiz.module?.deletedAt ||
+      quiz.module?.course?.deletedAt ||
+      quiz.module?.course?.isPublished === false
+    ) {
+      throw new NotFoundException('Không tìm thấy bài thi.');
+    }
+
+    if (!quiz.questions || quiz.questions.length === 0) {
+      throw new BusinessException(
+        ErrorCode.UNPROCESSABLE_ENTITY,
+        'Đề kiểm tra hiện chưa có câu hỏi nào để bắt đầu làm bài.',
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+
+    const now = new Date();
+    await this.expireStaleSessionIfNeeded(quiz, actor.id, now);
+
+    const existingSession = await this.getActiveSession(quizId, actor.id);
+    if (existingSession) {
+      return this.toSessionState(existingSession, now);
+    }
+
+    const previousAttempts = await this.prisma.quizAttempt.count({
+      where: { quizId, userId: actor.id },
+    });
+    const maxAttempts = Number(quiz.maxAttempts ?? 3);
+
+    if (maxAttempts > 0 && previousAttempts >= maxAttempts) {
+      throw new BusinessException(
+        ErrorCode.QUIZ_MAX_ATTEMPTS_REACHED,
+        `Bạn đã sử dụng hết số lượt làm bài tối đa (${maxAttempts}/${maxAttempts} lượt) cho bài kiểm tra này.`,
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+
+    const timeLimitMin =
+      quiz.timeLimitMin && Number(quiz.timeLimitMin) > 0
+        ? Number(quiz.timeLimitMin)
+        : null;
+    const startedAt = now.toISOString();
+    const expiresAt = timeLimitMin
+      ? new Date(now.getTime() + timeLimitMin * 60_000).toISOString()
+      : null;
+    const ttlSeconds = timeLimitMin ? timeLimitMin * 60 + 86_400 : 86_400;
+
+    const session: ActiveQuizSession = {
+      quizId,
+      userId: actor.id,
+      startedAt,
+      expiresAt,
+    };
+    await this.setActiveSession(session, ttlSeconds);
+
+    return this.toSessionState(session, now);
+  }
+
   async submitQuiz(
     quizId: string,
     userId: string,
     submitDto: SubmitQuizDto,
     actor?: AuthenticatedUser,
   ) {
+    if (actor && actor.role !== RoleCode.EMPLOYEE) {
+      throw new BusinessException(
+        ErrorCode.AUTH_FORBIDDEN,
+        'Chỉ Học viên (EMPLOYEE) mới được nộp bài kiểm tra tính điểm chính thức.',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+
     if (actor?.role === RoleCode.EMPLOYEE && this.accessService) {
       await this.accessService.assertCanAccessQuiz(userId, quizId);
     }
@@ -926,17 +1151,69 @@ export class QuizService {
 
     if (!quiz) throw new NotFoundException('Không tìm thấy bài thi.');
 
+    const now = new Date();
+    const activeSession = await this.getActiveSession(quizId, userId);
+
     const previousAttempts = await this.prisma.quizAttempt.count({
       where: { quizId, userId },
     });
     const maxAttempts = Number(quiz.maxAttempts ?? 3);
 
     if (maxAttempts > 0 && previousAttempts >= maxAttempts) {
+      if (activeSession) {
+        await this.clearActiveSession(quizId, userId);
+      }
       throw new BusinessException(
         ErrorCode.QUIZ_MAX_ATTEMPTS_REACHED,
         `Bạn đã sử dụng hết số lượt làm bài tối đa (${maxAttempts}/${maxAttempts} lượt) cho bài kiểm tra này.`,
         HttpStatus.UNPROCESSABLE_ENTITY,
       );
+    }
+
+    if (activeSession) {
+      await this.clearActiveSession(quizId, userId);
+      if (activeSession.expiresAt) {
+        const expiresMs = new Date(activeSession.expiresAt).getTime();
+        if (now.getTime() > expiresMs + QUIZ_SUBMIT_GRACE_MS) {
+          const expiredAttemptNumber = previousAttempts + 1;
+          const expiredAttempt = await this.prisma.quizAttempt.create({
+            data: {
+              quizId,
+              userId,
+              score: 0,
+              isPassed: false,
+              attemptNumber: expiredAttemptNumber,
+              status: 'EXPIRED',
+              answers: submitDto.answers as unknown as Prisma.InputJsonValue,
+              startedAt: new Date(activeSession.startedAt),
+              expiresAt: new Date(activeSession.expiresAt),
+              submittedAt: now,
+            },
+          });
+
+          if (this.eventEmitter) {
+            this.eventEmitter.emit(
+              DomainEvents.QUIZ_ATTEMPT_COMPLETED,
+              new QuizAttemptCompletedEvent(
+                expiredAttempt.id,
+                userId,
+                quizId,
+                quiz.moduleId ?? quiz.module?.id ?? '',
+                quiz.module?.courseId ?? '',
+                quiz.quizType ?? QuizType.MODULE,
+                0,
+                false,
+              ),
+            );
+          }
+
+          throw new BusinessException(
+            ErrorCode.UNPROCESSABLE_ENTITY,
+            'Đã quá thời gian làm bài cho phép. Lượt thi này đã bị khóa và ghi nhận hết giờ (0%).',
+            HttpStatus.UNPROCESSABLE_ENTITY,
+          );
+        }
+      }
     }
 
     const { correctAnswersCount, suggestedLessons } = this.evaluateAnswers(
@@ -958,8 +1235,13 @@ export class QuizService {
         score: scorePercentage,
         isPassed,
         attemptNumber,
+        status: 'SUBMITTED',
         answers: submitDto.answers as unknown as Prisma.InputJsonValue,
-        submittedAt: new Date(),
+        startedAt: activeSession ? new Date(activeSession.startedAt) : now,
+        expiresAt: activeSession?.expiresAt
+          ? new Date(activeSession.expiresAt)
+          : null,
+        submittedAt: now,
       },
     });
 
@@ -1003,7 +1285,16 @@ export class QuizService {
 
     if (!lastAttempt)
       throw new NotFoundException('Không tìm thấy lịch sử làm bài.');
-    if (lastAttempt.isPassed) {
+
+    const passedAttemptCount =
+      !lastAttempt.isPassed &&
+      typeof this.prisma.quizAttempt?.count === 'function'
+        ? ((await this.prisma.quizAttempt.count({
+            where: { quizId, userId, isPassed: true },
+          })) ?? 0)
+        : 0;
+
+    if (lastAttempt.isPassed || passedAttemptCount > 0) {
       return {
         message: 'Bạn đã hoàn thành bài kiểm tra này.',
         suggestedLessons: [],
@@ -1040,11 +1331,12 @@ export class QuizService {
       ? this.evaluateAnswers(quiz, savedAnswers).suggestedLessons
       : [];
 
+    const passingScore = Number(quiz?.passingScore ?? 70);
+
     return {
       quizId,
       lastAttemptScore: lastAttempt.score,
-      message:
-        'Bạn chưa đạt điểm chuẩn 70%. Hệ thống đã ghi nhận lượt thi hỏng và kích hoạt chế độ thi lại.',
+      message: `Bạn chưa đạt điểm chuẩn ${passingScore}%. Hệ thống đã ghi nhận lượt thi chưa đạt và kích hoạt chế độ thi lại.`,
       suggestedLessons,
     };
   }
@@ -1052,6 +1344,132 @@ export class QuizService {
   // ===========================================================================
   // PRIVATE HELPERS
   // ===========================================================================
+
+  private buildQuizSessionKey(quizId: string, userId: string): string {
+    return `lms:quiz:session:${quizId}:${userId}`;
+  }
+
+  private async getActiveSession(
+    quizId: string,
+    userId: string,
+  ): Promise<ActiveQuizSession | null> {
+    const key = this.buildQuizSessionKey(quizId, userId);
+    if (this.redisService) {
+      const fromRedis = await this.redisService.get<ActiveQuizSession>(key);
+      if (fromRedis) {
+        this.localActiveSessions.set(key, fromRedis);
+        return fromRedis;
+      }
+    }
+    return this.localActiveSessions.get(key) ?? null;
+  }
+
+  private async setActiveSession(
+    session: ActiveQuizSession,
+    ttlSeconds: number,
+  ): Promise<void> {
+    const key = this.buildQuizSessionKey(session.quizId, session.userId);
+    this.localActiveSessions.set(key, session);
+    if (this.redisService) {
+      await this.redisService.set(key, session, ttlSeconds);
+    }
+  }
+
+  private async clearActiveSession(
+    quizId: string,
+    userId: string,
+  ): Promise<void> {
+    const key = this.buildQuizSessionKey(quizId, userId);
+    this.localActiveSessions.delete(key);
+    if (this.redisService) {
+      await this.redisService.del(key);
+    }
+  }
+
+  private toSessionState(
+    session: ActiveQuizSession,
+    now: Date = new Date(),
+  ): QuizSessionState {
+    const remainingSeconds = session.expiresAt
+      ? Math.max(
+          0,
+          Math.ceil(
+            (new Date(session.expiresAt).getTime() - now.getTime()) / 1000,
+          ),
+        )
+      : null;
+
+    return {
+      quizId: session.quizId,
+      startedAt: session.startedAt,
+      expiresAt: session.expiresAt,
+      remainingSeconds,
+    };
+  }
+
+  private async expireStaleSessionIfNeeded(
+    quiz: {
+      id: string;
+      maxAttempts?: number | null;
+      moduleId?: string | null;
+      quizType?: QuizType | null;
+      module?: { id?: string; courseId?: string } | null;
+    },
+    userId: string,
+    now: Date = new Date(),
+  ): Promise<boolean> {
+    const session = await this.getActiveSession(quiz.id, userId);
+    if (!session || !session.expiresAt) {
+      return false;
+    }
+
+    const expiresMs = new Date(session.expiresAt).getTime();
+    if (now.getTime() <= expiresMs + QUIZ_SUBMIT_GRACE_MS) {
+      return false;
+    }
+
+    await this.clearActiveSession(quiz.id, userId);
+
+    const previousAttempts = await this.prisma.quizAttempt.count({
+      where: { quizId: quiz.id, userId },
+    });
+    const maxAttempts = Number(quiz.maxAttempts ?? 3);
+
+    if (maxAttempts <= 0 || previousAttempts < maxAttempts) {
+      const expiredAttempt = await this.prisma.quizAttempt.create({
+        data: {
+          quizId: quiz.id,
+          userId,
+          score: 0,
+          isPassed: false,
+          attemptNumber: previousAttempts + 1,
+          status: 'EXPIRED',
+          answers: [] as unknown as Prisma.InputJsonValue,
+          startedAt: new Date(session.startedAt),
+          expiresAt: new Date(session.expiresAt),
+          submittedAt: new Date(session.expiresAt),
+        },
+      });
+
+      if (this.eventEmitter) {
+        this.eventEmitter.emit(
+          DomainEvents.QUIZ_ATTEMPT_COMPLETED,
+          new QuizAttemptCompletedEvent(
+            expiredAttempt.id,
+            userId,
+            quiz.id,
+            quiz.moduleId ?? quiz.module?.id ?? '',
+            quiz.module?.courseId ?? '',
+            quiz.quizType ?? QuizType.MODULE,
+            0,
+            false,
+          ),
+        );
+      }
+    }
+
+    return true;
+  }
 
   private assertCourseWritePermission(
     course: { id: string; createdById: string },

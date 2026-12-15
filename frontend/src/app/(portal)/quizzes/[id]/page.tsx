@@ -30,6 +30,7 @@ function QuizExamInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const autoStart = searchParams.get('start') === '1';
+  const requestedPathId = searchParams.get('pathId');
 
   const { user } = useAuth();
   const { success, error: showError, warning } = useToast();
@@ -46,6 +47,8 @@ function QuizExamInner() {
 
   const autoSubmitTriggered = useRef(false);
   const hasSubmittedRef = useRef(false);
+  const deadlineMsRef = useRef<number | null>(null);
+  const draftStorageKeyRef = useRef<string | null>(null);
   const isEmployee = user?.role === 'EMPLOYEE';
 
   const toggleFlag = (questionId: string) => {
@@ -66,17 +69,20 @@ function QuizExamInner() {
       setAnswers({});
       setFlaggedIds({});
       setSecondsLeft(null);
+      deadlineMsRef.current = null;
+      draftStorageKeyRef.current = null;
       autoSubmitTriggered.current = false;
       hasSubmittedRef.current = false;
 
       quizzesService
         .getForTaking(params.id)
-        .then((data) => {
+        .then(async (data) => {
           if (!active) return;
 
           const targetCourseId = data.module?.courseId;
+          const pathQuery = requestedPathId ? `&pathId=${requestedPathId}` : '';
           const fallbackHref = targetCourseId
-            ? `/courses/${targetCourseId}?quizId=${data.id}`
+            ? `/courses/${targetCourseId}?quizId=${data.id}${pathQuery}`
             : isEmployee
               ? '/my-learning'
               : '/courses';
@@ -84,9 +90,10 @@ function QuizExamInner() {
           const maxAtt = Number(data.maxAttempts ?? 3);
           const used = data.attemptsUsed ?? 0;
           const rem = data.remainingAttempts ?? Math.max(0, maxAtt - used);
+          const hasActiveSession = Boolean(data.activeSession);
           const cannotTake =
             !autoStart ||
-            (isEmployee && rem <= 0) ||
+            (isEmployee && rem <= 0 && !hasActiveSession) ||
             data.questions.length === 0;
 
           if (cannotTake) {
@@ -95,12 +102,50 @@ function QuizExamInner() {
             return;
           }
 
-          setQuiz(data);
-          if (isEmployee && data.timeLimitMin && data.timeLimitMin > 0) {
-            setSecondsLeft(data.timeLimitMin * 60);
+          if (isEmployee) {
+            const session = await quizzesService.startAttempt(params.id);
+            if (!active) return;
+
+            const storageKey = `lms:quiz-draft:${user.id}:${data.id}:${session.startedAt}`;
+            draftStorageKeyRef.current = storageKey;
+            try {
+              const savedRaw = window.sessionStorage.getItem(storageKey);
+              if (savedRaw) {
+                const parsed = JSON.parse(savedRaw) as {
+                  answers?: Record<string, string>;
+                  flaggedIds?: Record<string, boolean>;
+                };
+                if (parsed.answers && typeof parsed.answers === 'object') {
+                  setAnswers(parsed.answers);
+                }
+                if (
+                  parsed.flaggedIds &&
+                  typeof parsed.flaggedIds === 'object'
+                ) {
+                  setFlaggedIds(parsed.flaggedIds);
+                }
+              }
+            } catch {
+              // ignore storage errors
+            }
+
+            if (
+              session.remainingSeconds !== null &&
+              session.remainingSeconds !== undefined
+            ) {
+              deadlineMsRef.current =
+                Date.now() + session.remainingSeconds * 1000;
+              setSecondsLeft(session.remainingSeconds);
+            } else {
+              deadlineMsRef.current = null;
+              setSecondsLeft(null);
+            }
           } else {
+            deadlineMsRef.current = null;
             setSecondsLeft(null);
           }
+
+          setQuiz(data);
           setLoading(false);
         })
         .catch((err: unknown) => {
@@ -123,25 +168,43 @@ function QuizExamInner() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [user, params.id, autoStart, isEmployee, router]);
+  }, [user, params.id, autoStart, requestedPathId, isEmployee, router]);
 
   const courseId = quiz?.module?.courseId;
+  const pathSuffix = requestedPathId ? `&pathId=${requestedPathId}` : '';
   const backHref = courseId && quiz
-    ? `/courses/${courseId}?quizId=${quiz.id}`
+    ? `/courses/${courseId}?quizId=${quiz.id}${pathSuffix}`
     : isEmployee
       ? '/my-learning'
       : '/courses';
 
+  useEffect(() => {
+    const key = draftStorageKeyRef.current;
+    if (!key || loading || redirecting || hasSubmittedRef.current) return;
+    try {
+      window.sessionStorage.setItem(
+        key,
+        JSON.stringify({ answers, flaggedIds }),
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [answers, flaggedIds, loading, redirecting]);
+
   const handleExitExam = () => {
-    if (Object.keys(answers).length > 0) {
+    if (isEmployee && secondsLeft !== null) {
       const confirmed = window.confirm(
-        'Bạn đang làm dở bài kiểm tra. Quay lại trang lớp học sẽ hủy các đáp án đã chọn. Tiếp tục?',
+        'Đồng hồ làm bài trên máy chủ vẫn tiếp tục đếm ngược đối với lượt thi đang mở. Bạn có thể quay lại làm tiếp trước khi hết giờ. Tiếp tục tạm rời phòng thi?',
+      );
+      if (!confirmed) return;
+    } else if (Object.keys(answers).length > 0) {
+      const confirmed = window.confirm(
+        'Bạn đang làm dở bài kiểm tra. Quay lại trang lớp học để tiếp tục sau?',
       );
       if (!confirmed) return;
     }
     setSecondsLeft(null);
-    setAnswers({});
-    setFlaggedIds({});
+    deadlineMsRef.current = null;
     autoSubmitTriggered.current = false;
     hasSubmittedRef.current = false;
     router.push(backHref);
@@ -177,10 +240,28 @@ function QuizExamInner() {
       }
 
       setSubmitting(true);
+      const targetCourseId = quiz.module?.courseId;
+      const destination = targetCourseId
+        ? `/courses/${targetCourseId}?quizId=${quiz.id}${
+            requestedPathId ? `&pathId=${requestedPathId}` : ''
+          }`
+        : isEmployee
+          ? '/my-learning'
+          : '/courses';
+
       try {
         const res = await quizzesService.submit(quiz.id, formattedAnswers);
         hasSubmittedRef.current = true;
+        deadlineMsRef.current = null;
         setSecondsLeft(null);
+        if (draftStorageKeyRef.current) {
+          try {
+            window.sessionStorage.removeItem(draftStorageKeyRef.current);
+          } catch {
+            // ignore
+          }
+          draftStorageKeyRef.current = null;
+        }
 
         if (res.isPassed) {
           success(
@@ -194,18 +275,27 @@ function QuizExamInner() {
           );
         }
 
-        const targetCourseId = quiz.module?.courseId;
-        const destination = targetCourseId
-          ? `/courses/${targetCourseId}?quizId=${quiz.id}`
-          : isEmployee
-            ? '/my-learning'
-            : '/courses';
         router.replace(destination);
       } catch (err) {
         showError(
           'Nộp bài thất bại',
           err instanceof ApiError ? err.message : undefined,
         );
+        if (err instanceof ApiError && err.status === 422) {
+          hasSubmittedRef.current = true;
+          deadlineMsRef.current = null;
+          setSecondsLeft(null);
+          if (draftStorageKeyRef.current) {
+            try {
+              window.sessionStorage.removeItem(draftStorageKeyRef.current);
+            } catch {
+              // ignore
+            }
+            draftStorageKeyRef.current = null;
+          }
+          router.replace(destination);
+          return;
+        }
         setSubmitting(false);
       }
     },
@@ -214,6 +304,7 @@ function QuizExamInner() {
       submitting,
       isEmployee,
       answers,
+      requestedPathId,
       router,
       warning,
       showError,
@@ -242,8 +333,14 @@ function QuizExamInner() {
     }
 
     const timer = window.setInterval(() => {
-      setSecondsLeft((s) => (s !== null ? s - 1 : null));
-    }, 1000);
+      if (deadlineMsRef.current !== null) {
+        const remaining = Math.max(
+          0,
+          Math.ceil((deadlineMsRef.current - Date.now()) / 1000),
+        );
+        setSecondsLeft((prev) => (prev === remaining ? prev : remaining));
+      }
+    }, 500);
 
     return () => window.clearInterval(timer);
   }, [loading, redirecting, quiz, secondsLeft, handleSubmit]);

@@ -22,7 +22,8 @@ async function bootstrap() {
 
   // Cấu hình CORS theo biến môi trường CORS_ORIGINS
   const corsOrigins = (
-    process.env.CORS_ORIGINS ?? 'http://localhost:3000,http://127.0.0.1:3000'
+    process.env.CORS_ORIGINS ??
+    'http://localhost:3000,http://localhost:3001,http://localhost:3002,http://127.0.0.1:3000,http://127.0.0.1:3001'
   )
     .split(',')
     .map((origin) => origin.trim())
@@ -60,20 +61,28 @@ async function bootstrap() {
     .addTag('Health', 'Kiểm tra trạng thái hệ thống, kết nối CSDL & Redis')
     .addTag('Auth', 'Xác thực JWT và quản lý phiên đăng nhập')
     .addTag('Users', 'Quản lý tài khoản và người dùng')
-    .addTag('Courses', 'Quản lý khóa học, học phần, bài giảng & tài liệu')
+    .addTag('Courses', 'Quản lý danh mục khóa học và trạng thái xuất bản')
+    .addTag('Modules', 'Quản lý học phần trong khóa học')
+    .addTag('Lessons', 'Quản lý bài giảng (VIDEO, PDF, MARKDOWN)')
+    .addTag('Files', 'Tải lên và truyền phát tài liệu học tập PDF')
     .addTag('Learning Paths', 'Quản lý lộ trình học tập theo vị trí')
     .addTag('Enrollments', 'Ghi danh và phân công lộ trình đào tạo')
     .addTag('Progress', 'Theo dõi tiến độ học tập và mở khóa tuần tự (BR-02)')
     .addTag('Quizzes', 'Ngân hàng câu hỏi và kiểm tra đánh giá (BR-01, BR-03)')
+    .addTag('Competency Matrix', 'Đồng bộ và tính toán lại Ma trận năng lực nhân sự')
     .addTag('Reports', 'Báo cáo thống kê và Ma trận năng lực (Competency Matrix)')
     .addTag('Notifications', 'Thông báo hệ thống và nhắc hạn tự động')
     .addTag('HRM Integration', 'Tích hợp đồng bộ nhân sự với hệ thống HRM')
+    .addTag(
+      'AI Tutor (RAG)',
+      'Trợ lý hỏi đáp học liệu thông minh sử dụng Google Gemini & pgvector (tuân thủ BR-02)',
+    )
     .build();
 
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('api/docs', app, document);
 
-  const port = process.env.PORT ?? 5000;
+  const port = process.env.PORT ?? 3000;
   await app.listen(port);
   console.log(`📑 Swagger Documentation:       http://localhost:${port}/api/docs`);
   console.log(`🩺 Healthcheck API (Public):    http://localhost:${port}/api/v1/health`);

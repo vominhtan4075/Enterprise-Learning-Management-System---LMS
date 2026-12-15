@@ -65,18 +65,6 @@ export class UsersController {
     return this.usersService.findAll(actor, query);
   }
 
-  @Get(':id')
-  @ApiOperation({
-    summary:
-      'Lấy thông tin một người dùng (chính chủ; ADMIN/HR; TRAINER chỉ xem EMPLOYEE rút gọn)',
-  })
-  @ApiParam({ name: 'id', description: 'ID của người dùng' })
-  @ApiResponse({ status: 200, description: 'Thông tin người dùng' })
-  @ApiResponse({ status: 404, description: 'Không tìm thấy người dùng' })
-  findOne(@Param('id') id: string, @CurrentUser() actor: AuthenticatedUser) {
-    return this.usersService.findOne(id, actor);
-  }
-
   @Put(':id')
   @Roles(RoleCode.ADMIN)
   @ApiOperation({ summary: 'Cập nhật hồ sơ người dùng (ADMIN)' })
