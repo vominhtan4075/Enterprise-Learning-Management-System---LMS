@@ -599,10 +599,13 @@ export class ReportsService {
     });
 
     const totalAttemptsAll = items.reduce((s, i) => s + i.totalAttempts, 0);
+    const attemptedItems = items.filter((i) => i.totalAttempts > 0);
     const overallAvgScore =
-      items.length > 0
+      attemptedItems.length > 0
         ? Math.round(
-            (items.reduce((s, i) => s + i.avgScore, 0) / items.length) * 10,
+            (attemptedItems.reduce((s, i) => s + i.avgScore, 0) /
+              attemptedItems.length) *
+              10,
           ) / 10
         : 0;
 

@@ -307,6 +307,42 @@ describe('WP11 – ReportsService (Dashboard, Competency Matrix, Completion, Qui
     expect(quizReport.totalQuizzes).toBe(1);
     expect(quizReport.quizzes[0].avgScore).toBe(70);
     expect(quizReport.quizzes[0].passRate).toBe(50);
+    expect(quizReport.overallAvgScore).toBe(70);
+
+    // CF-02: Đề mới tạo chưa có ai thi (0 lượt) không làm kéo tụt overallAvgScore
+    prismaMock.quiz.findMany.mockResolvedValueOnce([
+      {
+        id: 'quiz-1',
+        title: 'Quiz 1: Java Core',
+        quizType: 'MODULE',
+        passingScore: 70,
+        module: {
+          id: 'mod-1',
+          title: 'Học phần 1',
+          moduleOrder: 1,
+          course: { id: 'c-1', code: 'JAVA_01', title: 'Java Core' },
+        },
+        quizAttempts: [
+          { id: 'a1', userId: 'emp-1', score: 80, isPassed: true, attemptNumber: 1 },
+        ],
+      },
+      {
+        id: 'quiz-2-empty',
+        title: 'Quiz 2: Chưa ai làm',
+        quizType: 'MODULE',
+        passingScore: 70,
+        module: {
+          id: 'mod-2',
+          title: 'Học phần 2',
+          moduleOrder: 2,
+          course: { id: 'c-1', code: 'JAVA_01', title: 'Java Core' },
+        },
+        quizAttempts: [],
+      },
+    ]);
+    const mixedQuizReport = await service.getQuizScoresReport(hrUser, {});
+    expect(mixedQuizReport.totalQuizzes).toBe(2);
+    expect(mixedQuizReport.overallAvgScore).toBe(80);
   });
 
   it('exportCompetencyMatrixExcel: nên sinh luồng tệp Excel (.xlsx) hợp lệ và không xuất "null%" cho kỹ năng NOT_ASSESSED', async () => {

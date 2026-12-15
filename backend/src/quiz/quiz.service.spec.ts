@@ -712,4 +712,82 @@ describe('QuizService', () => {
       status: 422,
     });
   });
+
+  it('ST-01 & CF-03: Sinh Question ID tuần tự chống nhảy câu khi sửa, đồng thời getRetakeSuggestions hiển thị động passingScore và ghi nhận trạng thái đã Đạt ở lượt trước', async () => {
+    prisma.quiz.findUnique.mockResolvedValue({
+      id: 'quiz-order',
+      module: {
+        id: 'mod-1',
+        deletedAt: null,
+        courseId: 'course-1',
+        course: {
+          id: 'course-1',
+          skillName: 'Spring Boot',
+          createdById: trainerActor.id,
+          deletedAt: null,
+        },
+      },
+    });
+    prisma.question.create.mockImplementation(async (args: any) => args.data);
+
+    const q1 = await service.createQuestion(
+      'quiz-order',
+      {
+        questionText: 'Câu 1',
+        options: [
+          { key: 'A', text: 'Đúng' },
+          { key: 'B', text: 'Sai' },
+        ],
+        correctAnswer: 'A',
+      },
+      trainerActor,
+    );
+    const q2 = await service.createQuestion(
+      'quiz-order',
+      {
+        questionText: 'Câu 2',
+        options: [
+          { key: 'A', text: 'Đúng' },
+          { key: 'B', text: 'Sai' },
+        ],
+        correctAnswer: 'B',
+      },
+      trainerActor,
+    );
+
+    expect(q1.id < q2.id).toBe(true);
+
+    // CF-03a: Đề yêu cầu chuẩn 85%, học viên đạt 75% (chưa đỗ lần nào) -> thông báo đúng 85%
+    prisma.quizAttempt.findFirst.mockResolvedValueOnce({
+      id: 'att-75',
+      score: 75,
+      isPassed: false,
+      answers: [],
+    });
+    prisma.quizAttempt.count.mockResolvedValueOnce(0);
+    prisma.quiz.findUnique.mockResolvedValueOnce({
+      id: 'quiz-85',
+      passingScore: 85,
+      questions: [],
+      module: { lessons: [] },
+    });
+
+    const fail85 = await service.getRetakeSuggestions('quiz-85', 'emp-1');
+    expect(fail85.message).toContain('85%');
+
+    // CF-03b: Lượt gần nhất 60% (isPassed=false) nhưng trước đó đã từng có 1 lượt Đạt -> báo đã hoàn thành
+    prisma.quizAttempt.findFirst.mockResolvedValueOnce({
+      id: 'att-retry-60',
+      score: 60,
+      isPassed: false,
+      answers: [],
+    });
+    prisma.quizAttempt.count.mockResolvedValueOnce(1);
+
+    const alreadyPassed = await service.getRetakeSuggestions('quiz-85', 'emp-1');
+    expect(alreadyPassed).toEqual({
+      message: 'Bạn đã hoàn thành bài kiểm tra này.',
+      suggestedLessons: [],
+    });
+  });
 });
