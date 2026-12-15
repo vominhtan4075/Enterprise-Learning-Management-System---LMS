@@ -1,6 +1,6 @@
 # Tài Liệu API Backend – Corporate LMS NovaTech (DT02)
 
-> **Tài liệu chuẩn hóa để tích hợp Frontend.** Đã dọn toàn bộ endpoint trùng lặp và khớp 100% với code Backend hiện hành (`WP0 → WP14` + CRUD Quiz/Câu hỏi).
+> **Tài liệu chuẩn hóa tích hợp Frontend & Kiểm thử QA/BA.** Khớp 100% với mã nguồn Backend hiện hành (**16 Controllers / 80 REST Endpoints**) và Swagger OpenAPI (`/api/docs`).
 
 ---
 
@@ -8,18 +8,17 @@
 
 | Mục | Giá trị mặc định | Ghi chú tích hợp Frontend |
 | :--- | :--- | :--- |
-| **Base URL (Local)** | `http://localhost:5000/api/v1` | Dùng khi chạy `backend/.env` (`PORT=5000`) |
-| **Base URL (Docker / CI)** | `http://localhost:3000/api/v1` | Dùng trong [docker-compose.yml](file:///c:/Code/Enterprise-Learning-Management-System---LMS/docker-compose.yml) |
-| **Swagger UI** | `<HOST>/api/docs` | Hỗ trợ test trực tiếp kèm `Authorize` |
-| **Xác thực** | `Authorization: Bearer <accessToken>` | Với `GET /files/:id` & `export` Excel, dùng `fetch` kèm header trả `Blob` → `ObjectURL` |
-| **Upload & Giới hạn** | JSON `<= 1 MB`, PDF `<= 20 MB` | Upload dùng `multipart/form-data` với field tên `file` |
+| **Base URL (Local / Docker / CI)** | `http://localhost:3000/api/v1` | Đồng bộ `PORT=3000` trên cả `backend/.env` và `docker-compose.yml` |
+| **Swagger UI** | `http://localhost:3000/api/docs` | Hỗ trợ test trực tiếp cả `Bearer JWT`, `x-api-key` (HRM) và upload file PDF |
+| **Xác thực & Phiên** | `Authorization: Bearer <accessToken>` | Thời hạn JWT mặc định **`45m` (45 phút)**; FE lưu trên `sessionStorage` |
+| **Upload & Giới hạn** | JSON `<= 1 MB`, PDF `<= 20 MB`, Excel `<= 5 MB` | Upload dùng `multipart/form-data` với field tên `file` |
 
 ### 1.1. Tài khoản Demo (`npm run db:seed` — Mật khẩu chung: `Password123!`)
 | Role (`RoleCode`) | Email | Cấp bậc | Ghi chú |
 | :--- | :--- | :--- | :--- |
-| **`ADMIN`** | `admin@novatech.com` | `LEAD` | Toàn quyền hệ thống + Quản lý Users (`/users`) |
+| **`ADMIN`** | `admin@novatech.com` | `LEAD` | Toàn quyền hệ thống + Quản lý Users (`/users`) + Rebuild AI Vector Index |
 | **`HR`** | `hr@novatech.com` | `SENIOR` | Lộ trình, Giao bài, Báo cáo, Ma trận năng lực, Đồng bộ HRM |
-| **`TRAINER`** | `trainer@novatech.com` | `SENIOR` | Tạo/Sửa Khóa học, Học phần, Bài học, PDF, Quiz & Báo cáo lớp |
+| **`TRAINER`** | `trainer@novatech.com` | `SENIOR` | Tạo/Sửa Khóa học của mình, Học phần, Bài học, PDF, Quiz & Báo cáo lớp |
 | **`EMPLOYEE`** | `fresher.java@novatech.com` | `FRESHER` | Học viên chuẩn (đã gán lộ trình `path-fresher-java`) |
 | **`EMPLOYEE`** | `huan.nguyen@novatech.com` | `JUNIOR` | Học viên có dữ liệu thi trượt demo **BR-03** |
 | **`EMPLOYEE`** | `khanh.nguyen3@novatech.com` | `INTERN` | Học viên dùng trong kịch bản E2E `TC06` |
@@ -27,62 +26,69 @@
 ### 1.2. Enum & Hằng số
 - **`RoleCode`:** `'EMPLOYEE' | 'TRAINER' | 'HR' | 'ADMIN'` (DB `roleId`: `1=EMPLOYEE`, `2=TRAINER`, `3=HR`, `4=ADMIN`).
 - **`PositionLevel`:** `'INTERN' | 'FRESHER' | 'JUNIOR' | 'SENIOR' | 'LEAD'` (Điểm chuẩn năng lực: `60 | 70 | 75 | 85 | 90`).
-- **`ContentType`:** `'VIDEO' | 'PDF' | 'MARKDOWN'` | **`QuizType`:** `'MODULE' | 'FINAL'`
-- **`EnrollmentStatus`:** `'IN_PROGRESS' | 'COMPLETED' | 'OVERDUE'` | **`UnlockState`:** `'LOCKED' | 'UNLOCKED' | 'COMPLETED'`
+- **`ContentType`:** `'VIDEO' | 'PDF' | 'MARKDOWN'` | **`QuizType`:** `'MODULE' | 'FINAL'` *(MVP v1.0 xử lý đồng nhất mọi Quiz theo cấp Học phần)*.
+- **`EnrollmentStatus`:** `'IN_PROGRESS' | 'COMPLETED' | 'OVERDUE'` | **`UnlockState`:** `'LOCKED' | 'UNLOCKED' | 'COMPLETED'`.
 
 ### 1.3. Chuẩn Phân Trang & Lỗi
 - **Phân trang chuẩn:** `{ data: T[], total: number, page: number, limit: number, totalPages: number }`.
   *(Ngoại lệ: `GET /learning-paths` trả mảng `[]`; `GET /hrm/employees` trả `{ mockEmployees, data: { total, mockEmployees } }`; `GET /users` không truyền query trả mảng `[]`, truyền query trả chuẩn phân trang).*
 - **JSON Lỗi chuẩn:** `{ statusCode, message, errorCode, timestamp, path, method, requestId, details? }`.
-- **`errorCode` FE cần bắt:**
-  - `AUTH_UNAUTHORIZED` (`401`): Chưa đăng nhập / token hết hạn / bị thu hồi → về `/login`.
+- **`errorCode` chính:**
+  - `AUTH_UNAUTHORIZED` (`401`): Chưa đăng nhập / token hết hạn sau 45 phút / bị thu hồi → về `/login`.
   - `AUTH_MUST_CHANGE_PASSWORD` (`403`): Chưa đổi mật khẩu lần đầu → chuyển sang `/change-password`.
   - `AUTH_FORBIDDEN` (`403`) / `NOT_ENROLLED` (`403`): Không đủ quyền hoặc chưa được giao khóa học.
   - `BR02_LOCK_CONSTRAINT` (`422`): Bài học hoặc bài Quiz đang bị khóa tuần tự.
   - `QUIZ_MAX_ATTEMPTS_REACHED` (`422`): Đã dùng hết số lượt làm Quiz tối đa.
   - `PATH_IN_USE` (`422`) / `PATH_STRUCTURE_INVALID` (`422`): Lộ trình đang có học viên `IN_PROGRESS` hoặc chưa có bài Quiz đã xuất bản ở cuối lộ trình.
+  - `AI_RATE_LIMIT_EXCEEDED` (`429`) / `AI_SERVICE_UNAVAILABLE` (`503`): Vượt giới hạn câu hỏi AI Tutor/phút hoặc dịch vụ Gemini chưa cấu hình.
   - `CONFLICT` (`409`) / `UNPROCESSABLE_ENTITY` (`422`): Trùng dữ liệu hoặc vi phạm ràng buộc xóa/xuất bản.
 
 ---
 
-## 2. Bảng Tổng Hợp Toàn Bộ API Theo Quyền (`RoleCode`)
+## 2. Bảng Tổng Hợp Toàn Bộ 80 REST Endpoints Theo Quyền (`RoleCode`)
 
 | Module | Endpoint | Quyền truy cập | Chức năng chính |
 | :--- | :--- | :--- | :--- |
 | **Health** | `GET /health` | Public | Trạng thái Server, PostgreSQL, Redis |
-| **Auth** | `POST /auth/login` | Public | Đăng nhập nhận JWT + `user` |
+| **Auth** | `POST /auth/login` | Public | Đăng nhập nhận JWT (`45m`) + `user` |
 | | `GET /auth/me`, `PUT /auth/me` | Mọi Role | Xem hồ sơ (kể cả lúc đổi MK lần đầu) / Sửa `fullName` |
-| | `POST /auth/change-password`, `POST /auth/logout` | Mọi Role | Đổi mật khẩu (tăng `tokenVersion`) / Đăng xuất |
-| **Users** | `POST /users`, `PUT /users/:id`, `DELETE /users/:id` | `ADMIN` | Tạo (nhận `role` chữ hoặc `roleId`), sửa, xóa mềm user |
+| | `POST /auth/change-password`, `POST /auth/logout` | Mọi Role | Đổi mật khẩu (tăng `tokenVersion`) / Đăng xuất (Redis denylist `jti`) |
+| **Users** | `POST /users`, `PUT /users/:id`, `DELETE /users/:id` | `ADMIN` | Tạo (mật khẩu mạnh hoặc tự sinh tạm), sửa, xóa mềm user |
 | | `PATCH /users/:id/role`, `PATCH /users/:id/status` | `ADMIN` | Phân quyền `role`, khóa/mở khóa (chặn Admin cuối cùng) |
-| | `GET /users`, `GET /users/:id` | `ADMIN, HR, TRAINER` *(chính chủ)* | Danh sách lọc & phân trang (`TRAINER` chỉ thấy `EMPLOYEE` rút gọn) |
-| **Courses** | `GET /courses`, `GET /courses/:id` | Mọi Role | `EMPLOYEE` chỉ thấy khóa đã giao + trạng thái `BR-02` |
-| | `POST /courses`, `PUT /courses/:id`, `PATCH /courses/:id/publish`, `DELETE /courses/:id` | `TRAINER` *(owner)*, `ADMIN` | Tạo/sửa/xuất bản/xóa mềm khóa học |
+| | `GET /users` | `ADMIN, HR, TRAINER` | Danh sách lọc & phân trang (`TRAINER` chỉ thấy `EMPLOYEE` active rút gọn) |
+| **Courses** | `GET /courses`, `GET /courses/:id` | Mọi Role *(theo scope)* | `ADMIN`: tất cả; `HR`: đã publish; `TRAINER`: chỉ khóa mình tạo; `EMPLOYEE`: khóa đã giao + `BR-02` |
+| | `POST /courses`, `PUT /courses/:id`, `PATCH /courses/:id/publish`, `DELETE /courses/:id` | `TRAINER` *(owner)*, `ADMIN` | Tạo/sửa/xuất bản (bắt buộc `>= 1` module & `>= 1` lesson cho mọi role)/xóa mềm |
 | **Modules** | `POST /courses/:id/modules`, `PUT /modules/:id`, `DELETE /modules/:id`, `PUT /courses/:id/modules/order` | `TRAINER` *(owner)*, `ADMIN` | CRUD học phần & kéo-thả sắp xếp thứ tự |
-| **Files** | `POST /files`, `DELETE /files/:id` | `TRAINER` *(owner)*, `ADMIN` | Upload PDF `<= 20MB` (`%PDF-`) / Xóa file không còn tham chiếu |
-| | `GET /files/:id` | Mọi Role | Stream PDF inline (kiểm tra ghi danh + `BR-02` với `EMPLOYEE`) |
+| **Files** | `POST /files` | `TRAINER, ADMIN` | Upload PDF `<= 20MB` (kiểm tra magic bytes `%PDF-`) |
+| | `GET /files/:id` | Mọi Role *(theo scope)* | Stream PDF inline (`EMPLOYEE` kiểm tra ghi danh + `BR-02`; `TRAINER` chỉ khóa mình tạo) |
 | **Lessons** | `POST /modules/:id/lessons`, `PUT /lessons/:id`, `DELETE /lessons/:id`, `PUT /modules/:id/lessons/order` | `TRAINER` *(owner)*, `ADMIN` | CRUD bài học (`VIDEO`, `PDF`, `MARKDOWN`) & kéo-thả |
-| | `GET /lessons/:id`, `GET /lessons/:id/content` | Mọi Role | Lấy chi tiết/nội dung bài học (kiểm tra ghi danh + `BR-02`) |
-| **Paths** | `GET /learning-paths`, `GET /learning-paths/:id` | Mọi Role | Danh sách & cây lộ trình (hỗ trợ UUID hoặc `code`) |
-| | `GET /learning-paths/:id/validation` | `HR, ADMIN, TRAINER` | Kiểm tra cấu trúc lộ trình (số khóa học tùy ý + có Quiz ở cuối) |
+| | `GET /lessons/:id` | Mọi Role *(theo scope)* | Lấy chi tiết & nội dung bài học (kiểm tra ghi danh + `BR-02` với `EMPLOYEE`) |
+| **Paths** | `GET /learning-paths`, `GET /learning-paths/:id` | Mọi Role *(theo scope)* | `EMPLOYEE`: lộ trình đã giao; `TRAINER`: chỉ lộ trình chứa khóa mình tạo; `HR/ADMIN`: toàn bộ |
+| | `GET /learning-paths/:id/validation` | `HR, ADMIN, TRAINER` | Kiểm tra cấu trúc lộ trình (`TRAINER` chỉ lộ trình chứa khóa mình tạo) |
 | | `POST/PUT/DELETE /learning-paths`, `POST/DELETE/PUT .../courses` | `HR, ADMIN` | CRUD lộ trình & thêm/gỡ/kéo-thả khóa học (`PATH_IN_USE`) |
-| **Enroll** | `POST /enrollments` | `HR, TRAINER, ADMIN` | Giao **Khóa học lẻ** (`courseId`) cho cá nhân/nhóm/phòng ban/cấp bậc |
+| **Enroll** | `POST /enrollments` | `HR, TRAINER, ADMIN` | Giao **Khóa học lẻ** (`TRAINER` chỉ giao khóa đã publish do mình tạo) |
 | | `POST /assignments/path` | `HR, ADMIN` | Giao **Lộ trình** (`pathId`) (kiểm tra `PATH_STRUCTURE_INVALID`) |
-| | `GET /enrollments`, `GET /enrollments/:id`, `PUT /enrollments/:id` | `HR, ADMIN, TRAINER, EMPLOYEE` | Xem theo scope; gia hạn `deadline` (`HR/ADMIN/TRAINER` chủ giao) |
+| | `GET /enrollments` | Mọi Role *(theo scope)* | `HR/ADMIN`: toàn bộ; `TRAINER`: bài mình giao/khóa mình tạo; `EMPLOYEE`: của mình |
+| | `PUT /enrollments/:id` | `HR, TRAINER, ADMIN` | Gia hạn `deadline` (`TRAINER` chỉ bài mình giao hoặc thuộc khóa mình tạo) |
 | | `DELETE /enrollments/:id` | `HR, ADMIN` | Hủy ghi danh (giữ lịch sử học/thi) |
-| **Progress** | `GET /progress/my-progress`, `POST /progress/update` | Mọi Role | Dashboard học tập (`nextUp`, `upcomingDeadlines`) & hoàn thành bài |
+| **Progress** | `GET /progress/my-progress` | Mọi Role | Tổng quan tiến độ học tập cá nhân (`nextUp`, `upcomingDeadlines`) |
+| | `POST /progress/update` | `EMPLOYEE` | Đánh dấu hoàn thành bài học (kiểm tra `BR-02`) |
 | **Notif** | `GET /notifications`, `PATCH /notifications/:id/read`, `PATCH /notifications/read-all` | Mọi Role | Danh sách thông báo (`unreadCount`) & đánh dấu đã đọc |
-| | `POST /notifications/reminders/run` | `ADMIN, HR` | Chạy thủ công cron nhắc hạn (`D-3, D-1, D-0`) & đánh dấu `OVERDUE` |
-| **Quizzes** | `GET /quizzes/:id` | Mọi Role | `EMPLOYEE`: ẩn đáp án + lịch sử lượt thi; `TRAINER/ADMIN/HR`: kèm đáp án |
-| | `POST /quizzes/:id/submit`, `GET /quizzes/:id/retake-suggestions` | Mọi Role | Nộp trắc nghiệm (`BR-01 >= 70%`, chặn `maxAttempts`) & gợi ý `BR-03` |
-| | `POST /modules/:moduleId/quiz`, `PUT/DELETE /quizzes/:id` | `TRAINER` *(owner)*, `ADMIN` | Tạo (`1-1` Module), cấu hình/xuất bản, xóa đề thi |
-| | `POST /quizzes/:id/questions`, `PUT/DELETE /questions/:id` | `TRAINER` *(owner)*, `ADMIN` | Thêm, sửa, xóa mềm câu hỏi trắc nghiệm chọn đáp án |
+| | `POST /notifications/reminders/run` | `ADMIN, HR` | Chạy thủ công tiến trình quét nhắc hạn (`D-3, D-1, D-0`) & đánh dấu `OVERDUE` |
+| **Quizzes** | `GET /quizzes/:id` | Mọi Role *(theo scope)* | `EMPLOYEE`: ẩn đáp án + lịch sử thi + `activeSession`; `HR`: ẩn đáp án (khóa đã publish); `TRAINER` *(owner)* / `ADMIN`: đầy đủ đáp án & cấu hình (`TRAINER` khác nhận `404`) |
+| | `POST /quizzes/:id/start`, `POST /quizzes/:id/submit` | `EMPLOYEE` | Khởi tạo/khôi phục phiên đếm ngược (chống F5) & Nộp bài chấm điểm (`BR-01`, `maxAttempts`) |
+| | `GET /quizzes/:id/retake-suggestions` | Mọi Role *(lịch sử cá nhân)* | Gợi ý bài học cần ôn tập từ lượt thi chưa đạt (`BR-03`) |
+| | `POST /modules/:moduleId/quiz`, `PUT/DELETE /quizzes/:id` | `TRAINER` *(owner)*, `ADMIN` | Tạo (`1-1` Module), cấu hình/xuất bản (cả `ADMIN` cần `>= 1` câu active), xóa đề |
+| | `POST /quizzes/:id/questions`, `PUT/DELETE /questions/:id` | `TRAINER` *(owner)*, `ADMIN` | Thêm, sửa, xóa mềm câu hỏi trắc nghiệm MCQ (`2–6` phương án) |
 | | `GET /quizzes/questions-template`, `POST /quizzes/:id/questions/import-excel` | `TRAINER` *(owner)*, `ADMIN` | Tải file Excel mẫu & Nhập hàng loạt bộ câu hỏi từ `.xlsx` |
-| **Reports** | `GET /reports/dashboard`, `GET /reports/competency-matrix/me` | Mọi Role | Dashboard tự biến thiên theo 4 Role & Hồ sơ năng lực cá nhân |
-| | `GET /reports/competency-matrix`, `.../export`, `GET /reports/completion`, `GET /reports/quiz-scores` | `HR, ADMIN, TRAINER` | Báo cáo & Ma trận năng lực (Excel `.xlsx`), `TRAINER` theo scope |
+| **Reports** | `GET /reports/dashboard`, `GET /reports/competency-matrix/me` | Mọi Role | Dashboard theo 4 Role & Hồ sơ năng lực cá nhân (`NOT_ASSESSED` cho môn chưa thi) |
+| | `GET /reports/competency-matrix`, `.../export`, `GET /reports/completion`, `GET /reports/quiz-scores` | `HR, ADMIN, TRAINER` | Báo cáo & Xuất Excel `.xlsx` (`TRAINER` giới hạn trong phạm vi học viên lớp mình) |
 | | `POST /competency/recalculate` | `ADMIN, HR` | Tính lại toàn bộ bảng `CompetencyMatrix` từ `QuizAttempt` |
-| **HRM** | `GET /hrm/employees`, `POST /hrm/sync-users` | `@Public()` | Danh sách nhân sự Mock HRM & Đồng bộ vào LMS |
-| | `GET /hrm/sync-logs`, `GET /hrm/sync-logs/:id`, `GET /hrm/training-status` | `ADMIN, HR` | Lịch sử đồng bộ phân trang & Hoàn trả trạng thái đào tạo |
+| **HRM** | `GET /hrm/employees`, `POST /hrm/sync-users` | `x-api-key` hoặc `ADMIN, HR` | Danh sách nhân sự Mock HRM & Đồng bộ vào LMS (`ApiKeyGuard`) |
+| | `GET /hrm/sync-logs`, `GET /hrm/sync-logs/:id`, `GET /hrm/training-status` | `ADMIN, HR` | Lịch sử đồng bộ phân trang & Đối soát trạng thái đào tạo |
+| **AI Tutor** | `GET /ai/status`, `POST /ai/chat`, `GET /ai/sessions`, `GET /ai/sessions/:id`, `DELETE /ai/sessions/:id` | `EMPLOYEE` | Trợ lý hỏi đáp học liệu RAG (Gemini + `pgvector`), tuân thủ khóa tuần tự `BR-02` |
+| | `POST /ai/index/lesson/:lessonId` | `TRAINER` *(owner)*, `ADMIN` | Nhúng lại vector cho 1 bài học cụ thể |
+| | `POST /ai/index/rebuild` | `ADMIN` | Quét và nhúng vector toàn bộ học liệu đang hoạt động |
 
 ---
 
@@ -92,133 +98,132 @@
 - **`GET /health`:** `{ status: "ok" | "error", uptime, timestamp, database: { status }, redis: { status } }`
 - **`POST /auth/login`**
   - Body: `{ "email": "admin@novatech.com", "password": "Password123!" }`
-  - `200 OK`: `{ accessToken, tokenType: "Bearer", expiresIn, user: { id, email, fullName, role, position, department, mustChangePassword } }`
+  - `200 OK`: `{ accessToken, tokenType: "Bearer", expiresIn: "45m", user: { id, email, fullName, role, position, department, mustChangePassword } }`
+  - Khi `EMPLOYEE` đăng nhập lần đầu chưa có lộ trình, tự động kích hoạt `EnrollmentsService.ensureOnboardingPath` (hạn `23:59:59+07:00` + thông báo chào mừng).
 - **`GET /auth/me`:** Trả `user` kèm `employeeCode, jobTitle, isActive, lastLoginAt, createdAt` *(gọi được cả khi `mustChangePassword = true`)*.
 - **`PUT /auth/me`:** Body `{ "fullName": "..." }` → trả hồ sơ đã cập nhật.
-- **`POST /auth/change-password`:** Body `{ "currentPassword": "...", "newPassword": "..." }` *(>= 8 ký tự, có hoa, thường, số, ký tự đặc biệt)* → `{ message, mustChangePassword: false }`.
-  > **Lưu ý FE:** Đổi mật khẩu tăng `tokenVersion` làm token cũ hết hiệu lực ngay; FE cần tự đăng nhập lại bằng mật khẩu mới hoặc đẩy về `/login`.
-- **`POST /auth/logout`:** Thu hồi JWT hiện tại (`200 OK`).
+- **`POST /auth/change-password`:** Body `{ "currentPassword": "...", "newPassword": "..." }` *(>= 8 ký tự, có chữ hoa, chữ thường, số, ký tự đặc biệt)* → `{ message, mustChangePassword: false }`.
+- **`POST /auth/logout`:** Đưa `jti` vào Redis denylist trong 45 phút (`200 OK`).
 
 ---
 
 ### MODULE 2: USERS (`/api/v1/users`)
 - **`POST /users`** (`ADMIN`):
   - Body: `{ email, fullName, role?: RoleCode, roleId?: number, position: PositionLevel, password?, department?, employeeCode?, jobTitle? }`
-  - `201`: User mới (bỏ trống `password` sẽ tự sinh và trả kèm `temporaryPassword` + `mustChangePassword: true`).
+  - `201`: User mới (bỏ trống `password` sẽ tự sinh mật khẩu tạm mạnh và trả kèm `temporaryPassword` + `mustChangePassword: true`).
 - **`GET /users`** (`ADMIN, HR, TRAINER`):
   - Query: `page=1, limit=20, search?, role?, position?, department?, isActive?`
-  - `TRAINER` chỉ nhận danh sách `EMPLOYEE` rút gọn: `{ id, email, fullName, position, department }`.
-- **`GET /users/:id`**, **`PUT /users/:id`** (`{ fullName?, position?, jobTitle?, department?, employeeCode?, password? }`), **`DELETE /users/:id`**.
-- **`PATCH /users/:id/role`** (`ADMIN`): Body `{ "role": "TRAINER" }` hoặc `{ "roleId": 2 }` *(chặn tự đổi quyền mình / hạ Admin cuối cùng)*.
+  - `TRAINER` chỉ nhận danh sách `EMPLOYEE` đang active rút gọn: `{ id, email, fullName, position, department }`.
+- **`PUT /users/:id`** (`ADMIN`): `{ fullName?, position?, jobTitle?, department?, employeeCode?, password? }`.
+- **`DELETE /users/:id`** (`ADMIN`): Xóa mềm & vô hiệu hóa phiên đăng nhập.
+- **`PATCH /users/:id/role`** (`ADMIN`): Body `{ "role": "TRAINER" }` *(chặn tự đổi quyền mình / hạ Admin cuối cùng)*.
 - **`PATCH /users/:id/status`** (`ADMIN`): Body `{ "isActive": false }` *(chặn tự khóa / khóa Admin cuối cùng)*.
 
 ---
 
 ### MODULE 3–6: COURSES, MODULES, FILES & LESSONS
-> **Quy tắc vận hành:** `ADMIN` có **toàn quyền tối cao** (vượt qua mọi giới hạn khóa nghiệp vụ khi sửa/hủy xuất bản/xóa). Với `TRAINER`, hệ thống chỉ chặn thao tác phá vỡ cấu trúc khi khóa học đang có học viên **`IN_PROGRESS`** hoặc đã phát sinh lịch sử điểm thi.
+> **Quy tắc vận hành:** Mọi vai trò (kể cả `ADMIN`) khi **Xuất bản** khóa học đều bắt buộc có `>= 1` học phần và `>= 1` bài giảng. Với các thao tác sửa/ẩn/xóa học liệu đang có học viên `IN_PROGRESS`, hệ thống chặn `TRAINER` bằng `422` nhưng cho phép `ADMIN` thực thi quyền quản trị khẩn cấp. `TRAINER` chỉ nhìn thấy và thao tác trên các khóa học do chính mình tạo.
 
 - **Courses (`/courses`):**
-  - `POST /courses`: `{ code, title, skillName?, description?, estimatedHours? }` (`code` tự viết hoa, regex `^[A-Z0-9_-]{3,40}$`; `skillName` gắn nhãn kỹ năng cho toàn khóa học để tổng hợp Ma trận năng lực).
+  - `POST /courses`: `{ code, title, skillName?, description?, estimatedHours? }` (`code` tự viết hoa, regex `^[A-Z0-9_-]{3,40}$`; `skillName` gắn nhãn kỹ năng cấp Khóa học cho Ma trận năng lực).
   - `GET /courses`: Query `page, limit, search, isPublished, mine`. Trả phân trang kèm `_count: { modules, courseEnrollments }`.
-  - `GET /courses/:id`: Trả cây `modules[] -> lessons[] + quiz`. Với `EMPLOYEE`, tự gắn `state` (`LOCKED | UNLOCKED | COMPLETED`) & `lockedReason`, đồng thời ẩn `contentUrl / contentText / fileId` trong cây (phải gọi `GET /lessons/:id` để xem nội dung).
-  - `PUT /courses/:id`, `PATCH /courses/:id/publish` (`{ isPublished: boolean }` — `TRAINER` cần `>= 1` module & `>= 1` lesson để publish; chỉ chặn unpublish khi đang có người học `IN_PROGRESS` hoặc thuộc lộ trình active), `DELETE /courses/:id`.
+  - `GET /courses/:id`: Trả cây `modules[] -> lessons[] + quiz`. Với `EMPLOYEE`, tự gắn `state` (`LOCKED | UNLOCKED | COMPLETED`) & `lockedReason`, đồng thời ẩn `contentUrl / contentText / fileId` trong cây (gọi `GET /lessons/:id` để lấy nội dung bài đã mở khóa).
+  - `PUT /courses/:id`, `PATCH /courses/:id/publish` (`{ isPublished: boolean }`), `DELETE /courses/:id`.
 - **Modules:**
-  - `POST /courses/:id/modules`: `{ title, description?, moduleOrder?, dayStart?, dayEnd? }` (`dayEnd >= dayStart`; khi có người học `IN_PROGRESS`, `TRAINER` chỉ thêm vào cuối khóa).
-  - `PUT /modules/:id`, `DELETE /modules/:id` *(`TRAINER` bị chặn nếu đã có tiến độ/quiz attempt)*, `PUT /courses/:id/modules/order` (`{ orderedIds: string[] }`).
+  - `POST /courses/:id/modules`: `{ title, description?, moduleOrder?, dayStart?, dayEnd? }` (`dayEnd >= dayStart`; khi có người học `IN_PROGRESS`, `TRAINER` chỉ thêm nối tiếp vào cuối khóa).
+  - `PUT /modules/:id`, `DELETE /modules/:id`, `PUT /courses/:id/modules/order` (`{ orderedIds: string[] }`).
 - **Files (`/files`):**
   - `POST /files` (`multipart/form-data`, field `file`): Chỉ nhận PDF thật (`%PDF-`, `<= 20MB`). Trả `{ id, originalName, sizeBytes, url: "/api/v1/files/:id", ... }`.
   - `GET /files/:id`: Trả binary PDF (`Content-Disposition: inline`). Kiểm tra `NOT_ENROLLED` (`403`) và `BR-02` (`422`) với `EMPLOYEE`.
-  - `DELETE /files/:id` *(`TRAINER` bị chặn `422` nếu còn bài học đang gắn tệp; `ADMIN` tự gỡ liên kết để xóa)*.
 - **Lessons:**
-  - `POST /modules/:id/lessons`: Hỗ trợ JSON hoặc `multipart/form-data`. Chung `{ title, contentType, durationMinutes?, lessonOrder?, isRequired? }`:
+  - `POST /modules/:id/lessons`: Hỗ trợ JSON hoặc `multipart/form-data` (trường `file` nhị phân). Chung `{ title, contentType, durationMinutes?, lessonOrder?, isRequired? }`:
     - `VIDEO`: truyền `contentUrl` (`http://` hoặc `https://`).
-    - `PDF`: truyền `fileId` (đã upload qua `POST /files`) hoặc gửi kèm multipart `file`.
+    - `PDF`: truyền `fileId` hoặc gửi kèm multipart `file`.
     - `MARKDOWN`: truyền `contentText` (hoặc file `.md`).
   - `GET /lessons/:id`: Trả chi tiết kèm `contentUrl, contentText, fileId` (+ `state, isCompleted` cho `EMPLOYEE`).
-  - `GET /lessons/:id/content`: `{ id, title, contentType, contentUrl, contentText }`.
   - `PUT /lessons/:id`, `DELETE /lessons/:id` *(trả kèm `referencedQuestionsCount`; chặn `TRAINER` xóa bài cuối cùng của khóa đang publish)*, `PUT /modules/:id/lessons/order` (`{ orderedIds: string[] }`).
 
 ---
 
 ### MODULE 7: LEARNING PATHS (`/api/v1/learning-paths`)
-- `GET /learning-paths`: Query `targetPosition?, isMandatory?, search?` → **Trả trực tiếp mảng `[]`**: `{ id, code, title, targetPosition, description, isMandatory, estimatedDays, totalCourses, totalUnits, hasFinal }`.
+- `GET /learning-paths`: Query `targetPosition?, isMandatory?, search?` → **Trả trực tiếp mảng `[]`**: `{ id, code, title, targetPosition, description, isMandatory, estimatedDays, totalCourses, totalUnits, hasFinal }`. (`TRAINER` chỉ nhận các lộ trình có chứa ít nhất 1 khóa học active do chính mình tạo).
 - `POST /learning-paths` (`HR, ADMIN`): `{ title, targetPosition, description?, isMandatory?, estimatedDays?, code? }`.
-- `GET /learning-paths/:id` (nhận UUID hoặc `code` như `path-fresher-java`): Cây `pathCourses[] -> course -> modules[] -> lessons[] + quiz`.
-- `GET /learning-paths/:id/validation` (`HR, ADMIN, TRAINER`): `{ valid, unitCount, expectedUnits, hasFinal, finalIsLast, issues: [...] }` *(cho phép số lượng khóa học/học phần tùy ý miễn các khóa đã publish và học phần cuối cùng có Quiz đã publish)*.
-- `PUT /learning-paths/:id`, `DELETE /learning-paths/:id` (`archivedAt` — chặn `HR` nếu đang có học viên `IN_PROGRESS`, `ADMIN` toàn quyền).
-- `POST /learning-paths/:id/courses` (`{ courseId, stepOrder? }`), `PUT /learning-paths/:id/courses/order` (`{ orderedCourseIds }`), `DELETE /learning-paths/:id/courses/:courseId` *(chỉ chặn `HR` với `422 PATH_IN_USE` khi đang có học viên `IN_PROGRESS`; `ADMIN` toàn quyền)*.
+- `GET /learning-paths/:id` (nhận UUID hoặc `code` như `path-fresher-java`): Cây `pathCourses[] -> course -> modules[] -> lessons[] + quiz` (`TRAINER` xem lộ trình dùng chung sẽ bị ẩn `modules: []` của các khóa học do giảng viên khác tạo).
+- `GET /learning-paths/:id/validation` (`HR, ADMIN, TRAINER`): `{ valid, unitCount, expectedUnits, hasFinal, finalIsLast, issues: [...] }` *(các khóa học phải publish và học phần cuối cùng có Quiz đã publish)*.
+- `PUT /learning-paths/:id`, `DELETE /learning-paths/:id` (`HR, ADMIN`).
+- `POST /learning-paths/:id/courses` (`{ courseId, stepOrder? }`), `PUT /learning-paths/:id/courses/order` (`{ orderedCourseIds }`), `DELETE /learning-paths/:id/courses/:courseId` (`HR, ADMIN`).
 
 ---
 
 ### MODULE 8: ENROLLMENTS & PATH ASSIGNMENTS (`/api/v1/enrollments`, `/api/v1/assignments/path`)
 - **`POST /enrollments`** (`HR, TRAINER, ADMIN` — **Giao khóa học lẻ**):
   - Body: `{ courseId, deadline, userId? | userIds? | department? | position? }`.
-- **`POST /assignments/path`** (`HR, ADMIN` — **Giao lộ trình**, kiểm tra `PathStructureValidator` với `HR`, `ADMIN` toàn quyền):
+- **`POST /assignments/path`** (`HR, ADMIN` — **Giao lộ trình**, kiểm tra `PathStructureValidator` với `HR`, `ADMIN` hỗ trợ `allowIncomplete`):
   - Body: `{ pathId, deadline, userId? | userIds? | department? | targetPosition?, allowIncomplete? }`.
   - **Response `201` chung của 2 API giao bài:** `{ createdCount, skippedCount, matched, enrollmentIds[], skipped: [{ userId, reason }], enrollmentId?, assignedAt?, deadline?, status? }`. *(Giao đơn lẻ bị trùng trả `409 CONFLICT`)*.
-- **`GET /enrollments`**: Query `page, limit, type: 'COURSE'|'PATH', userId, courseId, pathId, department, status, overdue`. `HR/ADMIN` xem hết, `TRAINER` xem bài mình giao, `EMPLOYEE` xem bài của mình.
-- **`GET /enrollments/:id`**, **`PUT /enrollments/:id`** (`{ deadline }` ở tương lai), **`DELETE /enrollments/:id`** (`HR, ADMIN`).
+- **`GET /enrollments`**: Query `page, limit, type: 'COURSE'|'PATH', userId, courseId, pathId, department, status, overdue`. `HR/ADMIN` xem toàn bộ, `TRAINER` xem bài mình giao hoặc thuộc khóa mình tạo, `EMPLOYEE` xem bài của chính mình.
+- **`PUT /enrollments/:id`** (`HR, TRAINER, ADMIN`): `{ deadline }` ở tương lai (đặt lại nhắc hạn tự động).
+- **`DELETE /enrollments/:id`** (`HR, ADMIN`): Hủy ghi danh nhưng bảo toàn lịch sử `UserProgress` và `QuizAttempt`.
 
 ---
 
 ### MODULE 9 & 10: PROGRESS & NOTIFICATIONS
-- **`GET /progress/my-progress`** *(tự gán `path-fresher-java` nếu FRESHER chưa có lộ trình)*:
-  ```json
-  {
-    "userId": "...",
-    "paths": [{ "enrollmentId": "...", "pathId": "...", "code": "path-fresher-java", "title": "...", "progressPercentage": 25, "deadline": "...", "status": "IN_PROGRESS", "completedCourses": 1, "totalCourses": 5, "currentUnit": { "moduleId": "...", "title": "...", "courseId": "..." } }],
-    "courses": [{ "enrollmentId": "...", "courseId": "...", "code": "...", "title": "...", "progressPercentage": 50, "deadline": "...", "status": "IN_PROGRESS", "completedModules": 1, "totalModules": 2 }],
-    "nextUp": { "type": "LESSON", "id": "...", "title": "...", "courseId": "...", "moduleId": "..." },
-    "upcomingDeadlines": [{ "enrollmentId": "...", "type": "PATH", "targetId": "...", "title": "...", "deadline": "...", "status": "IN_PROGRESS", "progressPercentage": 25 }]
-  }
-  ```
-- **`POST /progress/update`**: Body `{ "lessonId": "...", "isCompleted": true }` → `{ lessonId, isCompleted, completedAt, moduleState, quizUnlocked, nextUnlocked }`.
-- **`GET /notifications`**: Query `page, limit, unreadOnly` → phân trang chuẩn `{ data[], total, page, limit, totalPages }` + **`unreadCount`**. Item: `{ id, userId, type, title, body, refType, refId, readAt, createdAt }`.
+- **`GET /progress/my-progress`**: Trả `{ userId, paths[], courses[], nextUp, upcomingDeadlines[] }` *(tự động gán lộ trình chuẩn theo cấp bậc nếu `EMPLOYEE` chưa có `PathEnrollment`)*.
+- **`POST /progress/update`** (`EMPLOYEE`): Body `{ "lessonId": "...", "isCompleted": true }` → `{ lessonId, isCompleted, completedAt, moduleState, quizUnlocked, nextUnlocked }`.
+- **`GET /notifications`**: Query `page, limit, unreadOnly` → phân trang chuẩn `{ data[], total, page, limit, totalPages }` + **`unreadCount`**.
 - **`PATCH /notifications/:id/read`**, **`PATCH /notifications/read-all`** (`{ updatedCount, readAt }`), **`POST /notifications/reminders/run`** (`ADMIN, HR` → `{ scannedCount, remindersSent, overdueMarked }`).
 
 ---
 
 ### MODULE 11: QUIZZES & QUESTIONS (`/api/v1/quizzes`, `/api/v1/modules/:moduleId/quiz`, `/api/v1/questions`)
-> Hệ thống chỉ sử dụng câu hỏi **trắc nghiệm chọn đáp án** (`options: [{ key, text }]` + `selectedOption`).
+> Hệ thống MVP v1.0 sử dụng câu hỏi **trắc nghiệm 1 đáp án đúng (MCQ `2–6` lựa chọn `A–F`)** (`options: [{ key, text }]` + `selectedOption`). Thứ tự câu hỏi cố định theo ID tuần tự thời gian (UUID v7, `orderBy: { id: 'asc' }`), đảm bảo chỉnh sửa nội dung không làm nhảy vị trí câu hỏi.
 
 - **`GET /quizzes/:id`**:
-  - **`EMPLOYEE`:** Kiểm tra mở khóa `BR-02`. Trả `{ id, moduleId, title, passingScore, timeLimitMin, quizType, maxAttempts, isPublished, attemptsUsed, remainingAttempts, bestScore, hasPassed, module: { id, title, moduleOrder, courseId }, questions: [{ id, questionText, options, skillName, conceptTag, relatedLessonId }] }` *(ẩn `correctAnswer` & `explanation`)*.
-  - **`TRAINER` (chủ khóa học), `ADMIN`, `HR`:** Trả đầy đủ cả câu hỏi `isActive = false`, `correctAnswer`, `explanation`, `relatedLesson { id, title, lessonOrder }` và `_count: { quizAttempts }`.
-- **`POST /quizzes/:id/submit`**:
+  - **`EMPLOYEE`:** Kiểm tra mở khóa `BR-02`. Trả `{ id, moduleId, title, passingScore, timeLimitMin, quizType, maxAttempts, isPublished, attemptsUsed, remainingAttempts, bestScore, hasPassed, attemptHistory[], activeSession, module: { id, title, moduleOrder, courseId }, questions: [{ id, questionText, options, skillName, conceptTag, relatedLessonId }] }` *(ẩn hoàn toàn `correctAnswer` & `explanation`)*.
+  - **`HR`:** Chỉ xem được đề của khóa học đã xuất bản và **bị ẩn hoàn toàn `correctAnswer` & `explanation`**.
+  - **`TRAINER` (chủ khóa học) & `ADMIN`:** Trả đầy đủ cả câu hỏi `isActive = false`, `correctAnswer`, `explanation`, `relatedLesson { id, title, lessonOrder }` và `_count: { quizAttempts }`. (`TRAINER` không phải chủ khóa học nhận `404`).
+- **`POST /quizzes/:id/start`** (`EMPLOYEE`):
+  - Khởi tạo hoặc khôi phục phiên thi tính giờ trên Redis (`lms:quiz:session:{quizId}:{userId}`) + bộ nhớ dự phòng cục bộ, chống nhấn `F5` reset đồng hồ.
+  - `200 OK`: `{ quizId, startedAt, expiresAt, remainingSeconds }` *(chặn `422 QUIZ_MAX_ATTEMPTS_REACHED` nếu đã hết lượt)*.
+- **`POST /quizzes/:id/submit`** (`EMPLOYEE`):
   - Body: `{ "answers": [{ "questionId": "...", "selectedOption": "A" }] }`
-  - `201`: `{ attemptId, score, isPassed, attemptNumber, maxAttempts, remainingAttempts, suggestedLessons: [{ lessonId, lessonTitle }] }` *(chặn `422 QUIZ_MAX_ATTEMPTS_REACHED` nếu đã hết lượt)*.
-- **`GET /quizzes/:id/retake-suggestions`**: `{ quizId, lastAttemptScore, message, suggestedLessons: [{ lessonId, lessonTitle }] }`.
+  - `201`: `{ attemptId, score, isPassed, attemptNumber, maxAttempts, remainingAttempts, suggestedLessons: [{ lessonId, lessonTitle }] }` *(chặn `422 QUIZ_MAX_ATTEMPTS_REACHED` nếu hết lượt; quá hạn giờ + 15s ân hạn mạng sẽ ghi nhận 1 lượt `EXPIRED`, `0%` và trả `422`)*.
+- **`GET /quizzes/:id/retake-suggestions`**:
+  - `{ quizId?, lastAttemptScore?, message, suggestedLessons: [{ lessonId, lessonTitle }] }` *(nếu học viên đã có bất kỳ lượt nào Đạt thì trả thông báo đã hoàn thành kèm `suggestedLessons: []`; nếu chưa đạt thì hiển thị theo đúng `passingScore` cấu hình của đề)*.
 - **Quản trị Đề thi & Câu hỏi (`TRAINER` owner / `ADMIN`):**
-  - `POST /modules/:moduleId/quiz`: `{ title, passingScore?: 70..100, timeLimitMin?, maxAttempts?, isPublished?: false }` *(mọi bài Quiz dùng chung một loại duy nhất, quan hệ 1-1 với học phần, trùng trả `409`)*.
-  - `PUT /quizzes/:id`: Cập nhật cấu hình / bật `isPublished: true` *(yêu cầu `>= 1` câu hỏi `isActive = true`)*.
-  - `DELETE /quizzes/:id`: Xóa khi chưa có lượt làm bài & không nằm trong lộ trình đang học.
-  - `POST /quizzes/:id/questions`: `{ questionText, options: [{ key, text }] (2–6 lựa chọn), correctAnswer, relatedLessonId?, skillName?, explanation?, conceptTag?, isActive? }`.
-  - `PUT /questions/:id`, `DELETE /questions/:id` *(xóa mềm; chặn xóa câu active cuối cùng nếu đề đang `isPublished: true`)*.
+  - `POST /modules/:moduleId/quiz`: `{ title, passingScore?: 70..100, timeLimitMin?: 1..240 | null, maxAttempts?: 1..20, isPublished?: false }` *(quan hệ 1-1 với học phần, trùng trả `409`)*.
+  - `PUT /quizzes/:id`: Cập nhật cấu hình / bật `isPublished: true` *(bắt buộc `>= 1` câu hỏi `isActive = true` đối với cả `TRAINER` và `ADMIN`; chặn `TRAINER` hủy xuất bản khi khóa học đang có học viên `IN_PROGRESS`)*.
+  - `DELETE /quizzes/:id`: `TRAINER` chỉ xóa được khi chưa có lượt làm bài và (nếu đang publish) không có học viên `IN_PROGRESS`; `ADMIN` có quyền xóa quản trị.
+  - `POST /quizzes/:id/questions`: `{ questionText, options: [{ key, text }] (2–6 lựa chọn), correctAnswer, relatedLessonId?, skillName?, explanation?, conceptTag?, isActive? }` *(tự động kế thừa `Course.skillName` nếu bỏ trống `skillName`)*.
+  - `PUT /questions/:id`, `DELETE /questions/:id` *(xóa mềm; chặn `TRAINER` tắt/xóa câu active cuối cùng nếu đề đang `isPublished: true`)*.
+  - `GET /quizzes/questions-template`: Tải file mẫu `mau-nhap-cau-hoi-quiz.xlsx`.
+  - `POST /quizzes/:id/questions/import-excel` (`multipart/form-data`: `file`, `mode?: 'append' | 'replace'`, tối đa `5 MB` / `500` câu).
 
 ---
 
 ### MODULE 12: REPORTS & COMPETENCY MATRIX (`/api/v1/reports`, `/api/v1/competency`)
-- **`GET /reports/dashboard`**: Query `from?, to?` (`YYYY-MM-DD`). Trả cấu trúc theo Role:
-  - `ADMIN / HR`: `{ role, totalUsers, totalCourses, totalPaths, totalEnrollments, completedEnrollments, inProgressEnrollments, overdueEnrollments, completionRate, totalQuizAttempts, avgQuizScore, period, stats, scoreDistribution[], courseCompletion[], activities[] }`.
-  - `TRAINER`: `{ role, myCoursesCount, totalAssignedEnrollments, completedEnrollments, overdueEnrollments, completionRate, period, stats, scoreDistribution[], courseCompletion[], activities[] }`.
-  - `EMPLOYEE`: `{ role, userId, completedLessonsCount, totalQuizAttempts, passedQuizzesCount, avgQuizScore, competencySummary: { avgScore, requiredScore, passedCount, gapCount }, period, scoreDistribution[] }`.
+- **`GET /reports/dashboard`**: Query `from?, to?` (`YYYY-MM-DD`). Trả cấu trúc tự động theo 4 Role (`ADMIN/HR`, `TRAINER`, `EMPLOYEE`).
 - **`GET /reports/competency-matrix`** (`HR, ADMIN, TRAINER` — query `department?, learningPathId?, position?`):
-  - `{ success: true, data: { skills: string[], totalEmployees, employees: [{ userId, fullName, department, position, avgScore, competencies: [{ skillName, score, requiredScore, status, level, gapDelta }] }], positionSummary: [{ position, requiredScore, totalEmployees, assessedEmployees, avgProficiencyScore, passedSkillCount, gapSkillCount, passedRate }], matrix: [{ id, name, department, role, skills, scores, average, status }] } }`.
-- **`GET /reports/competency-matrix/me`**: `{ userId, fullName, email, department, position, requiredScore, avgScore, passedCount, gapCount, competencies: [...] }`.
+  - Đo mức độ thành thạo theo **`MAX(score)` (`bestScore`)** của từng học viên trên mỗi kỹ năng (`PASSED | GAP | NOT_ASSESSED`).
+- **`GET /reports/competency-matrix/me`**: Hồ sơ năng lực cá nhân của người đang đăng nhập (tổng hợp cả Lộ trình lẫn Khóa học lẻ; kỹ năng chưa thi giữ `score: null`, `status: 'NOT_ASSESSED'`).
 - **`GET /reports/competency-matrix/export`** (`HR, ADMIN, TRAINER`): Tải tệp `.xlsx`.
-- **`GET /reports/completion`** (`HR, ADMIN, TRAINER` — query `department?, position?, learningPathId?, courseId?`):
-  - `{ summary: { totalEnrollments, totalCompleted, totalOverdue, overallCompletionRate }, byDepartment: [{ department, totalEnrollments, completed, inProgress, overdue, completionRate, avgProgressPercentage }], byEmployee: [{ userId, fullName, email, department, position, totalEnrollments, completed, inProgress, overdue, completionRate, avgProgressPercentage }] }`.
+- **`GET /reports/completion`** (`HR, ADMIN, TRAINER` — query `department?, position?, learningPathId?, courseId?`).
 - **`GET /reports/quiz-scores`** (`HR, ADMIN, TRAINER` — query `courseId?, learningPathId?`):
-  - `{ totalQuizzes, totalAttempts, overallAvgScore, quizzes: [{ quizId, quizTitle, quizType, passingScore, moduleId, moduleTitle, courseId, courseCode, courseTitle, totalAttempts, uniqueLearners, passedAttempts, avgScore, passRate }] }`.
+  - Đo hiệu suất theo toàn bộ lượt thi (`Attempt-based`); `overallAvgScore` chỉ tính trung bình trên các đề đã có ít nhất 1 lượt làm bài (`totalAttempts > 0`).
 - **`POST /competency/recalculate`** (`ADMIN, HR`): `{ processedUsers, updatedRecords }`.
 
 ---
 
-### MODULE 13: MOCK HRM INTEGRATION (`/api/v1/hrm`)
-- **`GET /hrm/employees`** (`@Public`, query `department?, status?: 'ACTIVE'|'RESIGNED'`):
-  - `200 OK`: `{ statusCode: 200, message, mockEmployees: HrmEmployee[], data: { total, mockEmployees } }`.
-- **`POST /hrm/sync-users`** (`@Public`): Body `{ employees: [...] }` hoặc 1 object nhân viên `{ employeeCode, fullName, email, position, department, startDate?, employmentStatus? }`.
-  - `201`: `{ statusCode: 201, message, syncedCount, failedCount, data: { summary: { totalProcessed, createdCount, updatedCount, positionChangedCount, deactivatedCount, skippedCount, failedCount }, syncedUsers: [...] } }`.
-- **`GET /hrm/sync-logs`** (`ADMIN, HR`): Query `page, limit, status: 'INITIATED'|'SKIPPED'|'FAILED', search`.
-- **`GET /hrm/sync-logs/:id`** (`ADMIN, HR`): Chi tiết bản ghi `HrmSyncLog` kèm raw `payload`.
-- **`GET /hrm/training-status`** (`ADMIN, HR`): Query `page, limit, employeeCode?, email?, department?` → `{ data: [{ userId, employeeCode, fullName, email, department, position, overallStatus, overallProgressPercentage, avgCompetencyScore, learningPaths[], courses[], competencies[] }], total, page, limit, totalPages }`.
+### MODULE 13: HRM INTEGRATION (`/api/v1/hrm`)
+- **`GET /hrm/employees`** (Header `x-api-key` hoặc JWT `ADMIN, HR`; query `department?, status?: 'ACTIVE'|'RESIGNED'`).
+- **`POST /hrm/sync-users`** (Header `x-api-key` hoặc JWT `ADMIN, HR`): Đồng bộ tạo mới, đổi chức danh hoặc vô hiệu hóa nhân sự nghỉ việc và ghi `hrm_sync_logs`.
+- **`GET /hrm/sync-logs`**, **`GET /hrm/sync-logs/:id`**, **`GET /hrm/training-status`** (JWT `ADMIN, HR`).
+
+---
+
+### MODULE 14: AI TUTOR – RAG (`/api/v1/ai`)
+- **`GET /ai/status`** (`EMPLOYEE`): Kiểm tra cấu hình Gemini và số lượng bài giảng / đoạn học liệu đã nhúng vector.
+- **`POST /ai/chat`** (`EMPLOYEE`): Body `{ question, courseId, lessonId?, sessionId? }` → Trả lời học liệu qua `pgvector` kèm trích dẫn `citations[]` (chỉ truy xuất trên các bài giảng thuộc khóa đã ghi danh và đã mở khóa `BR-02`; giới hạn tần suất câu hỏi/phút).
+- **`GET /ai/sessions`**, **`GET /ai/sessions/:id`**, **`DELETE /ai/sessions/:id`** (`EMPLOYEE`): Quản lý lịch sử phiên hội thoại AI của chính học viên.
+- **`POST /ai/index/lesson/:lessonId`** (`TRAINER` owner, `ADMIN`): Lập chỉ mục vector thủ công cho 1 bài học.
+- **`POST /ai/index/rebuild`** (`ADMIN`): Body `{ courseId?, force? }` → Đồng bộ chỉ mục vector toàn hệ thống (dùng sau khi `db:seed`).

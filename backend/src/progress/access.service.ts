@@ -64,6 +64,7 @@ export class AccessService {
                                 title: true,
                                 quizType: true,
                                 isPublished: true,
+                                passingScore: true,
                               },
                             },
                           },
@@ -104,6 +105,7 @@ export class AccessService {
                         title: true,
                         quizType: true,
                         isPublished: true,
+                        passingScore: true,
                       },
                     },
                   },
@@ -264,6 +266,11 @@ export class AccessService {
               title: mod.quiz.title,
               type: mod.quiz.quizType,
               isPublished: mod.quiz.isPublished,
+              passingScore:
+                mod.quiz.passingScore !== undefined &&
+                mod.quiz.passingScore !== null
+                  ? Number(mod.quiz.passingScore)
+                  : undefined,
             }
           : null,
       })),
