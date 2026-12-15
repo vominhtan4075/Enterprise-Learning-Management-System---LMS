@@ -14,12 +14,12 @@ Catalog ghi lại quy tắc nghiệp vụ đang được thực thi trong reposi
 
 | ID | Quy tắc | Giá trị/điều kiện hiện tại | Trạng thái và ghi chú |
 |---|---|---|---|
-| BRC-01 | Quiz đạt khi điểm phần trăm lớn hơn hoặc bằng `passingScore` của quiz. | Mặc định **70%**; backend chấp nhận cấu hình **70–100%**. Điểm = số câu trả lời đúng / số câu active × 100. | **Đã triển khai.** Cấu hình `QUIZ_PASS_MIN` có trong schema biến môi trường nhưng chưa được logic chấm điểm dùng; không nên hiểu là đổi được ngưỡng dưới 70%. |
-| BRC-02 | Số lượt nộp quiz bị giới hạn theo `maxAttempts`. | Mặc định **3 lượt**; DTO cho phép **1–20**. Hết lượt thì backend từ chối submit với `QUIZ_MAX_ATTEMPTS_REACHED` (HTTP 422). | **Đã triển khai.** Submit hiện kiểm tra số lượt đã ghi nhận; không thấy quy tắc chặn thi lại sau khi đã đạt nếu vẫn còn lượt. Cần xác nhận đây có phải chính sách mong muốn. |
-| BRC-03 | Mỗi quiz thuộc tối đa một module; quiz có thể thuộc loại `MODULE` hoặc `FINAL`. | `moduleId` là duy nhất; loại mặc định `MODULE`. | **Đã triển khai.** |
-| BRC-04 | Khi không đạt, hệ thống trả gợi ý học liệu để ôn tập. | Ưu tiên bài học liên kết với câu hỏi sai; nếu không có liên kết phù hợp, dùng bài học đầu tiên của module làm fallback. | **Đã triển khai.** Không đạt không tự làm tăng điểm hoặc tự đánh dấu đạt. |
+| BRC-01 | Quiz đạt khi điểm phần trăm lớn hơn hoặc bằng `passingScore` của quiz. | Mặc định **70%**; backend chấp nhận cấu hình **70–100%** trên từng đề. Điểm = số câu trả lời đúng / số câu active × 100. | **Đã chốt chính sách MVP v1.0 (`DEC-QUIZ-02`).** Biến môi trường `QUIZ_PASS_MIN` đã được gỡ khỏi `env.validation.ts` (đóng phần Quiz của `GAP-06`); ngưỡng đạt luôn cấu hình trực tiếp `70–100%` trên từng đề. |
+| BRC-02 | Số lượt nộp quiz bị giới hạn theo `maxAttempts`. | Mặc định **3 lượt**; DTO cho phép **1–20**. Hết lượt thì backend từ chối submit với `QUIZ_MAX_ATTEMPTS_REACHED` (HTTP 422). | **Đã chốt chính sách MVP v1.0 (`DEC-QUIZ-02`).** Cho phép học viên thi lại sau khi đã đạt miễn còn lượt (`remainingAttempts > 0`) để cải thiện `bestScore` cho Ma trận năng lực. |
+| BRC-03 | Mỗi quiz thuộc tối đa một module; MVP v1.0 đối xử đồng nhất mọi quiz theo cấp học phần. | `moduleId` là duy nhất; loại mặc định `MODULE` (chặng cuối lộ trình bắt buộc có quiz đã xuất bản). | **Đã chốt chính sách MVP v1.0 (`DEC-QUIZ-03`).** |
+| BRC-04 | Khi không đạt, hệ thống cung cấp gợi ý học liệu để ôn tập. | Tầng API trả `suggestedLessons` theo `relatedLessonId` của câu sai (fallback bài đầu module); tầng UI lớp học hiển thị danh sách bài giảng trong học phần vừa trượt để ôn nhanh. | **Đã chốt chính sách MVP v1.0 (`DEC-QUIZ-04`).** Không đạt không tự làm tăng điểm hoặc tự đánh dấu đạt. |
 | BRC-05 | Quiz chỉ được nộp chính thức bởi học viên EMPLOYEE. | Các vai trò khác bị từ chối; học viên còn phải được giao và quiz phải mở khóa. | **Đã triển khai.** Phân quyền phía backend là nguồn quyết định. |
-| BRC-06 | Giới hạn thời gian làm quiz (`timeLimitMin`) và khôi phục phiên thi. | `timeLimitMin` tùy chọn (**1–240 phút**). Đã triển khai `POST /api/v1/quizzes/:id/start` lưu mốc thời gian bắt đầu phía server, giữ đáp án/timer khi F5 và tự nộp khi hết giờ (commit `f9eb786`). | **Đã triển khai** (đã xác minh PASS ở `MT-031` trên Staging @ `de37957`). |
+| BRC-06 | Giới hạn thời gian làm quiz (`timeLimitMin`) và khôi phục phiên thi. | `timeLimitMin` tùy chọn (**1–240 phút**). Đã triển khai `POST /api/v1/quizzes/:id/start` lưu mốc thời gian bắt đầu phía server, giữ đáp án/timer khi F5 và tự nộp khi hết giờ (commit `f9eb786`). | **Đã triển khai** (đã xác minh PASS ở `MT-031` trên Staging @ `de37957`, đối chiếu đồng bộ tới `924c455`). |
 
 ## 3. Mở khóa nội dung và hoàn thành
 
@@ -31,7 +31,7 @@ Catalog ghi lại quy tắc nghiệp vụ đang được thực thi trong reposi
 | BRC-10 | `STRICT_LESSON_ORDER` điều khiển thứ tự bài học trong một module. | Mặc định **false**: các bài đủ điều kiện trong module không bị khóa theo thứ tự từng bài. Khi `true`, điều kiện thứ tự được xét theo các bài bắt buộc; bài tùy chọn cũng có thể bị khóa nếu đứng sau một bài bắt buộc chưa hoàn thành. | **Có cấu hình.** Thứ tự module/course trong lộ trình vẫn tuần tự, không phụ thuộc cờ này. |
 | BRC-11 | Chỉ ghi nhận hoàn thành bài học, không hỗ trợ bỏ đánh dấu hoàn thành trong MVP. | Request `isCompleted=false` bị từ chối. | **Đã triển khai.** |
 | BRC-12 | Tiến độ enrollment dựa trên bài bắt buộc và quiz published. | Tổng mục = số lesson bắt buộc + số quiz published; hoàn thành mục = lesson đã hoàn thành + quiz đã đạt. Phần trăm làm tròn 1 chữ số; enrollment hoàn thành khi tổng mục > 0 và mọi mục đã hoàn thành. | **Đã triển khai.** Bài tự chọn không làm tăng mẫu số tiến độ. |
-| BRC-13 | Loại quiz `FINAL` không có điều kiện mở khóa riêng trong unlock engine. | Logic mở khóa đang xét enrollment, thứ tự course/module, bài bắt buộc và quiz của module; không dùng `quizType` để áp quy tắc khác. | **Cần xác nhận.** Nếu `FINAL` phải chờ mọi quiz MODULE trong toàn lộ trình, cần thống nhất và bổ sung quy tắc rõ ràng. |
+| BRC-13 | Đối xử đồng nhất mọi Quiz theo học phần trong MVP v1.0 (chưa tách luật riêng cho `FINAL`). | Logic mở khóa xét enrollment, thứ tự course/module, bài bắt buộc và quiz của học phần; học phần cuối lộ trình bắt buộc có quiz published; thông báo gửi thống nhất `QUIZ_PASSED`/`QUIZ_FAILED`. | **Đã chốt chính sách MVP v1.0 (`DEC-QUIZ-03`).** Tách luật riêng cho `FINAL` và cảnh báo `FINAL_FAILED_ALERT` chuyển sang Phase 2. |
 
 ## 4. Deadline, trạng thái và nhắc hạn
 
@@ -65,22 +65,22 @@ Catalog ghi lại quy tắc nghiệp vụ đang được thực thi trong reposi
 | BRC-22 | Năng lực được phân loại theo ngưỡng vị trí. | Không có điểm: `NOT_ASSESSED` / `UNRATED`. Dưới chuẩn: `GAP` / `NEEDS_IMPROVEMENT`. Đạt chuẩn: `PASSED` / `PROFICIENT`. Mức `ADVANCED` bắt đầu tại `min(điểm yêu cầu + 15, 97)`. | **Đã triển khai.** Ngưỡng ADVANCED tương ứng hiện là INTERN 75, FRESHER 85, JUNIOR 90, SENIOR 97, LEAD 97. |
 | BRC-23 | Nộp quiz có thể kích hoạt đồng bộ điểm năng lực; HR/ADMIN có thể yêu cầu tính lại. | Tính lại vẫn dùng điểm cao nhất từng quiz rồi lấy trung bình theo kỹ năng. | **Đã triển khai.** Nên đối soát khi thay đổi taxonomy hoặc chính sách tính điểm. |
 
-> `COMPETENCY_PROFICIENT_MIN` và `COMPETENCY_ADVANCED_MIN` có khai báo trong kiểm tra biến môi trường, nhưng logic phân loại hiện dùng `POSITION_REQUIRED_SCORES` và công thức trong `competency.constants.ts`; không nên giả định hai biến môi trường đó đổi được kết quả hiện tại.
+> **Lưu ý cấu hình & đối chiếu số liệu (`924c455`):** Các biến `COMPETENCY_PROFICIENT_MIN` và `COMPETENCY_ADVANCED_MIN` đã được gỡ bỏ khỏi `env.validation.ts` (đóng `GAP-06`); logic phân loại dùng trực tiếp `POSITION_REQUIRED_SCORES` và công thức trong `competency.constants.ts`. Ngoài ra, lưu ý phân biệt: **Ma trận Năng lực** tính theo điểm cao nhất của mỗi học viên (`Learner Best-score`), còn **Báo cáo Điểm Quiz** (`/reports/quiz-scores`) thống kê trung bình và tỷ lệ đạt theo từng lượt thi (`Attempt-based`).
 
-### 5.3 Phiên đăng nhập & Trợ lý AI Tutor (Cập nhật 14/12/2026)
+### 5.3 Phiên đăng nhập & Trợ lý AI Tutor (Cập nhật 15/12/2026)
 
 | ID | Quy tắc | Giá trị/điều kiện hiện tại | Trạng thái và ghi chú |
 |---|---|---|---|
-| BRC-24 | Thời hạn phiên JWT và cơ chế lưu trữ phía client. | **Đã chốt `JWT_EXPIRES_IN=45m`** và Frontend lưu token tại `sessionStorage` (commit `14a0364`); khi logout đưa `jti` vào Redis denylist theo đúng TTL. | **Đã chốt — Đang đồng bộ Staging/CI (`BUG-OPS-02`):** Tân cập nhật `docker-compose.staging.yml` & `.env.staging.example` từ `86400` sang `45m`. |
+| BRC-24 | Thời hạn phiên JWT và cơ chế lưu trữ phía client. | **Đã chốt `JWT_EXPIRES_IN=45m`** và Frontend lưu token tại `sessionStorage` (commit `14a0364`); khi logout đưa `jti` vào Redis denylist theo đúng TTL. | **Đã đóng (`BUG-OPS-02`, PR #68 @ `924c455`):** Đã đồng bộ `JWT_EXPIRES_IN=45m` trên cả Local, Staging (`docker-compose.staging.yml`) và CI. |
 | BRC-25 | Phạm vi truy vấn và giới hạn tần suất Trợ lý AI Tutor (RAG). | Chỉ `EMPLOYEE` được gọi `/api/v1/ai/chat` (không bật trên dashboard quản lý); truy vấn `DocumentChunk` (`pgvector`) lọc theo bài học đã ghi danh và mở khóa; giới hạn **15 câu hỏi / 60 giây / userId** qua Redis (`429 AI_RATE_LIMIT_EXCEEDED`). | **Đã triển khai** (PR #64–#66); **đã chốt** là mục bổ sung ngoài 44 ca UAT MVP đợt này (`N/A`). |
 
 ## 6. Các quyết định cần chủ sở hữu nghiệp vụ chốt
 
-1. Có cho phép thi lại sau khi đã đạt nếu vẫn còn lượt hay không?
-2. Điểm đạt có luôn tối thiểu 70%, hay cần cho phép cấu hình thấp hơn theo quiz/đợt đào tạo?
-3. Quiz `FINAL` có cần điều kiện riêng trên toàn LearningPath không?
+1. ~~Có cho phép thi lại sau khi đã đạt nếu vẫn còn lượt hay không?~~ → **Đã chốt MVP v1.0 (`DEC-QUIZ-02`):** Cho phép thi lại cải thiện `bestScore` miễn còn lượt (`maxAttempts`).
+2. ~~Điểm đạt có luôn tối thiểu 70%, hay cần cho phép cấu hình thấp hơn theo quiz/đợt đào tạo?~~ → **Đã chốt MVP v1.0 (`DEC-QUIZ-02`):** Cấu hình trực tiếp `70–100%` trên từng đề (`QUIZ_PASS_MIN` đã gỡ khỏi `env.validation.ts`).
+3. ~~Quiz `FINAL` có cần điều kiện riêng trên toàn LearningPath không?~~ → **Đã chốt MVP v1.0 (`DEC-QUIZ-03`):** Đối xử đồng nhất theo học phần; tách riêng `FINAL` & `FINAL_FAILED_ALERT` chuyển sang Phase 2.
 4. Khi `STRICT_LESSON_ORDER=true`, thứ tự chỉ áp dụng cho bài bắt buộc hay mọi bài học?
-5. Hết thời gian làm quiz xử lý ra sao, và bộ đếm lượt được tính tại lúc bắt đầu hay lúc nộp?
+5. ~~Hết thời gian làm quiz xử lý ra sao, và bộ đếm lượt được tính tại lúc bắt đầu hay lúc nộp?~~ → **Đã triển khai & chốt (`GAP-01` đóng, `MT-031` PASS):** Phiên thi khởi tạo qua `POST /quizzes/:id/start` lưu mốc server, tự nộp khi `00:00`, nộp quá hạn (+ `15s` ân hạn) ghi `1` lượt `EXPIRED` (`0%`).
 6. Chuẩn ADVANCED (`điểm yêu cầu + 15`, trần 97) có phù hợp cho mọi cấp bậc/kỹ năng không?
 7. Taxonomy kỹ năng và cách xử lý đổi tên kỹ năng có cần được quản trị bởi HR/ADMIN không?
 8. Chốt người chịu trách nhiệm cập nhật/gia hạn deadline và SLA xử lý enrollment quá hạn.

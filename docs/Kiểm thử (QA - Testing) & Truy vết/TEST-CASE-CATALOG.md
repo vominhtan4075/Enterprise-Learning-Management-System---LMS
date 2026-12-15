@@ -42,9 +42,9 @@ hoặc kiểm thử UAT. Mã `LMS-TC-xx` trong tài liệu này độc lập v�
 - **Thực hiện:** đăng nhập với thông tin hợp lệ; gọi `/auth/me` bằng bearer token;
   thử token không hợp lệ/hết hạn; đăng nhập sai thông tin.
 - **Mong đợi:** token và hồ sơ/role đúng; request không xác thực bị từ chối; đăng
-  nhập sai không cấp token. Claim `exp - iat` khớp biến `JWT_EXPIRES_IN` (**đã chốt `45m`** = 2.700 giây + `sessionStorage` theo commit `14a0364`; đang cập nhật Staging/CI từ `86400` sang `45m` tại `BUG-OPS-02`).
+  nhập sai không cấp token. Claim `exp - iat` khớp biến `JWT_EXPIRES_IN=45m` (= 2.700 giây + `sessionStorage` theo commit `14a0364`; **đã đồng bộ Staging/CI** tại PR #68 @ `924c455`, đóng `BUG-OPS-02`).
 - **Mức/bằng chứng:** Unit và E2E; `auth.service.spec.ts`, Playwright TC05.
-  Xác nhận hết hạn JWT `45m` trên Staging sau khi fix `BUG-OPS-02`.
+  Verify lại hết hạn JWT `45m` trên Staging sau PR #68 (`924c455`).
 
 #### LMS-TC-02 — Đổi mật khẩu bắt buộc, đăng xuất và thu hồi token (P0)
 
@@ -255,7 +255,7 @@ hoặc kiểm thử UAT. Mã `LMS-TC-xx` trong tài liệu này độc lập v�
   tiếp tục làm và so sánh lựa chọn/timer.
 - **Mong đợi:** hết giờ xử lý theo `timeLimitMin` phía server; F5 không xóa
   đáp án hoặc đặt lại thời gian.
-- **Mức/bằng chứng:** Unit (`quiz.service.spec.ts`) + Manual UAT **`MT-031` đã PASS** trên Staging (commit `de37957`).
+- **Mức/bằng chứng:** Unit (`quiz.service.spec.ts`) + Manual UAT **`MT-031` đã PASS** trên Staging (đối chiếu đồng bộ tới `924c455`).
 
 ### 2.5 Thông báo, báo cáo, năng lực và HRM
 
