@@ -12,9 +12,9 @@ docker compose -f docker-compose.staging.yml up -d --build
 docker compose -f docker-compose.staging.yml ps
 ```
 Xác nhận đủ 5 container ở trạng thái `Up (healthy)`:
-- `lms_staging_postgres` (PostgreSQL 16 – nội bộ)
+- `lms_staging_postgres` (PostgreSQL 16 tích hợp `pgvector` – nội bộ)
 - `lms_staging_redis` (Redis 7 – nội bộ)
-- `lms_staging_backend` (NestJS API – nội bộ)
+- `lms_staging_backend` (NestJS API – nội bộ; hỗ trợ thêm `GEMINI_API_KEY` nếu demo AI Tutor RAG)
 - `lms_staging_frontend` (Next.js WebApp – nội bộ)
 - `lms_staging_nginx` (Nginx Reverse Proxy – mở cổng `8080:80`)
 
@@ -73,7 +73,7 @@ Mật khẩu chung cho toàn bộ tài khoản mẫu: **`Password123!`**
 ## 4. Lệnh Chạy Kiểm Chứng Tự Động Trước Khi Bàn Giao
 
 ```bash
-# 1. Kiểm tra Lint & 164+ Jest Unit Tests (tại backend/)
+# 1. Kiểm tra Lint & 184+ Jest Unit Tests (tại backend/)
 cd backend && npm run lint && npm test
 
 # 2. Chạy toàn bộ 18/18 kịch bản Playwright E2E (tại e2e/)
