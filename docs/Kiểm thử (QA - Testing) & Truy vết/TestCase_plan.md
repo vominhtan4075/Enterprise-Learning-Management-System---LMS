@@ -1,6 +1,6 @@
 **KẾ HOẠCH XÂY DỰNG TEST CASE — CORPORATE LMS**
 
-Dự án: Corporate LMS — NovaTech Solutions  \|  Cập nhật: 15/12/2026 (`develop` @ `924c455`)
+Dự án: Corporate LMS — NovaTech Solutions  \|  Cập nhật: 16/12/2026 (`develop` @ `3e91516`)
 
 Tài liệu liên quan:
 
@@ -143,14 +143,16 @@ Mỗi thành viên phụ trách một mảng test; phần sửa lỗi do đúng 
 
 # **6.1 Tình trạng hiện tại sau đợt thực thi**
 
-· Backend unit: **187/187 test pass** (`develop` @ `924c455`, PR #68), 17 suites pass.
+· Backend unit: **188/188 test pass** (`develop` @ `3e91516`, sau PR #70 & #71), 17 suites pass.
 · Backend typecheck và lint: **pass**.
 · Frontend build và typecheck: **pass**; lint có 3 cảnh báo unused variables, không có lỗi.
 · Playwright: **18/18 pass** theo suite tuần 3–5.
 · `quiz timeout/F5 recovery`: **đã implement và kiểm thử PASS ở `MT-031`** (không còn là gap); 5 quyết định Quiz (`DEC-QUIZ-01`..`05`) đã chốt cho MVP v1.0 tại `QUIZ-STATUS-AND-DECISIONS.md`.
 · **AI Tutor (RAG)** (PR #64, #65, #66): đã tích hợp đầy đủ Backend (7 API `/api/v1/ai/*`, `pgvector`, unit test `ai.service.spec.ts`) và Frontend (`ai-tutor-drawer.tsx` cho `EMPLOYEE`), **đã chốt là mục bổ sung ngoài phạm vi 44 ca UAT MVP đợt này (`N/A`)**; sẽ bổ sung bộ kịch bản thủ công riêng ở đợt kế tiếp nếu cần.
 · **Đã đóng 4 lỗi Staging/Backend của Minh Tân tại PR #68 (`924c455`):** `BUG-OPS-01` (Nginx `/nginx-health`), `BUG-OPS-02` (JWT `45m` trên Staging/CI), `BUG-BE-02` (UTC+7 nhắc hạn) và `BUG-BE-03` (`GET /courses/:id` trả đồng nhất `403 NOT_ENROLLED`).
-· Các hạng mục còn đang xử lý trước bàn giao: fix 4 bug FE (`BUG-FE-01..04`), sửa nhẹ `CF-03` & `ST-01` (`orderBy: updatedAt -> id`) cho Quiz, đồng bộ `backend/guideAPI.md`, ma trận RBAC end-to-end, reminder integration và load/restore/production NFR.
+· **Đã merge PR #70 (`a0a6374` — Backend Core):** cố định thứ tự câu hỏi Quiz (`CF-03`), cập nhật điểm chuẩn động trong `unlock-engine.ts` và tính trung bình điểm báo cáo kèm unit tests (tổng `188/188` pass), đồng bộ `backend/guideAPI.md`.
+· **Đã merge PR #71 (`3e91516` — Frontend):** sửa 4 lỗi Frontend (`BUG-FE-01..04`: giữ phiên & báo lỗi khi Backend `502`/mất mạng, bổ sung auth guard `/change-password`, bỏ tự điền sẵn mật khẩu demo trên `/login`, bổ sung đổi số dòng/trang trên `/users`).
+· Các hạng mục còn đang xử lý trước bàn giao: chạy lại regression/verify trên Staging sau PR #70 & #71 (không đánh dấu pass chỉ vì code đã merge), ma trận RBAC end-to-end, reminder integration và load/restore/production NFR.
 
 # **7\. Quy tắc chạy và báo cáo**
 
