@@ -8,11 +8,13 @@ import remarkGfm from 'remark-gfm';
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
   Clock,
+  RotateCcw,
   Download,
   ExternalLink,
   FileText,
@@ -50,6 +52,19 @@ import {
   Skeleton,
 } from '@/components/ui/primitives';
 
+// History provides percentages rounded to one decimal, not raw question counts.
+function formatCorrectAnswers(score: number, total: number) {
+  if (!total || !Number.isFinite(score) || score < 0 || score > 100) return '—';
+  const correct = Math.round((score * total) / 100);
+  const matches = Math.abs((correct * 100) / total - score) <= 0.055;
+  return `${matches ? '' : '≈ '}${correct} / ${total}`;
+}
+
+const attemptRowClass =
+  'bg-white odd:bg-[#f3f5f4] max-sm:grid max-sm:grid-cols-2 max-sm:gap-y-3 max-sm:p-3 max-sm:text-left sm:[&>*]:px-3 sm:[&>*]:py-4';
+
+const reviewIcons = { VIDEO: Video, PDF: FileText, MARKDOWN: BookOpen };
+
 function ClassroomInner() {
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
@@ -73,7 +88,8 @@ function ClassroomInner() {
     null,
   );
 
-  const [quizDetail, setQuizDetail] = useState<QuizForTaking | null>(null);
+  const [quizRetry, setQuizRetry] = useState(0);
+  const [loadedQuiz, setQuizDetail] = useState<QuizForTaking | null>(null);
   const [loadingQuizDetail, setLoadingQuizDetail] = useState(false);
   const [expandedModuleIds, setExpandedModuleIds] = useState<
     Record<string, boolean>
@@ -330,7 +346,7 @@ function ClassroomInner() {
       active = false;
       window.clearTimeout(t);
     };
-  }, [selectedQuizId]);
+  }, [selectedQuizId, quizRetry]);
 
   useEffect(() => {
     if (selectedLessonId) {
@@ -463,6 +479,7 @@ function ClassroomInner() {
     : null;
   const selectedQuizBrief = selectedQuizModule?.quiz ?? null;
 
+  const quizDetail = loadedQuiz?.id === selectedQuizId ? loadedQuiz : null;
   const quizMaxAttempts = Number(
     quizDetail?.maxAttempts ?? selectedQuizBrief?.maxAttempts ?? 3,
   );
@@ -479,17 +496,36 @@ function ClassroomInner() {
   const sortedAttemptHistory = [...(quizDetail?.attemptHistory ?? [])].sort(
     (a, b) => b.attemptNumber - a.attemptNumber,
   );
+  const activeAttempt = quizDetail?.activeSession;
+  const quizHref = `/quizzes/${selectedQuizId}?start=1${resolvedPathId ? `&pathId=${resolvedPathId}` : ''}`;
 
-  const quizStartLabel =
-    quizDetail && quizDetail.questions.length === 0
-      ? 'Chưa có câu hỏi'
-      : !isEmployee
-        ? 'Xem đề kiểm tra'
-        : quizDetail?.activeSession
-          ? 'Tiếp tục làm bài'
-          : quizHasPassed || quizAttemptsUsed > 0
-            ? 'Làm lại bài'
-            : 'Bắt đầu làm bài';
+  const quizStatus = !isEmployee
+    ? selectedQuizBrief?.isPublished
+      ? 'Đã xuất bản'
+      : 'Bản nháp'
+    : quizDetail?.activeSession
+      ? 'Đang làm'
+      : quizHasPassed
+        ? 'Đã đạt'
+        : quizAttemptsUsed > 0
+          ? 'Chưa đạt'
+          : quizDetail
+            ? 'Chưa làm'
+            : '';
+
+  // Generated titles repeat the module number already shown above the heading.
+  const quizTitle = selectedQuizBrief?.title.replace(
+    /^Bài kiểm tra học phần\s+\d+\s*:\s*(?=\S)/i,
+    '',
+  );
+
+  const quizStartLabel = !isEmployee
+    ? 'Xem đề kiểm tra'
+    : quizDetail?.activeSession
+      ? 'Tiếp tục làm bài'
+      : quizHasPassed || quizAttemptsUsed > 0
+        ? 'Làm lại bài'
+        : 'Bắt đầu làm bài';
 
   const youtubeEmbed =
     lessonDetail?.contentType === 'VIDEO'
@@ -823,259 +859,227 @@ function ClassroomInner() {
           )}
 
           {selectedQuizBrief && selectedQuizModule ? (
-            <div className="space-y-5">
-              {/* Quiz Header + Primary Action */}
-              <header className="flex flex-col gap-3 border-b border-[var(--border-default)] pb-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge tone="accent">Bài kiểm tra</Badge>
-
-                    {isEmployee ? (
-                      quizHasPassed ? (
-                        <Badge tone="success">Đã đạt</Badge>
-                      ) : quizAttemptsUsed > 0 ? (
-                        <Badge tone="warning">Chưa đạt</Badge>
-                      ) : (
-                        <Badge tone="neutral">Chưa làm</Badge>
-                      )
-                    ) : (
-                      <Badge
-                        tone={
-                          selectedQuizBrief.isPublished ? 'success' : 'neutral'
-                        }
-                      >
-                        {selectedQuizBrief.isPublished
-                          ? 'Đã xuất bản'
-                          : 'Bản nháp'}
-                      </Badge>
-                    )}
-
-                    <span className="text-xs text-[var(--text-muted)]">
-                      Học phần {selectedQuizModule.moduleOrder}:{' '}
-                      {selectedQuizModule.title}
+            <article className="mx-auto max-w-4xl pb-20">
+              <header className="grid items-center gap-5 pt-2 pb-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-8 sm:pt-4 sm:pb-4">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                    <span className="font-medium text-[var(--text-secondary)]">
+                      Bài kiểm tra · Học phần {selectedQuizModule.moduleOrder}
                     </span>
-                  </div>
-
-                  <h2 className="mt-1.5 text-xl sm:text-2xl font-bold tracking-tight text-[var(--text-primary)] leading-snug">
-                    {selectedQuizBrief.title}
-                  </h2>
-                </div>
-
-                <div className="shrink-0">
-                  {quizOutOfAttempts ? (
-                    <Badge tone="danger">
-                      Đã hết lượt làm bài ({quizMaxAttempts}/{quizMaxAttempts})
-                    </Badge>
-                  ) : (
-                    <Link
-                      href={`/quizzes/${selectedQuizBrief.id}?start=1${
-                        resolvedPathId ? `&pathId=${resolvedPathId}` : ''
-                      }`}
-                    >
-                      <Button
-                        size="md"
-                        disabled={Boolean(
-                          quizDetail && quizDetail.questions.length === 0,
-                        )}
-                        leftIcon={
-                          <PlayCircle className="h-4 w-4" strokeWidth={1.75} />
-                        }
+                    {quizStatus && (
+                      <span
+                        className={`inline-flex items-center gap-2 font-medium ${
+                          activeAttempt || quizHasPassed
+                            ? 'text-[var(--accent)]'
+                            : quizAttemptsUsed
+                              ? 'text-amber-800'
+                              : 'text-[var(--text-secondary)]'
+                        }`}
                       >
-                        {quizStartLabel}
-                      </Button>
-                    </Link>
-                  )}
+                        <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+                        {quizStatus}
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="mt-2 text-xl font-semibold leading-snug tracking-tight [overflow-wrap:anywhere] sm:text-2xl">
+                    {quizTitle}
+                  </h2>
+                  <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm tabular-nums text-[var(--text-secondary)]">
+                    <span className="inline-flex items-center gap-2">
+                      <Clock className="size-4 text-[var(--accent)]" aria-hidden="true" />
+                      {selectedQuizBrief.timeLimitMin
+                        ? activeAttempt
+                          ? 'Đang tính giờ'
+                          : `${selectedQuizBrief.timeLimitMin} phút`
+                        : 'Không giới hạn thời gian'}
+                    </span>
+                    {(!isEmployee || quizDetail) && (
+                      <span className="inline-flex items-center gap-2">
+                        <RotateCcw className="size-4 text-[var(--accent)]" aria-hidden="true" />
+                        {isEmployee
+                          ? `Còn ${quizRemainingAttempts}/${quizMaxAttempts} lượt`
+                          : `Tối đa ${quizMaxAttempts} lượt`}
+                      </span>
+                    )}
+                  </div>
                 </div>
+
+                {quizOutOfAttempts ? (
+                  <p className="max-w-xs text-sm text-[var(--text-secondary)]">
+                    Bạn đã dùng hết {quizMaxAttempts} lượt làm bài.
+                    {!quizHasPassed &&
+                      ' Hãy liên hệ người phụ trách đào tạo để được hướng dẫn.'}
+                  </p>
+                ) : loadingQuizDetail ? (
+                  <p role="status">Đang tải thông tin bài kiểm tra…</p>
+                ) : isEmployee && !quizDetail ? (
+                  <p role="alert" className="max-w-xs text-sm">
+                    Chưa tải được thông tin bài kiểm tra.{' '}
+                    <button
+                      type="button"
+                      className="font-semibold text-[var(--accent)] underline"
+                      onClick={() => setQuizRetry((value) => value + 1)}
+                    >
+                      Thử lại
+                    </button>
+                  </p>
+                ) : quizDetail?.questions.length === 0 ? (
+                  <p>Chưa có câu hỏi.</p>
+                ) : (
+                  <div className="sm:text-right">
+                    <Link
+                      href={quizHref}
+                      className="inline-flex h-11 w-full sm:w-auto shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-transparent bg-[var(--accent)] px-5 text-sm font-medium text-white transition-colors hover:bg-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent)] sm:h-10"
+                    >
+                      {quizStartLabel}
+                    </Link>
+                    {isEmployee && selectedQuizBrief.timeLimitMin != null && (
+                      <p className="mt-2 text-center text-xs text-[var(--text-secondary)] sm:text-right">
+                        Tự nộp khi hết giờ
+                      </p>
+                    )}
+                  </div>
+                )}
               </header>
 
-              {/* 4-Card Basic Info Strip */}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="rounded-lg border border-[var(--border-default)] bg-white p-3.5">
-                  <p className="text-xs text-[var(--text-muted)]">Số câu hỏi</p>
-                  <p className="mt-1 text-lg font-semibold text-[var(--text-primary)] tabular-nums">
-                    {loadingQuizDetail && !quizDetail
-                      ? '...'
-                      : quizDetail
-                        ? `${quizDetail.questions.length} câu`
-                        : '—'}
-                  </p>
-                </div>
+              {isEmployee && quizDetail && (
+                <section className="mt-6" aria-labelledby="quiz-history">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3">
+                    <h3 id="quiz-history" className="text-lg font-semibold">
+                      Lịch sử làm bài
+                    </h3>
+                    <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-[var(--text-secondary)]">
+                      {quizDetail.bestScore != null && (
+                        <p>
+                          Điểm cao nhất{' '}
+                          <strong className="text-[var(--text-primary)]">
+                            {formatScore(quizDetail.bestScore)}%
+                          </strong>
+                        </p>
+                      )}
+                      <p>
+                        Điểm đạt{' '}
+                        <strong className="text-[var(--text-primary)]">
+                          {formatScore(Number(quizDetail.passingScore))}%
+                        </strong>
+                      </p>
+                    </div>
+                  </div>
+                  {!activeAttempt && sortedAttemptHistory.length === 0 ? (
+                    <p className="border-t border-[var(--border-default)] py-4 text-sm text-[var(--text-secondary)]">
+                      Bạn chưa nộp bài lần nào.
+                    </p>
+                  ) : (
+                    <table
+                      aria-labelledby="quiz-history"
+                      className="w-full border-y border-[var(--border-default)] text-center text-sm tabular-nums max-sm:block"
+                    >
+                      <thead className="border-b-2 border-[var(--border-strong)] max-sm:sr-only">
+                        <tr className="[&>th]:px-3 [&>th]:py-3 [&>th]:font-semibold">
+                          <th scope="col" className="text-left">Trạng thái</th>
+                          <th scope="col">Số câu đúng</th>
+                          <th scope="col">Quy đổi / 10</th>
+                          <th scope="col">Xem lại</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--border-default)] max-sm:block">
+                        {activeAttempt && (
+                          <tr className={attemptRowClass}>
+                            <th scope="row" className="text-left font-medium max-sm:col-span-2">
+                              Lần {quizAttemptsUsed + 1} ·{' '}
+                              <span className="text-[var(--accent)]">Đang làm</span>
+                              <span className="mt-1 block font-normal text-[var(--text-secondary)]">
+                                Bắt đầu lúc {formatDateTime(activeAttempt.startedAt)}
+                              </span>
+                            </th>
+                            <td>
+                              <span className="block text-xs text-[var(--text-secondary)] sm:hidden">Số câu đúng</span>
+                              —
+                            </td>
+                            <td>
+                              <span className="block text-xs text-[var(--text-secondary)] sm:hidden">Quy đổi / 10</span>
+                              —
+                            </td>
+                            <td className="max-sm:col-span-2">
+                              <Link href={quizHref} className="font-medium text-[var(--accent)] hover:underline">
+                                Tiếp tục làm bài
+                              </Link>
+                            </td>
+                          </tr>
+                        )}
+                        {sortedAttemptHistory.map((attempt) => (
+                          <tr key={attempt.id} className={attemptRowClass}>
+                            <th scope="row" className="text-left font-medium max-sm:col-span-2">
+                              Lần {attempt.attemptNumber} ·{' '}
+                              <span className={attempt.isPassed ? 'text-emerald-700' : 'text-amber-800'}>
+                                {attempt.isPassed ? 'Đạt' : 'Chưa đạt'}
+                              </span>
+                              <span className="mt-1 block text-[var(--text-secondary)] font-normal">
+                                {attempt.submittedAt
+                                  ? `Đã nộp lúc ${formatDateTime(attempt.submittedAt)}`
+                                  : 'Chưa có thời gian nộp'}
+                              </span>
+                            </th>
+                            <td>
+                              <span className="block text-xs text-[var(--text-secondary)] sm:hidden">Số câu đúng</span>
+                              {formatCorrectAnswers(attempt.score, quizDetail.questions.length)}
+                            </td>
+                            <td>
+                              <span className="block text-xs text-[var(--text-secondary)] sm:hidden">Quy đổi / 10</span>
+                              {(attempt.score / 10).toFixed(2)}
+                            </td>
+                            <td className="text-[var(--text-secondary)] max-sm:col-span-2">
+                              Không thể xem lại
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </section>
+              )}
 
-                <div className="rounded-lg border border-[var(--border-default)] bg-white p-3.5">
-                  <p className="text-xs text-[var(--text-muted)]">Thời gian</p>
-                  <p className="mt-1 flex items-center gap-1.5 text-lg font-semibold text-[var(--text-primary)] tabular-nums">
-                    <Clock
-                      className="h-4 w-4 text-[var(--text-muted)]"
-                      strokeWidth={1.75}
-                    />
-                    {selectedQuizBrief.timeLimitMin &&
-                    selectedQuizBrief.timeLimitMin > 0
-                      ? `${selectedQuizBrief.timeLimitMin} phút`
-                      : 'Không giới hạn'}
-                  </p>
-                </div>
-
-                <div className="rounded-lg border border-[var(--border-default)] bg-white p-3.5">
-                  <p className="text-xs text-[var(--text-muted)]">
-                    Điểm chuẩn đạt
-                  </p>
-                  <p className="mt-1 text-lg font-semibold text-[var(--text-primary)] tabular-nums">
-                    &ge; {selectedQuizBrief.passingScore}%
-                  </p>
-                </div>
-
-                <div className="rounded-lg border border-[var(--border-default)] bg-white p-3.5">
-                  <p className="text-xs text-[var(--text-muted)]">
-                    {isEmployee ? 'Số lượt làm' : 'Giới hạn lượt'}
-                  </p>
-                  <p
-                    className={`mt-1 text-lg font-semibold tabular-nums ${
-                      quizOutOfAttempts
-                        ? 'text-rose-700'
-                        : 'text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {isEmployee && quizDetail
-                      ? `Đã làm ${quizAttemptsUsed} / ${quizMaxAttempts}`
-                      : `Tối đa ${quizMaxAttempts} lượt`}
-                  </p>
-                </div>
-              </div>
-
-              {/* Suggested Module Lessons for Review when Failed */}
               {isEmployee &&
                 !quizHasPassed &&
                 quizAttemptsUsed > 0 &&
                 selectedQuizModule.lessons.length > 0 && (
-                  <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-4 space-y-3">
-                    <div>
-                      <h3 className="text-sm font-semibold text-amber-950">
-                        Gợi ý bài giảng cần ôn tập trong học phần
-                      </h3>
-                      <p className="mt-0.5 text-xs text-amber-800">
-                        Bạn chưa đạt mức điểm chuẩn (&ge;{' '}
-                        {selectedQuizBrief.passingScore}%). Hãy xem lại các bài
-                        giảng thuộc{' '}
-                        <strong>
-                          Học phần {selectedQuizModule.moduleOrder}:{' '}
-                          {selectedQuizModule.title}
-                        </strong>{' '}
-                        trước khi làm lại bài kiểm tra:
-                      </p>
-                    </div>
+                  <section className="mt-6" aria-labelledby="quiz-review">
+                    <h3 id="quiz-review" className="mb-1 text-base font-semibold">
+                      Gợi ý ôn tập
+                    </h3>
+                    <ul className="divide-y divide-[var(--border-default)]">
+                      {selectedQuizModule.lessons.map((lesson) => {
+                        const locked = lesson.state === 'LOCKED';
+                        const Icon = reviewIcons[lesson.contentType] ?? FileText;
 
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {selectedQuizModule.lessons.map((les, idx) => {
-                        const isLockedLesson = les.state === 'LOCKED';
                         return (
-                          <button
-                            key={les.id}
-                            type="button"
-                            disabled={isLockedLesson}
-                            onClick={() => selectLesson(les.id)}
-                            className="flex items-center justify-between gap-2.5 rounded-md border border-amber-200/90 bg-white px-3 py-2.5 text-left transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]/40 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
-                          >
-                            <span className="flex min-w-0 items-center gap-2.5">
-                              {les.contentType === 'VIDEO' ? (
-                                <Video
-                                  className="h-4 w-4 shrink-0 text-[var(--accent)]"
-                                  strokeWidth={1.75}
-                                />
-                              ) : (
-                                <FileText
-                                  className="h-4 w-4 shrink-0 text-[var(--accent)]"
-                                  strokeWidth={1.75}
-                                />
-                              )}
-                              <span className="min-w-0">
-                                <span className="block truncate text-xs font-semibold text-[var(--text-primary)]">
-                                  Bài {idx + 1}: {les.title}
-                                </span>
-                                <span className="block text-[11px] text-[var(--text-muted)]">
-                                  {CONTENT_TYPE_LABELS[les.contentType]}
-                                  {les.durationMinutes > 0
-                                    ? ` · ${les.durationMinutes} phút`
-                                    : ''}
-                                </span>
+                          <li key={lesson.id}>
+                            <button
+                              type="button"
+                              disabled={locked}
+                              onClick={() => selectLesson(lesson.id)}
+                              className="group flex min-h-11 w-full cursor-pointer items-center gap-2.5 py-2 text-left text-sm text-[var(--accent)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:text-[var(--text-secondary)] sm:min-h-10"
+                            >
+                              <span title={CONTENT_TYPE_LABELS[lesson.contentType]}>
+                                <Icon className="size-4" aria-hidden="true" />
+                                <span className="sr-only">{CONTENT_TYPE_LABELS[lesson.contentType]}</span>
                               </span>
-                            </span>
-                            <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[var(--accent-text)]">
-                              Ôn lại
-                              <ArrowRight
-                                className="h-3.5 w-3.5"
-                                strokeWidth={1.75}
-                              />
-                            </span>
-                          </button>
+                              <span className="font-medium [overflow-wrap:anywhere] group-hover:underline group-disabled:no-underline max-sm:flex-1">
+                                {lesson.title}
+                              </span>
+                              {(locked || lesson.durationMinutes > 0) && (
+                                <span className="shrink-0 text-xs tabular-nums text-[var(--text-secondary)]">
+                                  {locked ? 'Chưa mở' : `${lesson.durationMinutes} phút`}
+                                </span>
+                              )}
+                            </button>
+                          </li>
                         );
                       })}
-                    </div>
-                  </div>
+                    </ul>
+                  </section>
                 )}
-
-              {/* Attempt History Table */}
-              {isEmployee && (
-                <div className="space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-                      Lịch sử làm bài
-                    </h3>
-                    {quizDetail?.bestScore !== null &&
-                      quizDetail?.bestScore !== undefined && (
-                        <span className="text-xs text-[var(--text-secondary)]">
-                          Điểm cao nhất:{' '}
-                          <strong className="text-[var(--text-primary)] tabular-nums">
-                            {formatScore(quizDetail.bestScore)}%
-                          </strong>
-                        </span>
-                      )}
-                  </div>
-
-                  {loadingQuizDetail && !quizDetail ? (
-                    <Skeleton className="h-24 w-full" />
-                  ) : sortedAttemptHistory.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-[var(--border-default)] bg-white px-4 py-6 text-center text-sm text-[var(--text-muted)]">
-                      Bạn chưa thực hiện bài kiểm tra này lần nào.
-                    </div>
-                  ) : (
-                    <div className="overflow-hidden rounded-lg border border-[var(--border-default)] bg-white">
-                      <table className="w-full text-left text-sm">
-                        <thead className="border-b border-[var(--border-default)] bg-[var(--bg-subtle)] text-xs font-medium text-[var(--text-secondary)]">
-                          <tr>
-                            <th className="px-4 py-2.5">Lần làm</th>
-                            <th className="px-4 py-2.5">Thời gian nộp</th>
-                            <th className="px-4 py-2.5 text-right">Điểm số</th>
-                            <th className="px-4 py-2.5 text-right">Kết quả</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[var(--border-default)]">
-                          {sortedAttemptHistory.map((att) => (
-                            <tr key={att.id}>
-                              <td className="px-4 py-3 font-medium text-[var(--text-primary)] tabular-nums">
-                                Lần {att.attemptNumber}
-                              </td>
-                              <td className="px-4 py-3 text-xs text-[var(--text-secondary)] tabular-nums">
-                                {formatDateTime(att.submittedAt)}
-                              </td>
-                              <td className="px-4 py-3 text-right font-semibold text-[var(--text-primary)] tabular-nums">
-                                {formatScore(att.score)}%
-                              </td>
-                              <td className="px-4 py-3 text-right">
-                                <Badge
-                                  tone={att.isPassed ? 'success' : 'danger'}
-                                >
-                                  {att.isPassed ? 'Đạt' : 'Chưa đạt'}
-                                </Badge>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+            </article>
           ) : loadingLesson ? (
             <div className="space-y-4">
               <Skeleton className="h-8 w-2/3" />
