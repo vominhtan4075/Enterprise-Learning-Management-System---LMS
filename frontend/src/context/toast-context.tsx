@@ -82,7 +82,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="fixed bottom-5 right-5 z-[100] flex w-full max-w-sm flex-col gap-2.5 pointer-events-none px-4 sm:px-0"
+        className="fixed bottom-[calc(1.25rem+var(--learner-nav,0px))] right-5 z-[100] flex w-full max-w-sm flex-col gap-2.5 pointer-events-none px-4 sm:px-0"
       >
         {items.map((item) => {
           const styles: Record<ToastVariant, string> = {

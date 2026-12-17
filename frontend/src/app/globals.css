@@ -35,6 +35,14 @@
   --accent-text: #134e7a;
 }
 
+/* Shared clearance for learner navigation, classroom controls and toasts. */
+@media (width < 48rem) {
+  :root:has([data-theme="employee"]) {
+    --learner-nav: calc(4rem + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: var(--learner-nav);
+  }
+}
+
 * {
   box-sizing: border-box;
 }

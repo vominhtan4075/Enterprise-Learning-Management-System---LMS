@@ -10,11 +10,9 @@ import {
   ChevronRight,
   Compass,
 } from 'lucide-react';
-import { useAuth } from '@/context/auth-context';
 import {
-  POSITION_LABELS,
-  formatDate,
-  formatDaysRemaining,
+  formatLearningDeadline,
+  formatLearningCountdown,
   formatScore,
 } from '@/lib/formatters';
 import { progressService } from '@/services/progress.service';
@@ -306,7 +304,6 @@ function SkillColumnChart({
 }
 
 export default function LearnerProgressPage() {
-  const { user } = useAuth();
 
   const [progress, setProgress] = useState<MyProgressResponse | null>(null);
   const [dash, setDash] = useState<DashboardResponse | null>(null);
@@ -393,7 +390,7 @@ export default function LearnerProgressPage() {
       const isOverdue =
         unit.status !== 'COMPLETED' &&
         (unit.status === 'OVERDUE' ||
-          formatDaysRemaining(unit.deadline).tone === 'danger');
+          formatLearningCountdown(unit.deadline).tone === 'danger');
 
       if (isOverdue) {
         weightedOverdueRem += rem * unit.weight;
@@ -574,7 +571,7 @@ export default function LearnerProgressPage() {
         ) : (
           <div className="divide-y divide-[#EBEEE8] border-y border-[#E2E7DF] bg-white">
             {paths.map((p) => {
-              const due = formatDaysRemaining(p.deadline);
+              const due = formatLearningCountdown(p.deadline);
               const isCompleted = p.status === 'COMPLETED';
               const isOverdue = p.status === 'OVERDUE' || due.tone === 'danger';
               const pct = Math.min(
@@ -617,7 +614,7 @@ export default function LearnerProgressPage() {
                               isOverdue ? 'font-medium text-rose-700' : ''
                             }
                           >
-                            Hạn {formatDate(p.deadline)} ({due.text})
+                            Hạn {formatLearningDeadline(p.deadline)} ({due.text})
                           </span>
                         )}
                       </p>
@@ -644,7 +641,7 @@ export default function LearnerProgressPage() {
             })}
 
             {courses.map((c) => {
-              const due = formatDaysRemaining(c.deadline);
+              const due = formatLearningCountdown(c.deadline);
               const isCompleted = c.status === 'COMPLETED';
               const isOverdue = c.status === 'OVERDUE' || due.tone === 'danger';
               const pct = Math.min(
@@ -691,7 +688,7 @@ export default function LearnerProgressPage() {
                               isOverdue ? 'font-medium text-rose-700' : ''
                             }
                           >
-                            Hạn {formatDate(c.deadline)} ({due.text})
+                            Hạn {formatLearningDeadline(c.deadline)} ({due.text})
                           </span>
                         )}
                       </p>

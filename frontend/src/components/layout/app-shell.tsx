@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Award,
+  BarChart2,
   BarChart3,
   Bell,
   BookOpen,
@@ -13,6 +14,7 @@ import {
   ClipboardCheck,
   Compass,
   GraduationCap,
+  House,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -29,12 +31,22 @@ import {
   getWorkspaceTheme,
   type NavItemConfig,
 } from '@/lib/rbac';
-import { ROLE_LABELS, formatDateTime } from '@/lib/formatters';
+import { POSITION_LABELS, ROLE_LABELS, formatDateTime } from '@/lib/formatters';
 import { notificationsService } from '@/services/notifications.service';
 import { quizzesService } from '@/services/quizzes.service';
 import type { NotificationItem } from '@/types/api.types';
 import { Badge } from '@/components/ui/primitives';
 import { BrandLogo } from '@/components/ui/brand-logo';
+
+function getUserInitials(fullName?: string | null): string {
+  if (!fullName) return 'NV';
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'NV';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  const prev = parts[parts.length - 2][0] ?? '';
+  const last = parts[parts.length - 1][0] ?? '';
+  return `${prev}${last}`.toUpperCase();
+}
 
 function renderNavIcon(icon: NavItemConfig['icon']) {
   const cls = 'h-4 w-4 shrink-0';
@@ -66,12 +78,16 @@ function renderNavIcon(icon: NavItemConfig['icon']) {
 
 const EMPLOYEE_HEADER_TABS = [
   {
-    label: 'Trang Chủ',
+    key: 'home' as const,
+    label: 'Trang chủ',
+    shortLabel: 'Trang chủ',
     href: '/dashboard',
     match: (path: string) => path === '/dashboard',
   },
   {
+    key: 'courses' as const,
     label: 'Khóa học của tôi',
+    shortLabel: 'Khóa học',
     href: '/my-learning',
     match: (path: string) =>
       path === '/my-learning' ||
@@ -80,7 +96,9 @@ const EMPLOYEE_HEADER_TABS = [
       path.startsWith('/quizzes/'),
   },
   {
+    key: 'progress' as const,
     label: 'Tiến độ học tập',
+    shortLabel: 'Tiến độ',
     href: '/progress',
     match: (path: string) => path.startsWith('/progress'),
   },
@@ -234,15 +252,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           setUserMenuOpen(false);
           if (!notifOpen) void loadNotifications();
         }}
-        className={`relative flex h-9 w-9 items-center justify-center rounded-md transition-colors cursor-pointer ${isEmployee
-          ? 'text-[#4B5952] hover:bg-[#EFF3EE]'
-          : 'border border-[var(--border-default)] bg-white text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
-          }`}
+        className={`relative flex items-center justify-center transition-colors cursor-pointer ${
+          isEmployee
+            ? 'h-10 w-10 rounded-full text-[#15221C] hover:bg-[#F3F6F2]'
+            : 'h-9 w-9 rounded-md border border-[var(--border-default)] bg-white text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
+        }`}
         aria-label="Thông báo"
       >
-        <Bell className="h-[18px] w-[18px]" strokeWidth={1.75} />
+        <Bell
+          className={isEmployee ? 'h-[21px] w-[21px]' : 'h-[18px] w-[18px]'}
+          strokeWidth={1.8}
+        />
         {unreadCount > 0 && (
-          <span className="absolute right-1 top-1 flex h-2.5 w-2.5 rounded-full bg-[#D97706] ring-2 ring-white" />
+          <span
+            className={
+              isEmployee
+                ? 'absolute right-2 top-2 h-2 w-2 rounded-full bg-[#D86536] ring-2 ring-white'
+                : 'absolute right-1 top-1 flex h-2.5 w-2.5 rounded-full bg-[#D97706] ring-2 ring-white'
+            }
+          />
         )}
       </button>
 
@@ -313,68 +341,109 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // 1. EMPLOYEE LAYOUT: NO SIDEBAR — TOP HORIZONTAL TAB HEADER (nova / learn)
   // ===========================================================================
   if (isEmployee) {
-    const shortPosition =
-      user.position.charAt(0) + user.position.slice(1).toLowerCase();
+    const initials = getUserInitials(user.fullName);
+    const userSubLabel =
+      user.department?.trim() ||
+      POSITION_LABELS[user.position] ||
+      user.position;
+
+    const renderEmployeeTabIcon = (
+      key: (typeof EMPLOYEE_HEADER_TABS)[number]['key'],
+    ) => {
+      if (key === 'home') {
+        return <House className="h-5 w-5 shrink-0" strokeWidth={1.8} />;
+      }
+      if (key === 'courses') {
+        return <BookOpen className="h-5 w-5 shrink-0" strokeWidth={1.8} />;
+      }
+      return <BarChart2 className="h-5 w-5 shrink-0" strokeWidth={1.8} />;
+    };
 
     return (
       <div
         data-theme="employee"
-        className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col"
+        className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col pb-[var(--learner-nav,0px)]"
       >
-        <header className="sticky top-0 z-30 border-b border-[#E3E7DF] bg-white">
-          <div className="mx-auto flex h-14 max-w-[1360px] items-center justify-between px-5 sm:px-8 lg:px-10">
+        <header className="sticky top-0 z-30 border-b border-[#EAECE6] bg-white">
+          <div className="mx-auto flex h-[76px] max-w-[1328px] items-center justify-between gap-3 px-5 lg:px-6 xl:px-10">
             {/* Left: nova / learn + Horizontal Navigation Tabs */}
-            <div className="flex h-full items-center gap-8 lg:gap-12">
-              <BrandLogo href="/dashboard" accentColor="#176552" />
+            <div className="flex h-full shrink-0 items-center gap-6 lg:gap-9 xl:gap-[116px]">
+              <Link
+                href="/dashboard"
+                className="inline-flex items-baseline select-none leading-none hover:opacity-90"
+              >
+                <span className="text-[26px] font-bold tracking-[-0.65px] text-[#176552]">
+                  nova
+                </span>
+                <span className="ml-2 mr-1.5 text-[19px] font-normal text-[#96A4AB]">
+                  /
+                </span>
+                <span className="text-[20px] font-medium text-[#586760]">
+                  learn
+                </span>
+              </Link>
 
-              <nav className="hidden md:flex h-full items-center gap-7">
+              <nav
+                aria-label="Điều hướng học viên"
+                className="fixed inset-x-0 bottom-0 grid h-[var(--learner-nav,auto)] grid-cols-3 border-t border-[#E2E7DF] bg-white pb-[env(safe-area-inset-bottom,0px)] md:static md:flex md:h-full md:items-center md:gap-5 md:border-0 md:pb-0 lg:gap-7 xl:gap-[52px]"
+              >
                 {EMPLOYEE_HEADER_TABS.map((tab) => {
                   const active = tab.match(pathname);
                   return (
                     <Link
                       key={tab.href}
                       href={tab.href}
-                      className={`inline-flex h-full items-center border-b-2 px-1 text-sm transition-colors ${active
-                        ? 'border-[#176552] font-semibold text-[#176552]'
-                        : 'border-transparent font-medium text-[#63706A] hover:text-[#15221C]'
-                        }`}
+                      aria-current={active ? 'page' : undefined}
+                      className={`relative inline-flex h-full flex-col items-center justify-center gap-1 whitespace-nowrap text-xs transition-colors md:flex-row md:gap-1.5 md:text-sm xl:gap-2.5 xl:text-base ${
+                        active
+                          ? 'font-semibold text-[#176552]'
+                          : 'font-medium text-[#586760] hover:text-[#15221C]'
+                      }`}
                     >
-                      {tab.label}
+                      {renderEmployeeTabIcon(tab.key)}
+                      <span className="lg:hidden">{tab.shortLabel}</span>
+                      <span className="hidden lg:inline">{tab.label}</span>
+                      {active && (
+                        <span className="absolute inset-x-1/4 top-0 h-[3px] rounded-full bg-[#176552] md:inset-x-0 md:top-auto md:bottom-0 md:h-[3.5px]" />
+                      )}
                     </Link>
                   );
                 })}
               </nav>
             </div>
 
-            {/* Right: Bell + User Dropdown */}
-            <div className="flex items-center gap-4">
+            {/* Right: Bell + Initials Avatar + User Info + Chevron */}
+            <div className="flex min-w-0 items-center gap-3 xl:gap-5">
               {notificationBellPopover}
 
-              <div className="relative" ref={userMenuRef}>
+              <div className="relative min-w-0" ref={userMenuRef}>
                 <button
                   type="button"
                   onClick={() => {
                     setUserMenuOpen((v) => !v);
                     setNotifOpen(false);
                   }}
-                  className="flex items-center gap-3 rounded-md px-2 py-1.5 text-left hover:bg-[#F3F6F2] transition-colors cursor-pointer"
+                  className="flex max-w-full items-center gap-3 rounded-xl py-1.5 pl-1.5 pr-1 text-left transition-colors hover:bg-[#F3F6F2] cursor-pointer"
                 >
-                  <div>
-                    <p className="text-sm font-semibold leading-tight text-[#15221C]">
+                  <span className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full bg-[#E6F2EC] text-[14px] font-bold text-[#176552]">
+                    {initials}
+                  </span>
+                  <div className="hidden min-w-0 lg:block">
+                    <p className="truncate text-[15px] font-semibold leading-tight text-[#15221C]">
                       {user.fullName}
                     </p>
-                    <p className="mt-0.5 text-xs text-[#6E7C75]">
-                      Học viên · {shortPosition}
+                    <p className="mt-1 truncate text-[13px] font-normal leading-tight text-[#586760]">
+                      {userSubLabel}
                     </p>
                   </div>
                   <ChevronDown
-                    className="h-4 w-4 text-[#6E7C75]"
+                    className="ml-1 xl:ml-4 h-[18px] w-[18px] shrink-0 text-[#586760]"
                     strokeWidth={1.75}
                   />
                 </button>
 
                 {userMenuOpen && (
-                  <div className="absolute right-0 mt-2 w-56 rounded-lg border border-[#E2E7DF] bg-white py-1.5 z-50 shadow-sm">
+                  <div className="absolute right-0 mt-2 w-56 rounded-xl border border-[#E2E7DF] bg-white py-1.5 z-50 shadow-sm">
                     <Link
                       href="/profile"
                       onClick={() => setUserMenuOpen(false)}
@@ -418,32 +487,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
             </div>
           </div>
-
-          {/* Mobile Horizontal Tab Strip */}
-          <nav className="flex md:hidden items-center gap-6 overflow-x-auto border-t border-[#EDF0EA] px-5">
-            {EMPLOYEE_HEADER_TABS.map((tab) => {
-              const active = tab.match(pathname);
-              return (
-                <Link
-                  key={tab.href}
-                  href={tab.href}
-                  className={`shrink-0 border-b-2 py-2.5 text-xs ${active
-                    ? 'border-[#176552] font-semibold text-[#176552]'
-                    : 'border-transparent font-medium text-[#63706A]'
-                    }`}
-                >
-                  {tab.label}
-                </Link>
-              );
-            })}
-          </nav>
         </header>
 
         <main
           className={
             isClassroomRoute
               ? 'w-full flex-1'
-              : 'mx-auto w-full max-w-[1360px] flex-1 px-5 pt-3.5 pb-7 sm:px-8 sm:pt-4 lg:px-10'
+              : 'mx-auto w-full max-w-[1328px] flex-1 px-5 pt-6 pb-10 sm:px-8 sm:pt-8 lg:px-10'
           }
         >
           {children}

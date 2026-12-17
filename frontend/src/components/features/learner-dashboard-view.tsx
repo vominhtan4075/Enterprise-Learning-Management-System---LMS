@@ -5,31 +5,42 @@ import Link from 'next/link';
 import {
   ArrowRight,
   BookOpen,
-  CheckCircle2,
-  ChevronLeft,
+  CalendarDays,
   ChevronRight,
-  ClipboardCheck,
-  Compass,
-  PlayCircle,
+  Clock,
 } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
 import {
-  formatDate,
-  formatDaysRemaining,
+  formatLearningDeadline,
+  formatLearningCountdown,
+  getCalendarDayDiff,
 } from '@/lib/formatters';
+import { coursesService } from '@/services/courses.service';
+import { enrollmentsService } from '@/services/enrollments.service';
+import { learningPathsService } from '@/services/learning-paths.service';
 import { progressService } from '@/services/progress.service';
-import type { EnrollmentStatus, MyProgressResponse } from '@/types/api.types';
+import type {
+  CourseDetail,
+  EnrollmentItem,
+  EnrollmentStatus,
+  LearningPathDetail,
+  MyProgressResponse,
+  UnlockState,
+} from '@/types/api.types';
 import { Skeleton } from '@/components/ui/primitives';
 
-const WEEKDAY_HEADERS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+const VIETNAMESE_WEEKDAYS = [
+  'Chủ Nhật',
+  'Thứ Hai',
+  'Thứ Ba',
+  'Thứ Tư',
+  'Thứ Năm',
+  'Thứ Sáu',
+  'Thứ Bảy',
+];
 
-function toLocalDateKey(input: string | Date): string {
-  const d = typeof input === 'string' ? new Date(input) : input;
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
+const RING_RADIUS = 86.4;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 function getTimeGreeting(hour: number): string {
   if (hour < 12) return 'Chào buổi sáng';
@@ -37,47 +48,211 @@ function getTimeGreeting(hour: number): string {
   return 'Chào buổi tối';
 }
 
-interface CalendarDeadlineEvent {
+function formatVietnameseFullDate(date: Date): string {
+  const weekday = VIETNAMESE_WEEKDAYS[date.getDay()];
+  const dd = String(date.getDate()).padStart(2, '0');
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const yyyy = date.getFullYear();
+  return `${weekday}, ${dd}/${mm}/${yyyy}`;
+}
+
+function padTwoDigits(n: number): string {
+  return String(Math.max(1, n)).padStart(2, '0');
+}
+
+function summarizeCourseDetail(
+  detail: CourseDetail | undefined,
+  storedPct: number,
+  isCourseCompleted: boolean,
+): { completedItems: number; totalItems: number; progressPct: number } {
+  const clampedStored = isCourseCompleted
+    ? 100
+    : Math.min(100, Math.max(0, Math.round(storedPct)));
+
+  if (!detail) {
+    return {
+      completedItems: 0,
+      totalItems: 0,
+      progressPct: clampedStored,
+    };
+  }
+
+  let requiredLessons = 0;
+  let completedRequiredLessons = 0;
+  let allLessons = 0;
+  let completedAllLessons = 0;
+  let publishedQuizzes = 0;
+  let completedPublishedQuizzes = 0;
+
+  for (const mod of detail.modules ?? []) {
+    for (const les of mod.lessons ?? []) {
+      allLessons++;
+      const done = les.state === 'COMPLETED' || Boolean(les.isCompleted);
+      if (done) completedAllLessons++;
+      if (les.isRequired !== false) {
+        requiredLessons++;
+        if (done) completedRequiredLessons++;
+      }
+    }
+    if (mod.quiz?.isPublished) {
+      publishedQuizzes++;
+      if (mod.quiz.state === 'COMPLETED') {
+        completedPublishedQuizzes++;
+      }
+    }
+  }
+
+  const useRequired = requiredLessons > 0 || publishedQuizzes > 0;
+  const totalItems = useRequired
+    ? requiredLessons + publishedQuizzes
+    : allLessons;
+  const rawCompleted = useRequired
+    ? completedRequiredLessons + completedPublishedQuizzes
+    : completedAllLessons;
+
+  if (isCourseCompleted) {
+    return {
+      completedItems: totalItems,
+      totalItems,
+      progressPct: 100,
+    };
+  }
+
+  const progressPct =
+    rawCompleted > 0 && totalItems > 0
+      ? Math.max(clampedStored, Math.round((rawCompleted / totalItems) * 100))
+      : clampedStored;
+
+  const completedItems =
+    rawCompleted > 0
+      ? rawCompleted
+      : totalItems > 0 && progressPct > 0
+        ? Math.min(totalItems, Math.round((progressPct / 100) * totalItems))
+        : 0;
+
+  return { completedItems, totalItems, progressPct };
+}
+
+interface LearnerCourseItem {
   id: string;
+  pathId: string | null;
   title: string;
-  type: 'PATH' | 'COURSE';
+  category: string;
   href: string;
+  progressPct: number;
+  completedItems: number;
+  totalItems: number;
   deadline: string;
   status: EnrollmentStatus;
-  progressPercentage: number;
+  unlockState: UnlockState;
+  isCompleted: boolean;
   isOverdue: boolean;
-  dueText: string;
-  dueTone: 'danger' | 'warning' | 'neutral' | string;
 }
 
 export function LearnerDashboardView() {
   const { user } = useAuth();
   const [progress, setProgress] = useState<MyProgressResponse | null>(null);
+  const [pathDetails, setPathDetails] = useState<
+    Record<string, LearningPathDetail>
+  >({});
+  const [courseDetails, setCourseDetails] = useState<
+    Record<string, CourseDetail>
+  >({});
+  const [courseEnrollments, setCourseEnrollments] = useState<
+    Record<string, EnrollmentItem>
+  >({});
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [today, setToday] = useState(() => new Date());
 
-  const [today] = useState<Date>(() => new Date());
-  const todayKey = useMemo(() => toLocalDateKey(today), [today]);
-
-  const [calendarView, setCalendarView] = useState(() => ({
-    year: today.getFullYear(),
-    month: today.getMonth(),
-  }));
-  const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
+  useEffect(() => {
+    const timer = window.setInterval(() => setToday(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     let active = true;
-    progressService
-      .getMyProgress()
-      .then((res) => {
-        if (active) setProgress(res);
-      })
-      .finally(() => {
+
+    async function loadDashboard() {
+      try {
+        const [progRes, enrollRes] = await Promise.all([
+          progressService.getMyProgress(),
+          enrollmentsService.getAll({ limit: 50 }).catch(() => null),
+        ]);
+        if (!active) return;
+
+        setProgress(progRes);
+
+        const ceMap: Record<string, EnrollmentItem> = {};
+        for (const item of enrollRes?.data ?? []) {
+          if (item.type === 'COURSE' && item.courseId) {
+            ceMap[item.courseId] = item;
+          }
+        }
+        setCourseEnrollments(ceMap);
+
+        const pathFetches = (progRes.paths ?? []).map((p) =>
+          learningPathsService
+            .getById(p.pathId)
+            .then((detail) => [p.pathId, detail] as const)
+            .catch(() => null),
+        );
+
+        const standaloneIds = new Set(
+          (progRes.courses ?? []).map((c) => c.courseId),
+        );
+        if (progRes.nextUp?.courseId) {
+          standaloneIds.add(progRes.nextUp.courseId);
+        }
+
+        const [loadedPaths, loadedCourses] = await Promise.all([
+          Promise.all(pathFetches),
+          Promise.all(
+            Array.from(standaloneIds).map((cid) =>
+              coursesService
+                .getById(cid)
+                .then((detail) => [cid, detail] as const)
+                .catch(() => null),
+            ),
+          ),
+        ]);
+        if (!active) return;
+
+        const nextPathMap: Record<string, LearningPathDetail> = {};
+        const nextCourseMap: Record<string, CourseDetail> = {};
+
+        for (const entry of loadedPaths) {
+          if (!entry) continue;
+          const [pid, detail] = entry;
+          nextPathMap[pid] = detail;
+          for (const pc of detail.pathCourses ?? []) {
+            if (pc.course) {
+              nextCourseMap[pc.course.id] = pc.course;
+            }
+          }
+        }
+
+        for (const entry of loadedCourses) {
+          if (!entry) continue;
+          const [cid, detail] = entry;
+          nextCourseMap[cid] = detail;
+        }
+
+        setPathDetails(nextPathMap);
+        setCourseDetails(nextCourseMap);
+      } catch {
+        if (active) setLoadFailed(true);
+      } finally {
         if (active) setLoading(false);
-      });
+      }
+    }
+
+    void loadDashboard();
     return () => {
       active = false;
     };
-  }, []);
+  }, [retry]);
 
   const shortName = (() => {
     if (!user?.fullName) return 'bạn';
@@ -85,573 +260,677 @@ export function LearnerDashboardView() {
     return parts.length >= 2 ? parts.slice(-2).join(' ') : user.fullName;
   })();
 
-  const allEvents = useMemo<CalendarDeadlineEvent[]>(() => {
-    const items: CalendarDeadlineEvent[] = [];
-    const paths = progress?.paths ?? [];
-    const courses = progress?.courses ?? [];
+  const allCourseItems = useMemo<LearnerCourseItem[]>(() => {
+    const map = new Map<string, LearnerCourseItem>();
 
-    for (const p of paths) {
-      const due = formatDaysRemaining(p.deadline);
-      items.push({
-        id: p.enrollmentId,
-        title: p.title,
-        type: 'PATH',
-        href: `/learning-paths/${p.pathId}`,
-        deadline: p.deadline,
-        status: p.status,
-        progressPercentage: Number(p.progressPercentage ?? 0),
-        isOverdue:
-          p.status !== 'COMPLETED' &&
-          (p.status === 'OVERDUE' || due.tone === 'danger'),
-        dueText: due.text,
-        dueTone: due.tone,
-      });
+    for (const path of progress?.paths ?? []) {
+      const detail = pathDetails[path.pathId];
+      if (detail && detail.pathCourses.length > 0) {
+        for (const pc of detail.pathCourses) {
+          const course = pc.course;
+          const matchedCe = courseEnrollments[course.id];
+          const cState: UnlockState = course.state ?? 'LOCKED';
+          const isCompleted =
+            cState === 'COMPLETED' || matchedCe?.status === 'COMPLETED';
+          const storedPct = Number(matchedCe?.progressPercentage ?? 0);
+          const summary = summarizeCourseDetail(course, storedPct, isCompleted);
+          const deadline = matchedCe?.deadline ?? path.deadline;
+          const effectiveStatus: EnrollmentStatus = isCompleted
+            ? 'COMPLETED'
+            : (matchedCe?.status ?? path.status);
+          const diffDays = getCalendarDayDiff(deadline, today);
+          const isOverdue =
+            !isCompleted && (effectiveStatus === 'OVERDUE' || diffDays < 0);
+
+          map.set(course.id, {
+            id: course.id,
+            pathId: path.pathId,
+            title: course.title,
+            category: course.skillName?.trim() || path.title,
+            href:
+              cState === 'LOCKED'
+                ? `/learning-paths/${path.pathId}`
+                : `/courses/${course.id}?pathId=${path.pathId}`,
+            progressPct: summary.progressPct,
+            completedItems: summary.completedItems,
+            totalItems: summary.totalItems,
+            deadline,
+            status: effectiveStatus,
+            unlockState: cState,
+            isCompleted,
+            isOverdue,
+          });
+        }
+      } else {
+        const pct = Math.min(
+          100,
+          Math.max(0, Math.round(Number(path.progressPercentage ?? 0))),
+        );
+        const isCompleted = path.status === 'COMPLETED' || pct >= 100;
+        const diffDays = getCalendarDayDiff(path.deadline, today);
+        const isOverdue =
+          !isCompleted && (path.status === 'OVERDUE' || diffDays < 0);
+
+        map.set(`path-${path.pathId}`, {
+          id: `path-${path.pathId}`,
+          pathId: path.pathId,
+          title: path.title,
+          category: `Lộ trình đào tạo · ${path.totalCourses} khóa học`,
+          href: `/learning-paths/${path.pathId}`,
+          progressPct: isCompleted ? 100 : pct,
+          completedItems: path.completedCourses,
+          totalItems: path.totalCourses,
+          deadline: path.deadline,
+          status: path.status,
+          unlockState: isCompleted ? 'COMPLETED' : 'UNLOCKED',
+          isCompleted,
+          isOverdue,
+        });
+      }
     }
 
-    for (const c of courses) {
-      const due = formatDaysRemaining(c.deadline);
-      items.push({
-        id: c.enrollmentId,
+    for (const c of progress?.courses ?? []) {
+      if (map.has(c.courseId)) continue;
+      const detail = courseDetails[c.courseId];
+      const isCompleted =
+        c.status === 'COMPLETED' || Number(c.progressPercentage ?? 0) >= 100;
+      const summary = summarizeCourseDetail(
+        detail,
+        Number(c.progressPercentage ?? 0),
+        isCompleted,
+      );
+      const diffDays = getCalendarDayDiff(c.deadline, today);
+      const isOverdue =
+        !isCompleted && (c.status === 'OVERDUE' || diffDays < 0);
+
+      map.set(c.courseId, {
+        id: c.courseId,
+        pathId: null,
         title: c.title,
-        type: 'COURSE',
+        category:
+          detail?.skillName?.trim() ||
+          (c.totalModules !== undefined
+            ? `${c.totalModules} học phần`
+            : 'Đào tạo nội bộ'),
         href: `/courses/${c.courseId}`,
+        progressPct: summary.progressPct,
+        completedItems:
+          summary.totalItems > 0
+            ? summary.completedItems
+            : (c.completedModules ?? 0),
+        totalItems:
+          summary.totalItems > 0 ? summary.totalItems : (c.totalModules ?? 0),
         deadline: c.deadline,
         status: c.status,
-        progressPercentage: Number(c.progressPercentage ?? 0),
-        isOverdue:
-          c.status !== 'COMPLETED' &&
-          (c.status === 'OVERDUE' || due.tone === 'danger'),
-        dueText: due.text,
-        dueTone: due.tone,
+        unlockState: isCompleted ? 'COMPLETED' : 'UNLOCKED',
+        isCompleted,
+        isOverdue,
       });
     }
 
-    return items.sort(
-      (a, b) => new Date(a.deadline).getTime() - new Date(b.deadline).getTime(),
-    );
-  }, [progress?.paths, progress?.courses]);
-
-  const deadlinesByDate = useMemo(() => {
-    const map = new Map<string, CalendarDeadlineEvent[]>();
-    for (const ev of allEvents) {
-      if (!ev.deadline) continue;
-      const key = toLocalDateKey(ev.deadline);
-      map.set(key, [...(map.get(key) ?? []), ev]);
-    }
-    return map;
-  }, [allEvents]);
-
-  const calendarCells = useMemo(() => {
-    const { year, month } = calendarView;
-    const firstOfMonth = new Date(year, month, 1);
-    const startOffset = (firstOfMonth.getDay() + 6) % 7;
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const daysInPrevMonth = new Date(year, month, 0).getDate();
-    const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
-
-    return Array.from({ length: totalCells }, (_, idx) => {
-      const dayNumOffset = idx - startOffset + 1;
-      let cellDate: Date;
-      let inCurrentMonth = true;
-
-      if (dayNumOffset < 1) {
-        cellDate = new Date(year, month - 1, daysInPrevMonth + dayNumOffset);
-        inCurrentMonth = false;
-      } else if (dayNumOffset > daysInMonth) {
-        cellDate = new Date(year, month + 1, dayNumOffset - daysInMonth);
-        inCurrentMonth = false;
-      } else {
-        cellDate = new Date(year, month, dayNumOffset);
-      }
-
-      const key = toLocalDateKey(cellDate);
-      return {
-        key,
-        day: cellDate.getDate(),
-        inCurrentMonth,
-        events: deadlinesByDate.get(key) ?? [],
+    return Array.from(map.values()).sort((a, b) => {
+      const rank = (item: LearnerCourseItem) => {
+        if (item.isCompleted) return 2;
+        if (item.progressPct > 0 || item.unlockState === 'UNLOCKED') return 0;
+        return 1;
       };
+      const rankDiff = rank(a) - rank(b);
+      if (rankDiff !== 0) return rankDiff;
+      if (!a.isCompleted && !b.isCompleted && b.progressPct !== a.progressPct) {
+        return b.progressPct - a.progressPct;
+      }
+      return new Date(a.deadline).getTime() - new Date(b.deadline).getTime();
     });
-  }, [calendarView, deadlinesByDate]);
+  }, [
+    progress?.paths,
+    progress?.courses,
+    pathDetails,
+    courseDetails,
+    courseEnrollments,
+    today,
+  ]);
+
+  // One deadline per assignment, even when a path contains multiple courses.
+  const deadlines = progress?.upcomingDeadlines ?? [];
+  const overdue = deadlines.filter(
+    (item) => item.status === 'OVERDUE' || new Date(item.deadline) < today,
+  );
+  const upcoming = deadlines.filter(
+    (item) => item.status !== 'OVERDUE' && new Date(item.deadline) >= today,
+  );
+  const dueSoon = upcoming.filter(
+    (item) => getCalendarDayDiff(item.deadline, today) <= 7,
+  );
+  const visibleDeadlines = [
+    ...overdue.slice(0, upcoming.length ? 2 : 3),
+    ...upcoming,
+  ].slice(0, 3);
+
+  const displayedCourses = useMemo(
+    () => allCourseItems.slice(0, 3),
+    [allCourseItems],
+  );
+
+  if (loadFailed) {
+    return (
+      <div className="py-12 text-center" role="alert">
+        <p>Không thể tải tiến độ học tập.</p>
+        <button
+          className="mt-4 rounded-lg bg-[#176552] px-5 py-3 text-white"
+          onClick={() => {
+            setLoading(true);
+            setLoadFailed(false);
+            setRetry((n) => n + 1);
+          }}
+        >
+          Thử lại
+        </button>
+      </div>
+    );
+  }
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-[1220px] space-y-5">
-        <Skeleton className="h-12 w-1/3" />
+      <div className="mx-auto max-w-[1248px] space-y-8 pt-2">
+        <div className="space-y-2.5">
+          <Skeleton className="h-9 w-80" />
+          <Skeleton className="h-5 w-full max-w-96" />
+        </div>
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <Skeleton className="h-[420px] rounded-2xl lg:col-span-8" />
-          <Skeleton className="h-[420px] rounded-2xl lg:col-span-4" />
+          <Skeleton className="h-[302px] rounded-[20px] lg:col-span-8" />
+          <Skeleton className="h-[302px] rounded-[18px] lg:col-span-4" />
+        </div>
+        <div className="space-y-5">
+          <Skeleton className="h-7 w-48" />
+          <Skeleton className="h-[294px] rounded-[16px]" />
         </div>
       </div>
     );
   }
 
-  const paths = progress?.paths ?? [];
-  const courses = progress?.courses ?? [];
-  const totalPrograms = allEvents.length;
-  const allCompleted =
-    totalPrograms > 0 && allEvents.every((ev) => ev.status === 'COMPLETED');
-
   const nextUp = progress?.nextUp ?? null;
-  const primaryPath = paths[0] ?? null;
+  const primaryPath = progress?.paths?.[0] ?? null;
+  const totalAssigned = allCourseItems.length;
+  const allCompleted =
+    totalAssigned > 0 && allCourseItems.every((item) => item.isCompleted);
 
-  const nextUpHref = nextUp
+  const inProgressCount = allCourseItems.filter(
+    (item) =>
+      !item.isCompleted &&
+      item.unlockState !== 'LOCKED' &&
+      item.progressPct > 0,
+  ).length;
+  const reminders = [
+    overdue.length && overdue.length + ' chương trình quá hạn',
+    dueSoon.length && dueSoon.length + ' chương trình đến hạn trong 7 ngày tới',
+  ]
+    .filter(Boolean)
+    .join(' và ');
+  const greetingSubtitle =
+    totalAssigned === 0
+      ? 'Hiện bạn chưa có chương trình nào được giao.'
+      : allCompleted
+        ? 'Bạn đã hoàn thành tất cả chương trình được giao.'
+        : reminders
+          ? 'Bạn có ' + reminders + '.'
+          : inProgressCount
+            ? 'Bạn đang học ' + inProgressCount + ' khóa.'
+            : 'Chọn chương trình bên dưới để bắt đầu học.';
+
+  const focalCourse = nextUp
+    ? allCourseItems.find((c) => c.id === nextUp.courseId)
+    : (allCourseItems[0] ?? null);
+
+  const nextUpCourseDetail = nextUp
+    ? courseDetails[nextUp.courseId]
+    : undefined;
+  const nextUpModule = nextUp
+    ? nextUpCourseDetail?.modules.find((m) => m.id === nextUp.moduleId)
+    : undefined;
+  const nextUpLesson =
+    nextUp?.type === 'LESSON'
+      ? nextUpModule?.lessons.find((l) => l.id === nextUp.id)
+      : undefined;
+
+  const pathSuffix = focalCourse?.pathId ? `&pathId=${focalCourse.pathId}` : '';
+  const heroHref = nextUp
     ? nextUp.type === 'QUIZ'
-      ? nextUp.courseId
-        ? `/courses/${nextUp.courseId}?quizId=${nextUp.id}`
-        : '/my-learning'
-      : `/courses/${nextUp.courseId}?lessonId=${nextUp.id}`
+      ? `/courses/${nextUp.courseId}?quizId=${nextUp.id}${pathSuffix}`
+      : `/courses/${nextUp.courseId}?lessonId=${nextUp.id}${pathSuffix}`
     : allCompleted
       ? '/progress'
-      : primaryPath
-        ? `/learning-paths/${primaryPath.pathId}`
-        : '/my-learning';
+      : focalCourse
+        ? focalCourse.href
+        : primaryPath
+          ? `/learning-paths/${primaryPath.pathId}`
+          : '/my-learning';
 
-  // Resolve active program context & progress for the focal item
-  const activeProgramInfo = (() => {
-    if (!nextUp) {
-      if (primaryPath) {
-        return {
-          programLabel: primaryPath.title,
-          unitLabel: primaryPath.currentUnit?.title ?? null,
-          pct: Number(primaryPath.progressPercentage ?? 0),
-          courseHref: `/learning-paths/${primaryPath.pathId}`,
-        };
-      }
-      return null;
-    }
+  const heroEyebrow = allCompleted
+    ? 'ĐÃ HOÀN THÀNH'
+    : nextUpModule
+      ? 'HỌC PHẦN ' + padTwoDigits(nextUpModule.moduleOrder)
+      : 'HỌC TẬP CỦA TÔI';
+  const heroTitle = allCompleted
+    ? 'Hoàn thành chương trình'
+    : nextUpCourseDetail?.title ||
+      focalCourse?.title ||
+      nextUp?.title ||
+      'Chưa có khóa học';
+  const heroSubtitle = nextUp
+    ? nextUp.type === 'QUIZ'
+      ? 'Bài kiểm tra học phần'
+      : nextUpLesson?.lessonOrder
+        ? `Bài ${padTwoDigits(nextUpLesson.lessonOrder)} · ${nextUp.title}`
+        : nextUp.title
+    : allCompleted
+      ? 'Bạn có thể xem lại tiến độ và kết quả học tập.'
+      : focalCourse
+        ? 'Xem chi tiết chương trình để tiếp tục.'
+        : 'Khóa học sẽ xuất hiện khi bạn được phân công.';
+  const heroDeadline = allCompleted ? null : focalCourse?.deadline;
+  const heroPct = allCompleted ? 100 : (focalCourse?.progressPct ?? 0);
+  const heroCompletedItems = focalCourse?.completedItems ?? 0;
+  const heroTotalItems = allCompleted ? 0 : (focalCourse?.totalItems ?? 0);
+  const heroItemsLabel =
+    heroTotalItems > 0
+      ? `${heroCompletedItems} / ${heroTotalItems} mục`
+      : `${heroPct}% hoàn thành`;
 
-    const matchedCourse = courses.find((c) => c.courseId === nextUp.courseId);
-    if (matchedCourse) {
-      return {
-        programLabel: matchedCourse.title,
-        unitLabel:
-          matchedCourse.totalModules !== undefined
-            ? `Đã hoàn thành ${matchedCourse.completedModules ?? 0}/${matchedCourse.totalModules} học phần`
-            : null,
-        pct: Number(matchedCourse.progressPercentage ?? 0),
-        courseHref: `/courses/${matchedCourse.courseId}`,
-      };
-    }
+  const heroCtaLabel =
+    nextUp?.type === 'QUIZ'
+      ? 'Xem bài kiểm tra'
+      : allCompleted
+        ? 'Xem kết quả'
+        : !nextUp
+          ? 'Xem chương trình'
+          : heroPct > 0
+            ? 'Tiếp tục học'
+            : 'Bắt đầu học';
 
-    const matchedPath =
-      paths.find((p) => p.currentUnit?.courseId === nextUp.courseId) ??
-      primaryPath;
-    if (matchedPath) {
-      return {
-        programLabel: matchedPath.title,
-        unitLabel: matchedPath.currentUnit
-          ? `Học phần hiện tại: ${matchedPath.currentUnit.title}`
-          : `Đã xong ${matchedPath.completedCourses}/${matchedPath.totalCourses} khóa học`,
-        pct: Number(matchedPath.progressPercentage ?? 0),
-        courseHref: `/courses/${nextUp.courseId}`,
-      };
-    }
-
-    return null;
-  })();
-
-  // Active programs queue (prioritize overdue & in-progress, max 3 rows)
-  const prioritizedQueue = [
-    ...allEvents.filter((ev) => ev.isOverdue),
-    ...allEvents.filter((ev) => !ev.isOverdue && ev.status !== 'COMPLETED'),
-    ...allEvents.filter((ev) => ev.status === 'COMPLETED'),
-  ].slice(0, 3);
-
-  const isViewingCurrentMonth =
-    calendarView.year === today.getFullYear() &&
-    calendarView.month === today.getMonth();
-
-  const shiftMonth = (delta: -1 | 1) => {
-    setCalendarView((prev) => {
-      const d = new Date(prev.year, prev.month + delta, 1);
-      return { year: d.getFullYear(), month: d.getMonth() };
-    });
-  };
-
-  const resetToToday = () => {
-    setCalendarView({ year: today.getFullYear(), month: today.getMonth() });
-    setSelectedDateKey(null);
-  };
-
-  const selectedDayEvents = selectedDateKey
-    ? (deadlinesByDate.get(selectedDateKey) ?? [])
-    : [];
-
-  const upcomingAgenda = allEvents
-    .filter((ev) => ev.status !== 'COMPLETED')
-    .slice(0, 2);
-
-  const agendaItemsToShow =
-    selectedDateKey && selectedDayEvents.length > 0
-      ? selectedDayEvents
-      : upcomingAgenda;
+  const ringDashOffset = RING_CIRCUMFERENCE * (1 - heroPct / 100);
 
   return (
-    <div className="mx-auto max-w-[1220px] space-y-5">
-      {/* Minimal Editorial Greeting Strip */}
-      <div>
-        <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#15221C]">
-          {getTimeGreeting(today.getHours())}, {shortName}
-        </h1>
+    <div className="mx-auto max-w-[1248px] pt-2 pb-4">
+      {/* 1. Greeting + Current Date Row */}
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+        <div>
+          <h1 className="text-[26px] sm:text-[32px] font-semibold leading-tight tracking-[-0.8px] text-[#15221C]">
+            {getTimeGreeting(today.getHours())}, {shortName}!
+          </h1>
+          <p className="mt-2.5 text-[15px] sm:text-[16px] font-normal leading-normal text-[#586760]">
+            {greetingSubtitle}
+          </p>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2.5 sm:pt-3.5">
+          <CalendarDays
+            className="h-5 w-5 shrink-0 text-[#176552]"
+            strokeWidth={1.8}
+          />
+          <span className="whitespace-nowrap text-[15px] sm:text-[16px] font-medium text-[#586760]">
+            {formatVietnameseFullDate(today)}
+          </span>
+        </div>
       </div>
 
-      {/* Unified Split-Panel Workspace (Matched Light Surfaces & Equal Height) */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
-        {/* LEFT PANEL (8 cols): Clean Light Focus Card + Active Programs Tray */}
-        <section className="flex flex-col justify-between overflow-hidden rounded-2xl border border-[#E2E7DF] bg-white lg:col-span-8">
-          {/* Upper Zone: Primary Focus Action */}
-          <div className="p-6 sm:p-8">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F2EC] px-3 py-1 text-xs font-semibold text-[#145343]">
-                {nextUp ? (
-                  nextUp.type === 'QUIZ' ? (
-                    <>
-                      <ClipboardCheck className="h-3.5 w-3.5" strokeWidth={2} />
-                      Bài kiểm tra cần làm
-                    </>
-                  ) : (
-                    <>
-                      <PlayCircle className="h-3.5 w-3.5" strokeWidth={2} />
-                      Bài học tiếp theo
-                    </>
-                  )
-                ) : allCompleted ? (
-                  <>
-                    <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={2} />
-                    Đã hoàn thành
-                  </>
-                ) : (
-                  'Bắt đầu học tập'
-                )}
-              </span>
+      {/* 2. Hero Continue Card (8 cols) + Upcoming Deadlines Card (4 cols) */}
+      <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
+        {/* Left Dark Emerald Hero Card */}
+        <Link
+          href={heroHref}
+          className="group relative flex min-w-0 md:min-h-[302px] flex-col justify-between overflow-hidden rounded-[20px] bg-[#114F42] p-7 transition-colors hover:bg-[#0E4438] sm:px-9 sm:py-[31px] md:flex-row md:items-center lg:col-span-8"
+        >
+          {/* Left Hero Copy */}
+          <div className="relative z-10 flex min-w-0 flex-1 flex-col justify-between md:h-full md:pr-5">
+            <div>
+              <p className="whitespace-pre text-[12px] font-bold uppercase leading-normal text-[#A5E4CA]">
+                {heroEyebrow}
+              </p>
 
-              {activeProgramInfo && (
-                <span className="truncate text-xs font-medium text-[#6E7C75]">
-                  {activeProgramInfo.programLabel}
-                </span>
-              )}
-            </div>
+              <h2 className="mt-4 line-clamp-2 text-[24px] sm:text-[30px] font-semibold leading-[1.22] tracking-[-0.75px] text-white">
+                {heroTitle}
+              </h2>
 
-            <h2 className="mt-3.5 text-2xl sm:text-[26px] font-semibold leading-snug tracking-tight text-[#15221C]">
-              {nextUp
-                ? nextUp.title
-                : allCompleted
-                  ? 'Bạn đã hoàn thành toàn bộ chương trình được giao'
-                  : primaryPath
-                    ? primaryPath.title
-                    : 'Chưa có bài học nào cần thực hiện ngay'}
-            </h2>
+              <p className="mt-3 line-clamp-2 whitespace-pre-wrap text-[16px] sm:text-[18px] font-medium leading-snug text-white">
+                {heroSubtitle}
+              </p>
 
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#586760]">
-              {nextUp && activeProgramInfo?.unitLabel
-                ? activeProgramInfo.unitLabel
-                : allCompleted
-                  ? 'Toàn bộ bài giảng và đề kiểm tra bắt buộc đã hoàn tất. Bạn có thể ôn lại nội dung bất cứ lúc nào.'
-                  : 'Khi bộ phận Nhân sự hoặc Giảng viên phân công chương trình mới, bài học mở khóa sẽ hiển thị tại đây.'}
-            </p>
-
-            {/* Primary CTA + Quiet Progress Context */}
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 pt-1">
-              <div className="flex flex-wrap items-center gap-3">
-                <Link
-                  href={nextUpHref}
-                  className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#176552] px-6 text-sm font-semibold text-white hover:bg-[#125041] transition-colors"
-                >
-                  <span>
-                    {nextUp
-                      ? nextUp.type === 'QUIZ'
-                        ? 'Làm bài kiểm tra'
-                        : 'Tiếp tục học'
-                      : allCompleted
-                        ? 'Xem kết quả học tập'
-                        : 'Xem chương trình học'}
-                  </span>
-                  <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
-                </Link>
-              </div>
-
-              {activeProgramInfo && (
-                <div className="flex items-center gap-3">
-                  <div className="h-1.5 w-28 overflow-hidden rounded-full bg-[#E8ECE6]">
-                    <div
-                      className="h-full rounded-full bg-[#176552] transition-all duration-500"
-                      style={{
-                        width: `${Math.min(
-                          100,
-                          Math.max(0, activeProgramInfo.pct),
-                        )}%`,
-                      }}
-                    />
-                  </div>
-                  <span className="text-xs font-semibold text-[#4B5A53] tabular-nums">
-                    {Math.round(activeProgramInfo.pct)}%
+              {heroDeadline && (
+                <div className="mt-4 flex items-center gap-[9px]">
+                  <Clock
+                    className="h-[18px] w-[18px] shrink-0 text-[#C6E7D9]"
+                    strokeWidth={1.8}
+                  />
+                  <span className="text-[15px] font-medium text-[#C6E7D9] tabular-nums">
+                    {focalCourse?.isOverdue
+                      ? formatLearningCountdown(heroDeadline).text
+                      : 'Hạn ' + formatLearningDeadline(heroDeadline)}
                   </span>
                 </div>
               )}
             </div>
-          </div>
 
-          {/* Lower Zone: Active Programs Queue Tray */}
-          <div className="border-t border-[#EBEEE8] bg-[#FAFBF9] px-6 py-4 sm:px-8">
-            <div className="mb-2.5 flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#76857E]">
-                Chương trình của bạn ({totalPrograms})
+            <div className="mt-5 md:hidden">
+              <div className="flex justify-between text-sm text-white">
+                <span>{heroTotalItems ? heroItemsLabel : 'Tiến độ'}</span>
+                <strong>{heroPct}%</strong>
+              </div>
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/20">
+                <div
+                  className="h-full bg-[#A5E4CA]"
+                  style={{ width: heroPct + '%' }}
+                />
+              </div>
+            </div>
+            <div className="mt-5 md:mt-6">
+              <span className="inline-flex h-[48px] items-center gap-[9px] rounded-[9px] bg-white px-[16px] text-[14px] font-semibold text-[#176552] transition-transform group-hover:translate-x-0.5">
+                <ArrowRight
+                  className="h-[18px] w-[18px] shrink-0 text-[#176552]"
+                  strokeWidth={2}
+                />
+                <span>{heroCtaLabel}</span>
               </span>
-              <Link
-                href="/my-learning"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#176552] hover:underline"
-              >
-                Xem tất cả
-                <ArrowRight className="h-3 w-3" strokeWidth={2} />
-              </Link>
             </div>
-
-            {prioritizedQueue.length === 0 ? (
-              <p className="py-3 text-xs text-[#76857E]">
-                Hiện chưa có lộ trình hoặc khóa học nào được phân công.
-              </p>
-            ) : (
-              <div className="divide-y divide-[#EBEEE8]">
-                {prioritizedQueue.map((item) => {
-                  const isCompleted = item.status === 'COMPLETED';
-                  return (
-                    <Link
-                      key={item.id}
-                      href={item.href}
-                      className="group flex items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-0.5"
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E2E7DF] bg-white text-[#176552]">
-                          {item.type === 'PATH' ? (
-                            <Compass className="h-4 w-4" strokeWidth={1.75} />
-                          ) : (
-                            <BookOpen className="h-4 w-4" strokeWidth={1.75} />
-                          )}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-[#15221C] group-hover:text-[#176552]">
-                            {item.title}
-                          </p>
-                          <p className="text-[11px] text-[#76857E] tabular-nums">
-                            {item.type === 'PATH' ? 'Lộ trình' : 'Khóa học'} · Đã
-                            học {Math.round(item.progressPercentage)}%
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-2">
-                        {isCompleted ? (
-                          <span className="rounded-md bg-[#E6F2EC] px-2 py-0.5 text-[11px] font-medium text-[#145343]">
-                            Hoàn thành
-                          </span>
-                        ) : item.isOverdue ? (
-                          <span className="rounded-md bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-800 ring-1 ring-inset ring-rose-200">
-                            {item.dueText}
-                          </span>
-                        ) : item.dueTone === 'warning' ? (
-                          <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-inset ring-amber-200">
-                            {item.dueText}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-[#6E7C75] tabular-nums">
-                            Hạn {formatDate(item.deadline)}
-                          </span>
-                        )}
-                        <ChevronRight
-                          className="h-4 w-4 text-[#9BA8A1] transition-transform group-hover:translate-x-0.5 group-hover:text-[#176552]"
-                          strokeWidth={1.75}
-                        />
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
           </div>
-        </section>
 
-        {/* RIGHT PANEL (4 cols): Matching Light Calendar + Milestone Date Tiles */}
-        <aside className="flex flex-col justify-between overflow-hidden rounded-2xl border border-[#E2E7DF] bg-white lg:col-span-4">
-          {/* Upper Zone: Interactive Month Grid */}
-          <div className="p-5 sm:p-6">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[15px] font-semibold text-[#15221C]">
-                Tháng {calendarView.month + 1}, {calendarView.year}
-              </h2>
+          {/* Right Concentric Progress Ring (270x270) */}
+          <div className="relative mx-auto mt-6 hidden md:flex h-[270px] w-[270px] shrink-0 items-center justify-center md:-my-4 md:mx-0 md:mt-0">
+            <svg
+              width="270"
+              height="270"
+              viewBox="0 0 270 270"
+              className="pointer-events-none absolute inset-0"
+              aria-hidden="true"
+            >
+              {/* Outer & Middle Subtle Concentric Rings */}
+              <circle
+                cx="135"
+                cy="135"
+                r="134"
+                fill="none"
+                stroke="rgba(255, 255, 255, 0.06)"
+                strokeWidth="1"
+              />
+              <circle
+                cx="135"
+                cy="135"
+                r="112.5"
+                fill="none"
+                stroke="rgba(255, 255, 255, 0.09)"
+                strokeWidth="1"
+              />
+              {/* Inner Progress Track Ring */}
+              <circle
+                cx="135"
+                cy="135"
+                r={RING_RADIUS}
+                fill="none"
+                stroke="#397565"
+                strokeWidth="8.2"
+              />
+              {/* Active Progress Arc */}
+              {heroPct > 0 && (
+                <circle
+                  cx="135"
+                  cy="135"
+                  r={RING_RADIUS}
+                  fill="none"
+                  stroke="#A5E4CA"
+                  strokeWidth="8.2"
+                  strokeDasharray={RING_CIRCUMFERENCE}
+                  strokeDashoffset={ringDashOffset}
+                  transform="rotate(-90 135 135)"
+                  className="transition-all duration-500"
+                />
+              )}
+            </svg>
 
-              <div className="flex items-center gap-1">
-                {(!isViewingCurrentMonth || selectedDateKey !== null) && (
-                  <button
-                    type="button"
-                    onClick={resetToToday}
-                    className="mr-1 rounded-md bg-[#EEF4F0] px-2 py-1 text-[11px] font-semibold text-[#176552] hover:bg-[#E1ECE5] cursor-pointer"
-                  >
-                    Hôm nay
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => shiftMonth(-1)}
-                  aria-label="Tháng trước"
-                  className="flex h-7 w-7 items-center justify-center rounded-md text-[#586760] hover:bg-[#F2F5F1] hover:text-[#15221C] cursor-pointer"
-                >
-                  <ChevronLeft className="h-4 w-4" strokeWidth={1.75} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => shiftMonth(1)}
-                  aria-label="Tháng sau"
-                  className="flex h-7 w-7 items-center justify-center rounded-md text-[#586760] hover:bg-[#F2F5F1] hover:text-[#15221C] cursor-pointer"
-                >
-                  <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
-                </button>
-              </div>
+            <div className="relative z-10 flex flex-col items-center text-center tabular-nums">
+              <span className="text-[42px] font-semibold leading-none tracking-[-1.05px] text-white">
+                {heroPct}%
+              </span>
+              <span className="mt-2.5 text-[14px] font-medium leading-none text-[#C6E7D9]">
+                {heroItemsLabel}
+              </span>
             </div>
+          </div>
+        </Link>
 
-            {/* Weekday Row */}
-            <div className="mt-4 grid grid-cols-7 text-center text-[11px] font-semibold text-[#84928B]">
-              {WEEKDAY_HEADERS.map((wd) => (
-                <span key={wd} className="py-1">
-                  {wd}
-                </span>
-              ))}
+        {/* Right Upcoming Deadlines Card */}
+        <aside className="flex min-w-0 lg:min-h-[302px] flex-col rounded-[18px] border border-[#E2E7DF] bg-white px-[25px] py-[24px] lg:col-span-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[21px] font-semibold leading-tight text-[#15221C]">
+              {overdue.length ? 'Hạn cần xử lý' : 'Hạn sắp tới'}
+            </h2>
+            <CalendarDays
+              className="h-5 w-5 shrink-0 text-[#176552]"
+              strokeWidth={1.8}
+            />
+          </div>
+
+          {visibleDeadlines.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center py-8 text-center">
+              <p className="text-[14px] text-[#586760]">
+                {allCompleted
+                  ? 'Bạn đã hoàn tất mọi hạn hoàn thành được giao.'
+                  : 'Chưa có hạn hoàn thành nào sắp tới.'}
+              </p>
             </div>
-
-            {/* Days Grid */}
-            <div className="mt-1 grid grid-cols-7 gap-y-1.5 text-center">
-              {calendarCells.map((cell) => {
-                const isToday = cell.key === todayKey;
-                const isSelected = cell.key === selectedDateKey;
-                const hasEvents = cell.events.length > 0;
-                const hasOverdue = cell.events.some((ev) => ev.isOverdue);
-                const allDone =
-                  hasEvents &&
-                  cell.events.every((ev) => ev.status === 'COMPLETED');
-
-                let cellStyle = cell.inCurrentMonth
-                  ? 'font-medium text-[#15221C] hover:bg-[#F3F6F2]'
-                  : 'text-[#B8C3BD] hover:bg-[#F7F9F7]';
-
-                if (isToday) {
-                  cellStyle = 'bg-[#176552] font-semibold text-white';
-                } else if (isSelected) {
-                  cellStyle =
-                    'bg-[#E6F2EC] font-semibold text-[#145343] ring-1 ring-inset ring-[#176552]';
-                } else if (hasOverdue) {
-                  cellStyle =
-                    'bg-rose-50 font-semibold text-rose-800 ring-1 ring-inset ring-rose-200';
-                } else if (hasEvents && !allDone) {
-                  cellStyle =
-                    'bg-amber-50 font-semibold text-amber-900 ring-1 ring-inset ring-amber-200';
-                } else if (hasEvents && allDone) {
-                  cellStyle = 'bg-[#EEF4F0] font-semibold text-[#176552]';
-                }
+          ) : (
+            <div className="mt-[22px] space-y-[22px]">
+              {visibleDeadlines.map((item) => {
+                const [dayNumber, month] = formatLearningDeadline(item.deadline).split('/');
+                const monthLabel = 'Th.' + Number(month);
+                const countdown = formatLearningCountdown(item.deadline);
+                const isUrgent = countdown.tone !== 'neutral';
+                const href =
+                  item.type === 'PATH'
+                    ? '/learning-paths/' + item.targetId
+                    : nextUp?.courseId === item.targetId
+                      ? heroHref
+                      : '/courses/' + item.targetId;
 
                 return (
-                  <button
-                    key={cell.key}
-                    type="button"
-                    onClick={() =>
-                      setSelectedDateKey((prev) =>
-                        prev === cell.key ? null : cell.key,
-                      )
-                    }
-                    title={
-                      hasEvents
-                        ? cell.events
-                          .map((ev) => `Hạn hoàn thành: ${ev.title}`)
-                          .join('\n')
-                        : undefined
-                    }
-                    className={`relative mx-auto flex h-8 w-8 items-center justify-center rounded-lg text-xs tabular-nums transition-colors cursor-pointer ${cellStyle}`}
+                  <Link
+                    key={item.enrollmentId}
+                    href={href}
+                    className="group flex items-center justify-between gap-3"
                   >
-                    <span>{cell.day}</span>
-                    {isToday && hasEvents && (
-                      <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-white bg-amber-400" />
-                    )}
-                  </button>
+                    <div className="flex min-w-0 items-center gap-[16px]">
+                      <div
+                        className={`flex h-[51px] w-[50px] shrink-0 flex-col items-center justify-center rounded-[9px] font-semibold tabular-nums ${
+                          isUrgent ? 'bg-[#FFF0E1]' : 'bg-[#F7F8F5]'
+                        }`}
+                      >
+                        <span
+                          className={`text-[19px] leading-tight ${
+                            isUrgent ? 'text-[#A33F2B]' : 'text-[#15221C]'
+                          }`}
+                        >
+                          {dayNumber}
+                        </span>
+                        <span
+                          className={`mt-0.5 text-[10px] leading-none ${
+                            isUrgent ? 'text-[#A33F2B]' : 'text-[#586760]'
+                          }`}
+                        >
+                          {monthLabel}
+                        </span>
+                      </div>
+
+                      <div className="min-w-0">
+                        <p className="line-clamp-2 text-[15px] font-semibold leading-snug text-[#15221C] group-hover:text-[#176552]">
+                          {item.title}
+                        </p>
+                        <p
+                          className={`mt-1 text-[14px] font-medium leading-snug ${
+                            isUrgent ? 'text-[#A33F2B]' : 'text-[#586760]'
+                          }`}
+                        >
+                          {countdown.text}
+                        </p>
+                      </div>
+                    </div>
+
+                    <ChevronRight
+                      className="h-5 w-5 shrink-0 text-[#586760] transition-transform group-hover:translate-x-0.5 group-hover:text-[#176552]"
+                      strokeWidth={1.75}
+                    />
+                  </Link>
                 );
               })}
             </div>
-          </div>
-
-          {/* Lower Zone: Matching Schedule Agenda Tray */}
-          <div className="border-t border-[#EBEEE8] bg-[#FAFBF9] px-5 py-4 sm:px-6">
-            <div className="mb-2.5 flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#76857E]">
-                {selectedDateKey
-                  ? `Mốc ngày ${selectedDateKey.split('-').reverse().slice(0, 2).join('/')}`
-                  : 'Lịch hạn sắp tới'}
-              </span>
-              {selectedDateKey && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedDateKey(null)}
-                  className="text-[11px] font-medium text-[#176552] hover:underline cursor-pointer"
-                >
-                  Xem sắp tới
-                </button>
-              )}
-            </div>
-
-            {selectedDateKey && selectedDayEvents.length === 0 ? (
-              <p className="py-2 text-xs text-[#76857E]">
-                Không có hạn hoàn thành nào trong ngày này.
-              </p>
-            ) : agendaItemsToShow.length === 0 ? (
-              <p className="py-2 text-xs text-[#76857E]">
-                Không có mốc hạn chót nào cần lưu ý.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {agendaItemsToShow.map((ev) => {
-                  const d = new Date(ev.deadline);
-                  const dayStr = String(d.getDate()).padStart(2, '0');
-                  const monthStr = `T${d.getMonth() + 1}`;
-                  return (
-                    <Link
-                      key={ev.id}
-                      href={ev.href}
-                      className="group flex items-center gap-3 rounded-xl border border-[#E6EBE4] bg-white p-2.5 transition-colors hover:border-[#176552]"
-                    >
-                      <div
-                        className={`flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-lg text-center leading-none tabular-nums ${ev.isOverdue
-                            ? 'bg-rose-50 text-rose-800'
-                            : 'bg-[#EEF4F0] text-[#176552]'
-                          }`}
-                      >
-                        <span className="text-[9px] font-semibold uppercase">
-                          {monthStr}
-                        </span>
-                        <span className="mt-0.5 text-sm font-bold">
-                          {dayStr}
-                        </span>
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-semibold text-[#15221C] group-hover:text-[#176552]">
-                          {ev.title}
-                        </p>
-                        <p
-                          className={`mt-0.5 text-[11px] ${ev.isOverdue
-                              ? 'font-medium text-rose-700'
-                              : 'text-[#6E7C75]'
-                            }`}
-                        >
-                          {ev.status === 'COMPLETED'
-                            ? 'Đã hoàn thành'
-                            : ev.dueText}
-                        </p>
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          )}
+          {deadlines.length > visibleDeadlines.length && (
+            <Link
+              href="/my-learning"
+              className="mt-4 font-semibold text-[#176552]"
+            >
+              Xem tất cả chương trình
+            </Link>
+          )}
         </aside>
       </div>
+
+      {/* 3. My Courses Section ("Khóa học của tôi") */}
+      <section className="mt-10">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-[19px] sm:text-[23px] font-semibold tracking-[-0.575px] text-[#15221C]">
+            Khóa học của tôi
+          </h2>
+
+          <Link
+            href="/my-learning"
+            className="group inline-flex shrink-0 items-center gap-2 text-[14px] font-semibold text-[#176552] hover:opacity-85"
+          >
+            <span>Xem tất cả</span>
+            <ArrowRight
+              className="h-5 w-5 shrink-0 transition-transform group-hover:translate-x-0.5"
+              strokeWidth={1.85}
+            />
+          </Link>
+        </div>
+
+        <div className="mt-5 overflow-hidden rounded-[16px] border border-[#E2E7DF] bg-white">
+          {displayedCourses.length === 0 ? (
+            <div className="px-6 py-12 text-center text-[15px] text-[#586760]">
+              Chưa có khóa học nào được giao cho tài khoản của bạn.
+            </div>
+          ) : (
+            displayedCourses.map((course, idx) => {
+              const locked =
+                course.unlockState === 'LOCKED' && !course.isCompleted;
+              const statusBadge = course.isCompleted
+                ? {
+                    label: 'Hoàn thành',
+                    className: 'bg-[#E6F2EC] text-[#176552]',
+                  }
+                : locked
+                  ? {
+                      label: 'Chưa mở',
+                      className: 'bg-[#F7F8F5] text-[#586760]',
+                    }
+                  : course.progressPct > 0
+                    ? {
+                        label: 'Đang học',
+                        className: 'bg-[#E6F2EC] text-[#176552]',
+                      }
+                    : {
+                        label: 'Chưa học',
+                        className: 'bg-[#F7F8F5] text-[#586760]',
+                      };
+
+              const actionLabel =
+                locked || course.id === 'path-' + course.pathId
+                  ? 'Xem lộ trình'
+                  : course.isCompleted
+                    ? 'Xem lại'
+                    : course.progressPct > 0
+                      ? 'Học tiếp'
+                      : 'Bắt đầu';
+
+              return (
+                <div key={course.id}>
+                  {idx > 0 && <div className="mx-6 h-px bg-[#E2E7DF]" />}
+
+                  <Link
+                    href={
+                      !locked &&
+                      !course.isCompleted &&
+                      nextUp?.courseId === course.id
+                        ? heroHref
+                        : course.href
+                    }
+                    className="group flex flex-col gap-3 px-4 py-4 sm:px-6 sm:py-6 transition-colors hover:bg-[#FAFBF9] md:grid md:grid-cols-12 md:items-center md:gap-4"
+                  >
+                    {/* Course Icon + Title & Category */}
+                    <div className="flex min-w-0 items-center gap-5 md:col-span-5">
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#E6F2EC] text-[#176552]">
+                        <BookOpen aria-hidden="true" className="h-6 w-6" strokeWidth={1.75} />
+                      </div>
+
+                      <div className="min-w-0">
+                        <p className="truncate text-[17px] font-semibold leading-snug text-[#15221C] group-hover:text-[#176552]">
+                          {course.title}
+                        </p>
+                        <p className="mt-1 truncate text-[14px] font-normal leading-snug text-[#586760]">
+                          {course.category}
+                        </p>
+                        {locked ? (
+                          <p className="mt-1 text-sm text-[#586760]">
+                            Hoàn thành khóa trước để mở.
+                          </p>
+                        ) : (
+                          course.isOverdue && (
+                            <p className="mt-1 text-sm text-[#A33F2B]">
+                              {formatLearningCountdown(course.deadline).text}
+                            </p>
+                          )
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Status Pill */}
+                    <div className="flex items-center md:col-span-2">
+                      <span
+                        className={`inline-flex h-[28px] items-center rounded-[7px] px-[10px] text-[13px] font-semibold whitespace-nowrap ${statusBadge.className}`}
+                      >
+                        {statusBadge.label}
+                      </span>
+                    </div>
+
+                    {/* Progress Track + Percentage */}
+                    <div className="flex items-center gap-[19px] md:col-span-3">
+                      <div className="h-[7px] w-full max-w-[193px] overflow-hidden rounded-[4px] bg-[#E2E7DF]">
+                        {course.progressPct > 0 && (
+                          <div
+                            className="h-full rounded-[4px] bg-[#176552] transition-all duration-500"
+                            style={{ width: `${course.progressPct}%` }}
+                          />
+                        )}
+                      </div>
+                      <span className="w-11 shrink-0 text-[15px] font-semibold text-[#15221C] tabular-nums">
+                        {course.progressPct}%
+                      </span>
+                    </div>
+
+                    {/* Action CTA + Right Chevron */}
+                    <div className="flex items-center justify-between md:col-span-2 md:justify-end md:gap-1 xl:gap-6 lg:pr-3">
+                      <span className="whitespace-nowrap text-[15px] font-semibold text-[#176552]">
+                        {actionLabel}
+                      </span>
+                      <ChevronRight
+                        className="h-5 w-5 shrink-0 text-[#176552] transition-transform group-hover:translate-x-0.5"
+                        strokeWidth={1.85}
+                      />
+                    </div>
+                  </Link>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </section>
     </div>
   );
 }

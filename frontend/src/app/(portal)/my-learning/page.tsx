@@ -8,7 +8,7 @@ import {
   CheckCircle2,
   Compass,
 } from 'lucide-react';
-import { formatDate, formatDaysRemaining } from '@/lib/formatters';
+import { formatLearningDeadline, formatLearningCountdown } from '@/lib/formatters';
 import { progressService } from '@/services/progress.service';
 import type { EnrollmentStatus, MyProgressResponse } from '@/types/api.types';
 import { EmptyState, Select, Skeleton, Tabs } from '@/components/ui/primitives';
@@ -147,7 +147,7 @@ export default function MyLearningPage() {
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {visibleCards.map((item) => {
-            const due = formatDaysRemaining(item.deadline);
+            const due = formatLearningCountdown(item.deadline);
             const isCompleted = item.status === 'COMPLETED';
             const isOverdue =
               !isCompleted &&
@@ -200,7 +200,7 @@ export default function MyLearningPage() {
                       </span>
                     ) : (
                       <span className="text-[11px] text-[#76857E] tabular-nums">
-                        Hạn {formatDate(item.deadline)}
+                        Hạn {formatLearningDeadline(item.deadline)}
                       </span>
                     )}
                   </div>
