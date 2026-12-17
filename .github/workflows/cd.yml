@@ -131,14 +131,17 @@ jobs:
         env:
           AZURE_VM_HOST: ${{ secrets.AZURE_VM_HOST }}
         run: |
-          echo "Checking http://${AZURE_VM_HOST} ..."
-          curl -fsS "http://${AZURE_VM_HOST}/nginx-health"
-          HEALTH_BODY=$(curl -fsS "http://${AZURE_VM_HOST}/api/v1/health")
+          echo "Checking https://${AZURE_VM_HOST} (with HTTP->HTTPS redirect)..."
+          curl -fsSL "http://${AZURE_VM_HOST}/nginx-health"
+          HEALTH_BODY=$(curl -fsSL "http://${AZURE_VM_HOST}/api/v1/health")
           echo "$HEALTH_BODY"
           echo "$HEALTH_BODY" | grep -q '"status":"ok"'
-          LOGIN_CODE=$(curl -s -o /dev/null -w '%{http_code}' "http://${AZURE_VM_HOST}/login")
+          LOGIN_CODE=$(curl -sL -o /dev/null -w '%{http_code}' "http://${AZURE_VM_HOST}/login")
           echo "Public GET /login -> HTTP ${LOGIN_CODE}"
           [ "$LOGIN_CODE" = "200" ]
+          DOCS_CODE=$(curl -sL -o /dev/null -w '%{http_code}' "http://${AZURE_VM_HOST}/api/docs")
+          echo "Public GET /api/docs -> HTTP ${DOCS_CODE}"
+          [ "$DOCS_CODE" = "200" ]
 
       - name: Clean up temporary SSH key
         if: always()
