@@ -70,7 +70,7 @@ Ma trận nối yêu cầu trong [SRS](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%8
 
 ## 5. Khoảng trống ưu tiên và đề xuất bổ sung test
 
-1. **P0 — RBAC theo ma trận & 4 bug Frontend:** Đã đóng `BUG-OPS-02` (JWT `45m` tại PR #68 @ `924c455`); tập trung hoàn tất 4 bug FE (`BUG-FE-01..04`) và bổ sung E2E cho các vai trò/route nhạy cảm, nhất là quyền xem nội dung/đáp án, thao tác HR/ADMIN và scope TRAINER.
+1. **P0 — Verify lại Staging sau PR #68, #70, #71 & RBAC theo ma trận:** Đã merge fix `BUG-OPS-02` (JWT `45m`, PR #68 @ `924c455`), `ST-01`/`CF-03`/`CF-05` (PR #70 @ `a0a6374`) và 4 bug FE (`BUG-FE-01..04`, PR #71 @ `3e91516`). Cần chạy lại regression xác nhận trên Staging mới và bổ sung E2E cho các vai trò/route nhạy cảm, nhất là quyền xem nội dung/đáp án, thao tác HR/ADMIN và scope TRAINER.
 2. **P1 — AI Tutor (RAG) UAT:** quyết định đưa vào phạm vi nghiệm thu hay giữ N/A; nếu đưa vào, bổ sung test E2E/UAT cho `POST /ai/chat`, trích dẫn nguồn và rate limit.
 3. **P1 — Assignment end-to-end:** bổ sung luồng giao khóa/lộ trình → người học nhìn thấy enrollment → hoàn tất → trạng thái/report cập nhật; unit tests hiện có không thay thế luồng tích hợp.
 4. **P1 — Reminder/email:** kiểm tra cron timezone, D-3/D-1/D-0, dedupe sau gia hạn và tình huống mailer lỗi trên môi trường tích hợp.

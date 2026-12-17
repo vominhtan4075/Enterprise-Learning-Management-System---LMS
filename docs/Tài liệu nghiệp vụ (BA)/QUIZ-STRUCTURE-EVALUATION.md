@@ -6,8 +6,8 @@
 |---|---|
 | **Dự án** | Corporate LMS — NovaTech Solutions (`DT02`) |
 | **Đối tượng đánh giá** | Cấu trúc dữ liệu & logic xử lý phân hệ Quiz (`Quiz`, `Question`, `QuizAttempt`, `QuizService`, `QuizManagerPanel`, `QuizExamPage`) |
-| **Ngày đánh giá** | `15/12/2026` (nhánh `develop` @ commit `924c455`, PR #68) |
-| **Kết luận tổng quan** | **Đã hợp lý và đủ ổn định cho phạm vi MVP v1.0** (`187/187` Backend unit tests PASS, trong đó `16/16` thuộc Quiz; đáp ứng tốt luồng đào tạo doanh nghiệp tuần tự). Tuy nhiên, còn **5 điểm bất cập cấu trúc (`ST-01` → `ST-05`)** cần nâng cấp nếu mở rộng quy mô hoặc vận hành thi cử nghiêm ngặt ở Phase 2 / Production. |
+| **Ngày đánh giá** | `17/12/2026` (cập nhật đồng bộ nhánh `develop` @ `171fab8`, sau PR #70, #71 & #72) |
+| **Kết luận tổng quan** | **Đã hợp lý và đủ ổn định cho phạm vi MVP v1.0** (`188/188` Backend unit tests PASS, trong đó `17/17` thuộc Quiz; đáp ứng tốt luồng đào tạo doanh nghiệp tuần tự). Điểm `ST-01` (nhảy thứ tự câu khi sửa) đã được khắc phục ở mức MVP tại PR #70 (`43a5f7b`); còn **4 điểm nâng cấp cấu trúc (`ST-02` → `ST-05`)** (và mở rộng kéo thả `questionOrder` của `ST-01`) dành cho Phase 2 / Production. |
 
 ---
 
@@ -33,13 +33,12 @@
 
 ## 3. 5 điểm cấu trúc CHƯA hợp lý / Bất cập thực tế (`ST-01` → `ST-05`)
 
-### `ST-01` — Thứ tự câu hỏi đang sắp xếp theo `updatedAt` (dễ bị nhảy vị trí khi sửa)
+### `ST-01` — Thứ tự câu hỏi (`ĐÃ KHẮC PHỤC MỨC MVP tại PR #70 @ 43a5f7b`; Phase 2 bổ sung kéo thả)
 - **Mức độ ảnh hưởng:** **Cao** *(Trải nghiệm biên soạn & nhất quán đề thi)*
-- **Thực tế trong code:** Bảng `Question` trong [schema.prisma](../../backend/prisma/schema.prisma) **không có cột `questionOrder`**, nên hàm `getQuizForTaking` tại [quiz.service.ts](../../backend/src/quiz/quiz.service.ts) (dòng `846`) đang truy vấn với `orderBy: { updatedAt: 'asc' }`.
-- **Vấn đề thực tế:** Hễ Giảng viên sửa một lỗi chính tả nhỏ ở **Câu 1**, mốc `updatedAt` của Câu 1 trở thành mới nhất và **Câu 1 lập tức bị đẩy xuống vị trí cuối cùng của đề thi**.
-- **Hướng khắc phục đề xuất:**
-  - **Đợt MVP v1.0 (Sửa nhẹ không đụng DB):** Đổi tạm `orderBy: { updatedAt: 'asc' }` → `orderBy: { id: 'asc' }` tại [quiz.service.ts](../../backend/src/quiz/quiz.service.ts) (dòng `846`) để tránh nhảy thứ tự câu hỏi khi chỉnh sửa nội dung.
-  - **Phase 2 (Nâng cấp DB):** Bổ sung cột `questionOrder Int` vào bảng `questions` (tương tự `moduleOrder` của `Module` và `lessonOrder` của `Lesson`), cho phép sắp xếp cố định và kéo thả thứ tự câu hỏi.
+- **Thực tế hiện tại trong code:** Bảng `Question` trong [schema.prisma](../../backend/prisma/schema.prisma) chưa có cột `questionOrder`. Tại PR #70 (`43a5f7b`), `QuizService` đã bổ sung hàm `generateOrderedQuestionId()` sinh UUID v7 tuần tự theo thời gian (RFC 9562) khi tạo câu hỏi hoặc import Excel và đổi truy vấn sang `orderBy: { id: 'asc' }` tại [quiz.service.ts](../../backend/src/quiz/quiz.service.ts), có unit test xác minh tại [quiz.service.spec.ts](../../backend/src/quiz/quiz.service.spec.ts).
+- **Trạng thái:**
+  - **Đợt MVP v1.0 (Đã đóng — PR #70):** Đã loại bỏ lỗi nhảy câu hỏi xuống cuối đề khi chỉnh sửa nội dung mà không cần migration DB.
+  - **Phase 2 (Nâng cấp DB nếu cần kéo thả):** Bổ sung cột `questionOrder Int` vào bảng `questions` (tương tự `moduleOrder` của `Module` và `lessonOrder` của `Lesson`) nếu nghiệp vụ cần sắp xếp/kéo thả lại thứ tự câu hỏi thủ công.
 
 ### `ST-02` — Có ô nhập `explanation` (Giải thích đáp án) nhưng học viên không bao giờ đọc được
 - **Mức độ ảnh hưởng:** **Trung bình** *(Hiệu quả học tập)*
@@ -71,7 +70,7 @@
   - `Quiz.quizType` (`MODULE` | `FINAL`): Có enum trong DB nhưng toàn bộ `UnlockEngine`, validator lộ trình, thông báo và UI đã đối xử đồng nhất mọi Quiz theo cấp học phần.
   - Mọi câu hỏi đều chia đều trọng số (`100 / tổng số câu`), chưa hỗ trợ cột `points` cho câu hỏi tình huống khó hơn câu lý thuyết.
 - **Hướng khắc phục đề xuất:**
-  - **MVP v1.0:** Giữ nguyên để không phá vỡ schema và `187/187` unit tests hiện có.
+  - **MVP v1.0:** Giữ nguyên để không phá vỡ schema và `188/188` unit tests hiện có.
   - **Phase 2:** Dọn các trường không dùng hoặc bổ sung `points` nếu nghiệp vụ cần đề thi có trọng số điểm khác nhau giữa các câu.
 
 ---
@@ -80,6 +79,6 @@
 
 | Giai đoạn | Hạng mục xử lý | Lý do ưu tiên |
 |---|---|---|
-| **MVP v1.0 (Đợt này)** | **Giữ nguyên cấu trúc DB**; chỉ sửa nhẹ 2 điểm an toàn không đụng DB: `CF-03` (bỏ số cứng `"70%"`) và đổi tạm `orderBy: updatedAt -> id` tại `quiz.service.ts:846` cho `ST-01` | Giữ ổn định schema & `187/187` unit tests, tránh rủi ro migration sát hạn nghiệm thu nhưng vẫn khắc phục ngay lỗi nhảy thứ tự câu khi sửa đề. |
+| **MVP v1.0 (Đợt này — ĐÃ HOÀN TẤT tại PR #70)** | **Giữ nguyên cấu trúc DB**; đã hoàn tất `CF-03` (bỏ số cứng `"70%"`, nội suy động `passingScore`) và `ST-01` (sinh UUID v7 tuần tự + đổi `orderBy: updatedAt -> id` tại `quiz.service.ts`), toàn bộ `188/188` unit tests PASS. | Giữ ổn định schema, tránh rủi ro migration sát hạn nghiệm thu nhưng đã khắc phục triệt để lỗi nhảy thứ tự câu khi sửa đề và thông điệp điểm chuẩn. |
 | **Ưu tiên 1 (Phase 2 / Pre-Production — Đụng DB)** | `ST-01` (thêm cột `questionOrder`) + `ST-04` (kích hoạt `idempotencyKey`, `@@unique`, lưu phiên `ACTIVE` xuống DB) + `CF-04` (bắt buộc `/start` qua API) | Gom toàn bộ thay đổi liên quan DB/migration vào Phase 2 để bảo đảm toàn vẹn dữ liệu khi nhiều học viên nộp bài đồng thời. |
 | **Ưu tiên 2 (Phase 2 — Nâng cao trải nghiệm thi)** | `ST-03` (`shuffleQuestions`/`shuffleOptions`, rút đề ngẫu nhiên) + `ST-02` (màn hình xem lại bài làm hiển thị `explanation`) + `ST-05` (trọng số `points` nếu cần) | Chống học vẹt khi thi lại nhiều lần và phát huy giá trị học tập của lời giải sau khi làm bài. |
