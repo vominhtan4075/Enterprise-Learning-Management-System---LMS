@@ -200,6 +200,10 @@ function ClassroomInner() {
             const firstUnlocked = allLessons.find(
               (l) => l.state === 'UNLOCKED',
             );
+            // Resume an open assessment before falling back to a completed lesson.
+            const pendingQuiz = isEmployee && !requested && !firstUnlocked
+              ? allQuizzes.find((q) => q.isPublished && q.state === 'UNLOCKED')
+              : null;
             const firstReadable = allLessons.find(
               (l) => !isEmployee || l.state !== 'LOCKED',
             );
@@ -210,7 +214,10 @@ function ClassroomInner() {
               (!isEmployee ? allLessons[0] : null) ??
               null;
 
-            if (chosen) {
+            if (pendingQuiz) {
+              setSelectedQuizId(pendingQuiz.id);
+              setSelectedLessonId(null);
+            } else if (chosen) {
               setSelectedLessonId(chosen.id);
               setSelectedQuizId(null);
             } else {
@@ -1237,7 +1244,7 @@ function ClassroomInner() {
             prevLesson ||
             nextLesson ||
             canOpenModuleQuizFromLesson) && (
-            <div className="sticky bottom-0 z-20 border-t border-[var(--border-default)] bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/90">
+            <div className="sticky bottom-[var(--learner-nav,0px)] z-20 border-t border-[var(--border-default)] bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/90">
               <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:grid sm:grid-cols-3 sm:px-7 lg:px-9">
                 <div className="flex justify-start">
                   {prevLesson && (
@@ -1326,7 +1333,7 @@ function ClassroomInner() {
               type="button"
               onClick={() => setAiDrawerOpen(true)}
               title="Mở trợ lý hỏi đáp học liệu NovaTech AI Tutor"
-              className="fixed bottom-16 right-5 z-30 inline-flex items-center gap-2 rounded-full border border-[var(--accent-border)] bg-[var(--accent)] px-4 py-2.5 text-xs font-semibold text-white shadow-lg transition-transform hover:scale-[1.02] hover:bg-[var(--accent-hover)] cursor-pointer"
+              className="fixed bottom-[calc(4rem+var(--learner-nav,0px))] right-5 z-30 inline-flex items-center gap-2 rounded-full border border-[var(--accent-border)] bg-[var(--accent)] px-4 py-2.5 text-xs font-semibold text-white shadow-lg transition-transform hover:scale-[1.02] hover:bg-[var(--accent-hover)] cursor-pointer"
             >
               <Sparkles className="h-3.5 w-3.5" strokeWidth={1.85} />
               <span>Hỏi AI Tutor</span>
