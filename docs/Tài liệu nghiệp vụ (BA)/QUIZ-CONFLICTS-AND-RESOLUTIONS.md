@@ -6,7 +6,7 @@
 |---|---|
 | **Dự án** | Corporate LMS — NovaTech Solutions (`DT02`) |
 | **Phạm vi rà soát** | Giao cắt giữa phân hệ **Quiz** với **Competency Matrix**, **Progress & Unlock Engine**, **Reports & Dashboard**, **Course Builder UI**, **AI Tutor (RAG)** và **Bộ tài liệu BA / API / QA** |
-| **Ngày rà soát** | `15/12/2026` (nhánh `develop` @ commit `924c455`, PR #68 — `187/187` Backend unit tests PASS) |
+| **Ngày rà soát** | `17/12/2026` (cập nhật đồng bộ nhánh `develop` @ `171fab8`, sau PR #70, #71 & #72 — `188/188` Backend unit tests PASS) |
 | **Người phụ trách rà soát** | Đức Huy (BA / Test Lead) |
 | **Tài liệu đi kèm** | [QUIZ-STATUS-AND-DECISIONS.md](./QUIZ-STATUS-AND-DECISIONS.md) |
 
@@ -17,10 +17,10 @@
 | Mã xung đột | Phân loại lệch chuẩn | Mức độ | Các phần đang xung đột | Đợt xử lý đề xuất | Đầu mối xử lý |
 |---|---|:---:|---|---|---|
 | **CF-01** (`GAP-QUIZ-01`) | `Schema/Config-Only` & `FE ↔ BE Mismatch` | **Medium** | `Quiz/Question` (`Question.skillName`) ↔ `CompetencyService` (`Course.skillName`) & `QuizManagerPanel` UI | **MVP v1.0** *(chốt quy ước + sửa step test)* / **Phase 2** *(nếu chấm đa kỹ năng)* | BA / Test Lead (`MT-026`) |
-| **CF-02** (`GAP-QUIZ-02`) | `Rule Drift` (Khác công thức thống kê) | **Low–Medium** | `CompetencyMatrix` (`MAX(score)` theo người học) ↔ `Reports / Dashboard` (`AVG(score)` trên mọi lượt `QuizAttempt`) | **MVP v1.0** *(ghi rõ định nghĩa chỉ số)* / **Phase 2** *(thêm cột `learnerPassRate`)* | BA / Test Lead & Backend (Phase 2) |
-| **CF-03** (`GAP-QUIZ-03`) | `Rule Drift` (Hardcode thông báo) | **Low** | Cấu hình `passingScore` động (`70–100%`) & thi lại sau khi Đạt ↔ Chuỗi cứng `"70%"` ở `UnlockEngine` & `getRetakeSuggestions` | **Tùy chọn sửa nhanh trước UAT** *(hoặc Phase 2)* | Backend (`Quiz` / `Progress`) |
+| **CF-02** (`GAP-QUIZ-02`) | `Rule Drift` (Khác công thức thống kê) | **Low–Medium** | `CompetencyMatrix` (`MAX(score)` theo người học) ↔ `Reports / Dashboard` (`AVG(score)` trên mọi lượt `QuizAttempt`) | **MVP v1.0** *(đã ghi rõ định nghĩa + đã sửa `overallAvgScore` chỉ chia cho quiz có lượt làm tại PR #70 @ `ec9ebc2`)* / **Phase 2** *(thêm `learnerPassRate`)* | BA / Test Lead & Backend |
+| **CF-03** (`GAP-QUIZ-03`) | `Rule Drift` (Hardcode thông báo) | **Low** | Cấu hình `passingScore` động (`70–100%`) & thi lại sau khi Đạt ↔ Chuỗi cứng `"70%"` ở `UnlockEngine` & `getRetakeSuggestions` | **ĐÃ ĐÓNG (PR #70 @ `43a5f7b`, `ec9ebc2`, `3a524b9`)** | Backend (`Quiz` / `Progress`) |
 | **CF-04** (`GAP-QUIZ-04`) | `Code-Only` ( Tương thích ngược API) | **Medium** *(Bảo mật)* | Phòng thi Web bắt buộc `POST /start` ↔ API `POST /submit` vẫn cho phép nộp thẳng không cần phiên `/start` | **Giữ cho Demo/E2E v1.0** → **Bắt buộc đóng trước Production** | Backend (`Quiz`) & QA (`TC06`) |
-| **CF-05** (`GAP-03`) | `Doc ↔ Code Drift` | **High** *(Tài liệu API)* | `backend/guideAPI.md` ↔ `quiz.controller.ts` / `quiz.service.ts` / `API-REFERENCE.md` | **Làm ngay trước nghiệm thu MVP v1.0** | Backend / BA |
+| **CF-05** (`GAP-03`) | `Doc ↔ Code Drift` | **High** *(Tài liệu API)* | `backend/guideAPI.md` ↔ `quiz.controller.ts` / `quiz.service.ts` / `API-REFERENCE.md` | **ĐÃ ĐÓNG (PR #70 @ `3a524b9`)** | Backend / BA |
 | **CF-06** (`GAP-QUIZ-06`) | `Doc-to-Doc Conflict` | **Medium** *(Hồ sơ UAT)* | Quyết định chốt tại `QUIZ-STATUS-AND-DECISIONS.md` ↔ Các mục `TBC` cũ trong `SRS`, `BRC`, `AC`, `PROJECT-GAPS`, `RTM`, `MANUAL-TEST-CASE-SUITE` | **ĐÃ ĐÓNG (15/12/2026)** | BA / Test Lead |
 
 ---
@@ -150,16 +150,16 @@
 ## 5. Checklist Hành động Đề xuất theo Giai đoạn
 
 ### Giai đoạn A — Làm ngay trước Nghiệm thu / Demo MVP v1.0 *(0 rủi ro gãy code)*
-- [ ] **Đồng bộ `backend/guideAPI.md` (`CF-05`):** Sửa quyền `GET /quizzes/:id` của `HR` (ẩn đáp án), sửa quyền `POST /quizzes/:id/submit` (`EMPLOYEE` only) và bổ sung `POST /quizzes/:id/start`.
+- [x] **Đồng bộ `backend/guideAPI.md` (`CF-05`) — Đã hoàn tất tại PR #70 (`3a524b9`):** Đã chuẩn hóa 16 controllers / 80 endpoints khớp Swagger `/api/docs`, sửa quyền `GET /quizzes/:id` của `HR` (ẩn đáp án), sửa quyền `POST /quizzes/:id/submit` (`EMPLOYEE` only) và bổ sung `POST /quizzes/:id/start`.
 - [x] **Đồng bộ bộ tài liệu BA & QA (`CF-06`, `CF-01`, `CF-02`) — Đã hoàn tất ngày `15/12/2026`:**
   - Đã cập nhật `BUSINESS-RULES-CATALOG.md`, `SRS.md`, `ACCEPTANCE-CRITERIA.md` (`AC-UC05-05`), `PROJECT-GAPS.md` (`GAP-06`, `GAP-15`, `GAP-16`, `GAP-18`), `summaryHeThong.md`, `TestCase_plan.md`, `TEST-CASE-CATALOG.md`, `TRACEABILITY-MATRIX.md` (`D-08`).
   - Đã cập nhật `MANUAL-TEST-CASE-SUITE.md` (`MT-024`, `MT-026`, `MT-029`, `MT-031`).
   - Đã bổ sung ghi chú phân biệt số liệu `Attempt-based` (Báo cáo Quiz) vs `Learner Best-score` (Ma trận năng lực).
 
 ### Giai đoạn B — Chỉnh sửa Code nhẹ an toàn cho đợt MVP v1.0 *(không đụng DB schema)*
-- [ ] **Chuẩn hóa chuỗi thông báo động (`CF-03`):** Cập nhật `QuizService.getRetakeSuggestions` (kiểm tra `hasPassed` trên mọi lượt + hiển thị động `quiz.passingScore`) và bỏ số cứng `70%` trong `unlock-engine.ts`.
-- [ ] **Chống nhảy thứ tự câu tạm thời (`ST-01`):** Đổi tạm `orderBy: { updatedAt: 'asc' }` → `orderBy: { id: 'asc' }` tại [quiz.service.ts](../../backend/src/quiz/quiz.service.ts) (dòng `846`) để khi sửa chính tả không bị đẩy câu hỏi xuống cuối đề, sau đó chạy lại `npm --prefix backend test` (`187/187 PASS`).
+- [x] **Chuẩn hóa chuỗi thông báo động (`CF-03`) & `overallAvgScore` (`CF-02`) — Đã hoàn tất tại PR #70 (`43a5f7b`, `ec9ebc2`, `3a524b9`):** Đã cập nhật `QuizService.getRetakeSuggestions` (kiểm tra `passedAttemptCount > 0` trên mọi lượt + hiển thị động `${passingScore}%`), truyền `passingScore` từ `AccessService` sang `unlock-engine.ts`, chuẩn hóa `overallAvgScore` chỉ chia trung bình trên các quiz đã có lượt thi (`totalAttempts > 0`), và bổ sung unit tests (tổng `188/188 PASS`).
+- [x] **Chống nhảy thứ tự câu tạm thời (`ST-01`) — Đã hoàn tất tại PR #70 (`43a5f7b`):** Đã sinh UUID v7 tuần tự (`generateOrderedQuestionId`) cho `Question.id` và đổi `orderBy: { updatedAt: 'asc' }` → `orderBy: { id: 'asc' }` tại [quiz.service.ts](../../backend/src/quiz/quiz.service.ts) để giữ cố định thứ tự tạo/import Excel khi sửa câu hỏi.
 
 ### Giai đoạn C — Backlog Phase 2 / Trước vận hành Production *(các hạng mục đụng DB / migration giữ nguyên sang Phase 2)*
-- [ ] **Nâng cấp DB & khóa toàn vẹn lượt thi (`ST-01`, `ST-04`, `CF-04`):** Bổ sung cột `questionOrder`, kích hoạt `idempotencyKey` + `@@unique([userId, quizId, attemptNumber])`, lưu phiên `ACTIVE` xuống DB, và bắt buộc có `activeSession` từ `/start` khi nộp đề có giới hạn thời gian (kèm cập nhật E2E `TC06`).
-- [ ] **Mở rộng thống kê & đa kỹ năng (`CF-01`, `CF-02`):** Thêm `learnerPassRate`, chuẩn hóa `overallAvgScore` (chỉ tính trên quiz đã có lượt làm) trong `/reports/quiz-scores` và đánh giá nhu cầu chấm đa kỹ năng ở cấp từng câu hỏi (`Question.skillName`).
+- [ ] **Nâng cấp DB & khóa toàn vẹn lượt thi (`ST-01`, `ST-04`, `CF-04`):** Bổ sung cột `questionOrder` (nếu cần kéo thả đổi thứ tự câu), kích hoạt `idempotencyKey` + `@@unique([userId, quizId, attemptNumber])`, lưu phiên `ACTIVE` xuống DB, và bắt buộc có `activeSession` từ `/start` khi nộp đề có giới hạn thời gian (kèm cập nhật E2E `TC06`).
+- [ ] **Mở rộng thống kê & đa kỹ năng (`CF-01`, `CF-02`):** Thêm `learnerPassRate` trong `/reports/quiz-scores` và đánh giá nhu cầu chấm đa kỹ năng ở cấp từng câu hỏi (`Question.skillName`).
