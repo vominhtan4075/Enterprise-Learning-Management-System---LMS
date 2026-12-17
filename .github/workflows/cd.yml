@@ -1,0 +1,148 @@
+name: Corporate LMS CD (Azure Staging)
+
+on:
+  workflow_run:
+    workflows: ["Corporate LMS CI"]
+    types: [completed]
+    branches: [develop]
+  workflow_dispatch:
+    inputs:
+      reset_seed_data:
+        description: "Chạy lại Master Seed Data trên Azure Staging (xóa dữ liệu test cũ)"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-azure-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy-staging:
+    name: Deploy develop to Azure Staging VM
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'develop')
+
+    steps:
+      - name: Verify required deployment secrets
+        env:
+          AZURE_VM_HOST: ${{ secrets.AZURE_VM_HOST }}
+          AZURE_VM_USER: ${{ secrets.AZURE_VM_USER }}
+          AZURE_VM_SSH_KEY: ${{ secrets.AZURE_VM_SSH_KEY }}
+        run: |
+          if [ -z "$AZURE_VM_HOST" ] || [ -z "$AZURE_VM_USER" ] || [ -z "$AZURE_VM_SSH_KEY" ]; then
+            echo "::error::Thiếu GitHub Secrets (AZURE_VM_HOST, AZURE_VM_USER, AZURE_VM_SSH_KEY)."
+            exit 1
+          fi
+
+      - name: Configure SSH key for Azure VM
+        env:
+          AZURE_VM_HOST: ${{ secrets.AZURE_VM_HOST }}
+          AZURE_VM_SSH_KEY: ${{ secrets.AZURE_VM_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$AZURE_VM_SSH_KEY" | tr -d '\r' > ~/.ssh/azure_vm_key
+          chmod 600 ~/.ssh/azure_vm_key
+          ssh-keyscan -H "$AZURE_VM_HOST" >> ~/.ssh/known_hosts
+
+      - name: Deploy latest develop on Azure VM via SSH
+        env:
+          AZURE_VM_HOST: ${{ secrets.AZURE_VM_HOST }}
+          AZURE_VM_USER: ${{ secrets.AZURE_VM_USER }}
+          RESET_SEED_DATA: ${{ inputs.reset_seed_data == true && 'true' || 'false' }}
+        run: |
+          ssh -i ~/.ssh/azure_vm_key -o ConnectTimeout=15 "${AZURE_VM_USER}@${AZURE_VM_HOST}" \
+            "RESET_SEED_DATA='${RESET_SEED_DATA}' bash -s" <<'EOF'
+          set -euo pipefail
+
+          APP_DIR="/home/lmsadmin/corporate-lms"
+          cd "$APP_DIR"
+
+          if [ ! -f .env ]; then
+            echo "ERROR: Missing $APP_DIR/.env on Azure VM."
+            exit 1
+          fi
+
+          echo "==> Pulling latest develop..."
+          git fetch origin develop
+          git checkout develop
+          git reset --hard origin/develop
+          echo "Deploying commit: $(git rev-parse --short HEAD) - $(git log -1 --pretty=%s)"
+
+          echo "==> Rebuilding and starting Staging containers..."
+          docker compose -f docker-compose.staging.yml up -d --build --remove-orphans
+
+          echo "==> Waiting for backend and frontend healthchecks..."
+          HEALTHY=false
+          for i in $(seq 1 60); do
+            BE=$(docker inspect --format '{{.State.Health.Status}}' lms_staging_backend 2>/dev/null || echo "starting")
+            FE=$(docker inspect --format '{{.State.Health.Status}}' lms_staging_frontend 2>/dev/null || echo "starting")
+            echo "  [$i/60] backend=$BE frontend=$FE"
+            if [ "$BE" = "healthy" ] && [ "$FE" = "healthy" ]; then
+              HEALTHY=true
+              break
+            fi
+            sleep 3
+          done
+
+          if [ "$HEALTHY" != "true" ]; then
+            echo "ERROR: Containers failed to become healthy within timeout."
+            docker compose -f docker-compose.staging.yml ps
+            docker compose -f docker-compose.staging.yml logs --tail=50 backend frontend
+            exit 1
+          fi
+
+          echo "==> Restarting Nginx to refresh upstream container IPs..."
+          docker compose -f docker-compose.staging.yml restart nginx
+          sleep 3
+
+          if [ "${RESET_SEED_DATA:-false}" = "true" ]; then
+            echo "==> Re-seeding Master Seed Data (manual trigger)..."
+            docker compose -f docker-compose.staging.yml exec -T backend npx tsx prisma/seed.ts
+            docker compose -f docker-compose.staging.yml exec -T redis redis-cli FLUSHALL
+          fi
+
+          echo "==> Verifying internal endpoints..."
+          curl -fsS http://127.0.0.1/nginx-health
+          curl -fsS http://127.0.0.1/api/v1/health
+          echo ""
+          LOGIN_CODE=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/login)
+          echo "GET /login -> HTTP ${LOGIN_CODE}"
+          if [ "$LOGIN_CODE" != "200" ]; then
+            echo "ERROR: Frontend /login returned HTTP ${LOGIN_CODE}"
+            exit 1
+          fi
+
+          echo "==> Pruning dangling Docker images..."
+          docker image prune -f >/dev/null 2>&1 || true
+          docker compose -f docker-compose.staging.yml ps --format "table {{.Name}}\t{{.State}}\t{{.Status}}"
+          EOF
+
+      - name: Verify live public Azure Staging endpoints
+        env:
+          AZURE_VM_HOST: ${{ secrets.AZURE_VM_HOST }}
+        run: |
+          echo "Checking https://${AZURE_VM_HOST} (with HTTP->HTTPS redirect)..."
+          curl -fsSL "http://${AZURE_VM_HOST}/nginx-health"
+          HEALTH_BODY=$(curl -fsSL "http://${AZURE_VM_HOST}/api/v1/health")
+          echo "$HEALTH_BODY"
+          echo "$HEALTH_BODY" | grep -q '"status":"ok"'
+          LOGIN_CODE=$(curl -sL -o /dev/null -w '%{http_code}' "http://${AZURE_VM_HOST}/login")
+          echo "Public GET /login -> HTTP ${LOGIN_CODE}"
+          [ "$LOGIN_CODE" = "200" ]
+          DOCS_CODE=$(curl -sL -o /dev/null -w '%{http_code}' "http://${AZURE_VM_HOST}/api/docs")
+          echo "Public GET /api/docs -> HTTP ${DOCS_CODE}"
+          [ "$DOCS_CODE" = "200" ]
+
+      - name: Clean up temporary SSH key
+        if: always()
+        run: rm -f ~/.ssh/azure_vm_key
