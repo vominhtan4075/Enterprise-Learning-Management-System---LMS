@@ -254,20 +254,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         }}
         className={`relative flex items-center justify-center transition-colors cursor-pointer ${
           isEmployee
-            ? 'h-10 w-10 rounded-full text-[#15221C] hover:bg-[#F3F6F2]'
+            ? 'h-9 w-9 rounded-full text-[#15221C] hover:bg-[#F3F6F2]'
             : 'h-9 w-9 rounded-md border border-[var(--border-default)] bg-white text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
         }`}
         aria-label="Thông báo"
       >
         <Bell
-          className={isEmployee ? 'h-[21px] w-[21px]' : 'h-[18px] w-[18px]'}
+          className={isEmployee ? 'h-[19px] w-[19px]' : 'h-[18px] w-[18px]'}
           strokeWidth={1.8}
         />
         {unreadCount > 0 && (
           <span
             className={
               isEmployee
-                ? 'absolute right-2 top-2 h-2 w-2 rounded-full bg-[#D86536] ring-2 ring-white'
+                ? 'absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#D86536] ring-2 ring-white'
                 : 'absolute right-1 top-1 flex h-2.5 w-2.5 rounded-full bg-[#D97706] ring-2 ring-white'
             }
           />
@@ -350,42 +350,43 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const renderEmployeeTabIcon = (
       key: (typeof EMPLOYEE_HEADER_TABS)[number]['key'],
     ) => {
+      const cls = 'h-[18px] w-[18px] shrink-0';
       if (key === 'home') {
-        return <House className="h-5 w-5 shrink-0" strokeWidth={1.8} />;
+        return <House className={cls} strokeWidth={1.8} />;
       }
       if (key === 'courses') {
-        return <BookOpen className="h-5 w-5 shrink-0" strokeWidth={1.8} />;
+        return <BookOpen className={cls} strokeWidth={1.8} />;
       }
-      return <BarChart2 className="h-5 w-5 shrink-0" strokeWidth={1.8} />;
+      return <BarChart2 className={cls} strokeWidth={1.8} />;
     };
 
     return (
       <div
         data-theme="employee"
-        className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col pb-[var(--learner-nav,0px)]"
+        className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col pb-[var(--learner-nav,0px)] [--portal-header-height:56px]"
       >
-        <header className="sticky top-0 z-30 border-b border-[#EAECE6] bg-white">
-          <div className="mx-auto flex h-[76px] max-w-[1328px] items-center justify-between gap-3 px-5 lg:px-6 xl:px-10">
+        <header className="sticky top-0 z-30 h-[var(--portal-header-height)] shrink-0 border-b border-[#EAECE6] bg-white">
+          <div className="mx-auto flex h-full max-w-[1328px] items-center justify-between gap-3 px-5 lg:px-6 xl:px-10">
             {/* Left: nova / learn + Horizontal Navigation Tabs */}
-            <div className="flex h-full shrink-0 items-center gap-6 lg:gap-9 xl:gap-[116px]">
+            <div className="flex h-full shrink-0 items-center gap-6 lg:gap-9 xl:gap-[104px]">
               <Link
                 href="/dashboard"
                 className="inline-flex items-baseline select-none leading-none hover:opacity-90"
               >
-                <span className="text-[26px] font-bold tracking-[-0.65px] text-[#176552]">
+                <span className="text-[22px] font-bold tracking-[-0.55px] text-[#176552]">
                   nova
                 </span>
-                <span className="ml-2 mr-1.5 text-[19px] font-normal text-[#96A4AB]">
+                <span className="ml-1.5 mr-1 text-[17px] font-normal text-[#96A4AB]">
                   /
                 </span>
-                <span className="text-[20px] font-medium text-[#586760]">
+                <span className="text-[17px] font-medium text-[#586760]">
                   learn
                 </span>
               </Link>
 
               <nav
                 aria-label="Điều hướng học viên"
-                className="fixed inset-x-0 bottom-0 grid h-[var(--learner-nav,auto)] grid-cols-3 border-t border-[#E2E7DF] bg-white pb-[env(safe-area-inset-bottom,0px)] md:static md:flex md:h-full md:items-center md:gap-5 md:border-0 md:pb-0 lg:gap-7 xl:gap-[52px]"
+                className="fixed inset-x-0 bottom-0 grid h-[var(--learner-nav,auto)] grid-cols-3 border-t border-[#E2E7DF] bg-white pb-[env(safe-area-inset-bottom,0px)] md:static md:flex md:h-full md:items-center md:gap-5 md:border-0 md:pb-0 lg:gap-7 xl:gap-11"
               >
                 {EMPLOYEE_HEADER_TABS.map((tab) => {
                   const active = tab.match(pathname);
@@ -394,7 +395,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       key={tab.href}
                       href={tab.href}
                       aria-current={active ? 'page' : undefined}
-                      className={`relative inline-flex h-full flex-col items-center justify-center gap-1 whitespace-nowrap text-xs transition-colors md:flex-row md:gap-1.5 md:text-sm xl:gap-2.5 xl:text-base ${
+                      className={`relative inline-flex h-full flex-col items-center justify-center gap-1 whitespace-nowrap text-xs transition-colors md:flex-row md:gap-1.5 md:text-sm xl:gap-2 ${
                         active
                           ? 'font-semibold text-[#176552]'
                           : 'font-medium text-[#586760] hover:text-[#15221C]'
@@ -404,7 +405,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       <span className="lg:hidden">{tab.shortLabel}</span>
                       <span className="hidden lg:inline">{tab.label}</span>
                       {active && (
-                        <span className="absolute inset-x-1/4 top-0 h-[3px] rounded-full bg-[#176552] md:inset-x-0 md:top-auto md:bottom-0 md:h-[3.5px]" />
+                        <span className="absolute inset-x-1/4 top-0 h-[3px] rounded-full bg-[#176552] md:inset-x-0 md:top-auto md:bottom-0 md:h-[3px]" />
                       )}
                     </Link>
                   );
@@ -413,7 +414,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
 
             {/* Right: Bell + Initials Avatar + User Info + Chevron */}
-            <div className="flex min-w-0 items-center gap-3 xl:gap-5">
+            <div className="flex min-w-0 items-center gap-2.5 xl:gap-4">
               {notificationBellPopover}
 
               <div className="relative min-w-0" ref={userMenuRef}>
@@ -423,21 +424,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     setUserMenuOpen((v) => !v);
                     setNotifOpen(false);
                   }}
-                  className="flex max-w-full items-center gap-3 rounded-xl py-1.5 pl-1.5 pr-1 text-left transition-colors hover:bg-[#F3F6F2] cursor-pointer"
+                  className="flex max-w-full items-center gap-2.5 rounded-lg py-1 pl-1 pr-1 text-left transition-colors hover:bg-[#F3F6F2] cursor-pointer"
                 >
-                  <span className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full bg-[#E6F2EC] text-[14px] font-bold text-[#176552]">
+                  <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-[#E6F2EC] text-xs font-bold text-[#176552]">
                     {initials}
                   </span>
                   <div className="hidden min-w-0 lg:block">
-                    <p className="truncate text-[15px] font-semibold leading-tight text-[#15221C]">
+                    <p className="truncate text-[13.5px] font-semibold leading-tight text-[#15221C]">
                       {user.fullName}
                     </p>
-                    <p className="mt-1 truncate text-[13px] font-normal leading-tight text-[#586760]">
+                    <p className="mt-0.5 truncate text-[12px] font-normal leading-tight text-[#586760]">
                       {userSubLabel}
                     </p>
                   </div>
                   <ChevronDown
-                    className="ml-1 xl:ml-4 h-[18px] w-[18px] shrink-0 text-[#586760]"
+                    className="ml-0.5 xl:ml-2.5 h-4 w-4 shrink-0 text-[#586760]"
                     strokeWidth={1.75}
                   />
                 </button>
@@ -493,7 +494,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           className={
             isClassroomRoute
               ? 'w-full flex-1'
-              : 'mx-auto w-full max-w-[1328px] flex-1 px-5 pt-6 pb-10 sm:px-8 sm:pt-8 lg:px-10'
+              : 'mx-auto w-full max-w-[1328px] flex-1 px-5 pt-4 pb-8 sm:px-8 sm:pt-5 lg:px-10'
           }
         >
           {children}
@@ -679,8 +680,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-[var(--border-default)] bg-white/95 backdrop-blur px-4 sm:px-6 lg:px-7">
+      <div className="flex min-w-0 flex-1 flex-col [--portal-header-height:4rem]">
+        <header className="sticky top-0 z-30 flex h-[var(--portal-header-height)] shrink-0 items-center justify-between border-b border-[var(--border-default)] bg-white/95 backdrop-blur px-4 sm:px-6 lg:px-7">
           <div className="flex items-center gap-3">
             <button
               type="button"

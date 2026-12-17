@@ -52,6 +52,10 @@ html {
   overflow-y: scroll;
 }
 
+html:has(dialog#course-outline:modal) {
+  overflow: hidden;
+}
+
 body {
   margin: 0;
   background-color: var(--bg-canvas);
