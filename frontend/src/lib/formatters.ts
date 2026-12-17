@@ -118,11 +118,12 @@ export function extractRoleCode(user: UserSummary): RoleCode {
   return typeof user.role === 'string' ? user.role : user.role.code;
 }
 
-export function formatDate(value?: string | Date | null): string {
+export function formatDate(value?: string | Date | null, timeZone?: string): string {
   if (!value) return '—';
   const d = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(d.getTime())) return '—';
   return new Intl.DateTimeFormat('vi-VN', {
+    timeZone,
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -142,16 +143,36 @@ export function formatDateTime(value?: string | Date | null): string {
   }).format(d);
 }
 
-export function formatDaysRemaining(deadline?: string | Date | null): {
+// LMS deadlines are calendar dates in Vietnam (UTC+7), not rolling 24-hour intervals.
+export function getCalendarDayDiff(deadline: string | Date, now = new Date()) {
+  const localDay = (date: Date) =>
+    Math.floor((date.getTime() + 7 * 3_600_000) / 86_400_000);
+  return localDay(new Date(deadline)) - localDay(now);
+}
+
+export function formatLearningDeadline(value?: string | Date | null) {
+  return formatDate(value, 'Asia/Ho_Chi_Minh');
+}
+
+export function formatLearningCountdown(deadline?: string | Date | null) {
+  return formatDaysRemaining(deadline, true);
+}
+
+export function formatDaysRemaining(deadline?: string | Date | null, calendarDays = false): {
   text: string;
   tone: 'neutral' | 'warning' | 'danger';
 } {
   if (!deadline) return { text: 'Không giới hạn', tone: 'neutral' };
   const target = deadline instanceof Date ? deadline : new Date(deadline);
   if (Number.isNaN(target.getTime())) return { text: '—', tone: 'neutral' };
-  const diffDays = Math.ceil((target.getTime() - Date.now()) / 86_400_000);
+  const diffDays = calendarDays
+    ? getCalendarDayDiff(target)
+    : Math.ceil((target.getTime() - Date.now()) / 86_400_000);
   if (diffDays < 0) {
     return { text: `Quá hạn ${Math.abs(diffDays)} ngày`, tone: 'danger' };
+  }
+  if (calendarDays && diffDays === 0 && target.getTime() < Date.now()) {
+    return { text: 'Đã quá hạn', tone: 'danger' };
   }
   if (diffDays === 0) {
     return { text: 'Hạn hôm nay', tone: 'warning' };
