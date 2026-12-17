@@ -1,0 +1,52 @@
+.content {
+  padding-bottom: 3.5rem;
+}
+
+.content:has(.video + a) {
+  padding-bottom: 1rem;
+}
+
+.video,
+.pdf {
+  /* Leave the lesson controls and floating tutor below the viewing area. */
+  --bottom-space: 6rem;
+  --available: calc(100dvh - var(--media-top, 16rem) - var(--learner-nav, 0px) - var(--bottom-space));
+  /* On short screens allow the title to scroll away before shrinking further. */
+  --frame-height: max(8rem, var(--available));
+
+  margin-inline: auto;
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: 0.75rem;
+}
+
+.video {
+  width: min(100%, calc(var(--frame-height) * 16 / 9));
+  aspect-ratio: 16 / 9;
+  background: black;
+}
+
+.pdf {
+  height: var(--frame-height);
+  background: white;
+}
+
+@media (max-height: 34rem) {
+  .content {
+    padding-top: 0.25rem;
+  }
+
+  .heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding-bottom: 0.5rem;
+  }
+
+  .heading h2 {
+    flex: 1 1 16rem;
+    margin: 0;
+    font-size: 1rem;
+  }
+}
