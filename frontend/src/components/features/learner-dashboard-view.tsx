@@ -15,18 +15,8 @@ import {
   formatLearningCountdown,
   getCalendarDayDiff,
 } from '@/lib/formatters';
-import { coursesService } from '@/services/courses.service';
-import { enrollmentsService } from '@/services/enrollments.service';
-import { learningPathsService } from '@/services/learning-paths.service';
-import { progressService } from '@/services/progress.service';
-import type {
-  CourseDetail,
-  EnrollmentItem,
-  EnrollmentStatus,
-  LearningPathDetail,
-  MyProgressResponse,
-  UnlockState,
-} from '@/types/api.types';
+import { useLearnerPage } from '@/context/learner-data';
+import type { CourseDetail, EnrollmentItem, EnrollmentStatus, LearningPathDetail, UnlockState } from '@/types/api.types';
 import { Skeleton } from '@/components/ui/primitives';
 
 const VIETNAMESE_WEEKDAYS = [
@@ -149,110 +139,28 @@ interface LearnerCourseItem {
   isOverdue: boolean;
 }
 
+const emptyDashboard: {
+  progress: null;
+  pathDetails: Record<string, LearningPathDetail>;
+  courseDetails: Record<string, CourseDetail>;
+  courseEnrollments: Record<string, EnrollmentItem>;
+} = {
+  progress: null,
+  pathDetails: {},
+  courseDetails: {},
+  courseEnrollments: {},
+};
+
 export function LearnerDashboardView() {
   const { user } = useAuth();
-  const [progress, setProgress] = useState<MyProgressResponse | null>(null);
-  const [pathDetails, setPathDetails] = useState<
-    Record<string, LearningPathDetail>
-  >({});
-  const [courseDetails, setCourseDetails] = useState<
-    Record<string, CourseDetail>
-  >({});
-  const [courseEnrollments, setCourseEnrollments] = useState<
-    Record<string, EnrollmentItem>
-  >({});
-  const [loading, setLoading] = useState(true);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [retry, setRetry] = useState(0);
+  const { data, loading, failed, retry } = useLearnerPage('dashboard');
+  const { progress, pathDetails, courseDetails, courseEnrollments } = data ?? emptyDashboard;
   const [today, setToday] = useState(() => new Date());
 
   useEffect(() => {
     const timer = window.setInterval(() => setToday(new Date()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
-
-  useEffect(() => {
-    let active = true;
-
-    async function loadDashboard() {
-      try {
-        const [progRes, enrollRes] = await Promise.all([
-          progressService.getMyProgress(),
-          enrollmentsService.getAll({ limit: 50 }).catch(() => null),
-        ]);
-        if (!active) return;
-
-        setProgress(progRes);
-
-        const ceMap: Record<string, EnrollmentItem> = {};
-        for (const item of enrollRes?.data ?? []) {
-          if (item.type === 'COURSE' && item.courseId) {
-            ceMap[item.courseId] = item;
-          }
-        }
-        setCourseEnrollments(ceMap);
-
-        const pathFetches = (progRes.paths ?? []).map((p) =>
-          learningPathsService
-            .getById(p.pathId)
-            .then((detail) => [p.pathId, detail] as const)
-            .catch(() => null),
-        );
-
-        const standaloneIds = new Set(
-          (progRes.courses ?? []).map((c) => c.courseId),
-        );
-        if (progRes.nextUp?.courseId) {
-          standaloneIds.add(progRes.nextUp.courseId);
-        }
-
-        const [loadedPaths, loadedCourses] = await Promise.all([
-          Promise.all(pathFetches),
-          Promise.all(
-            Array.from(standaloneIds).map((cid) =>
-              coursesService
-                .getById(cid)
-                .then((detail) => [cid, detail] as const)
-                .catch(() => null),
-            ),
-          ),
-        ]);
-        if (!active) return;
-
-        const nextPathMap: Record<string, LearningPathDetail> = {};
-        const nextCourseMap: Record<string, CourseDetail> = {};
-
-        for (const entry of loadedPaths) {
-          if (!entry) continue;
-          const [pid, detail] = entry;
-          nextPathMap[pid] = detail;
-          for (const pc of detail.pathCourses ?? []) {
-            if (pc.course) {
-              nextCourseMap[pc.course.id] = pc.course;
-            }
-          }
-        }
-
-        for (const entry of loadedCourses) {
-          if (!entry) continue;
-          const [cid, detail] = entry;
-          nextCourseMap[cid] = detail;
-        }
-
-        setPathDetails(nextPathMap);
-        setCourseDetails(nextCourseMap);
-      } catch {
-        if (active) setLoadFailed(true);
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-
-    void loadDashboard();
-    return () => {
-      active = false;
-    };
-  }, [retry]);
 
   const shortName = (() => {
     if (!user?.fullName) return 'bạn';
@@ -398,9 +306,6 @@ export function LearnerDashboardView() {
   const upcoming = deadlines.filter(
     (item) => item.status !== 'OVERDUE' && new Date(item.deadline) >= today,
   );
-  const dueSoon = upcoming.filter(
-    (item) => getCalendarDayDiff(item.deadline, today) <= 7,
-  );
   const visibleDeadlines = [
     ...overdue.slice(0, upcoming.length ? 2 : 3),
     ...upcoming,
@@ -411,17 +316,13 @@ export function LearnerDashboardView() {
     [allCourseItems],
   );
 
-  if (loadFailed) {
+  if (failed && !data) {
     return (
       <div className="py-12 text-center" role="alert">
         <p>Không thể tải tiến độ học tập.</p>
         <button
           className="mt-4 rounded-lg bg-[#176552] px-5 py-3 text-white"
-          onClick={() => {
-            setLoading(true);
-            setLoadFailed(false);
-            setRetry((n) => n + 1);
-          }}
+          onClick={retry}
         >
           Thử lại
         </button>
@@ -431,11 +332,8 @@ export function LearnerDashboardView() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-[1248px] space-y-8 pt-2">
-        <div className="space-y-2.5">
-          <Skeleton className="h-9 w-80" />
-          <Skeleton className="h-5 w-full max-w-96" />
-        </div>
+      <div className="mx-auto max-w-[1248px] space-y-6 pt-2">
+        <Skeleton className="h-9 w-80" />
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <Skeleton className="h-[302px] rounded-[20px] lg:col-span-8" />
           <Skeleton className="h-[302px] rounded-[18px] lg:col-span-4" />
@@ -450,32 +348,9 @@ export function LearnerDashboardView() {
 
   const nextUp = progress?.nextUp ?? null;
   const primaryPath = progress?.paths?.[0] ?? null;
-  const totalAssigned = allCourseItems.length;
   const allCompleted =
-    totalAssigned > 0 && allCourseItems.every((item) => item.isCompleted);
-
-  const inProgressCount = allCourseItems.filter(
-    (item) =>
-      !item.isCompleted &&
-      item.unlockState !== 'LOCKED' &&
-      item.progressPct > 0,
-  ).length;
-  const reminders = [
-    overdue.length && overdue.length + ' chương trình quá hạn',
-    dueSoon.length && dueSoon.length + ' chương trình đến hạn trong 7 ngày tới',
-  ]
-    .filter(Boolean)
-    .join(' và ');
-  const greetingSubtitle =
-    totalAssigned === 0
-      ? 'Hiện bạn chưa có chương trình nào được giao.'
-      : allCompleted
-        ? 'Bạn đã hoàn thành tất cả chương trình được giao.'
-        : reminders
-          ? 'Bạn có ' + reminders + '.'
-          : inProgressCount
-            ? 'Bạn đang học ' + inProgressCount + ' khóa.'
-            : 'Chọn chương trình bên dưới để bắt đầu học.';
+    allCourseItems.length > 0 &&
+    allCourseItems.every((item) => item.isCompleted);
 
   const focalCourse = nextUp
     ? allCourseItems.find((c) => c.id === nextUp.courseId)
@@ -552,17 +427,12 @@ export function LearnerDashboardView() {
   return (
     <div className="mx-auto max-w-[1248px] pt-2 pb-4">
       {/* 1. Greeting + Current Date Row */}
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-        <div>
-          <h1 className="text-[26px] sm:text-[32px] font-semibold leading-tight tracking-[-0.8px] text-[#15221C]">
-            {getTimeGreeting(today.getHours())}, {shortName}!
-          </h1>
-          <p className="mt-2.5 text-[15px] sm:text-[16px] font-normal leading-normal text-[#586760]">
-            {greetingSubtitle}
-          </p>
-        </div>
+      <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+        <h1 className="text-[26px] sm:text-[32px] font-semibold leading-tight tracking-[-0.8px] text-[#15221C]">
+          {getTimeGreeting(today.getHours())}, {shortName}!
+        </h1>
 
-        <div className="flex shrink-0 items-center gap-2.5 sm:pt-3.5">
+        <div className="flex shrink-0 items-center gap-2.5">
           <CalendarDays
             className="h-5 w-5 shrink-0 text-[#176552]"
             strokeWidth={1.8}
@@ -574,7 +444,7 @@ export function LearnerDashboardView() {
       </div>
 
       {/* 2. Hero Continue Card (8 cols) + Upcoming Deadlines Card (4 cols) */}
-      <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
         {/* Left Dark Emerald Hero Card */}
         <Link
           href={heroHref}

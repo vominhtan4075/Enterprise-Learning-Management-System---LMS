@@ -3,8 +3,8 @@ import { ChevronRight } from 'lucide-react';
 import type { LessonItem } from '@/types/api.types';
 
 interface CourseBreadcrumbsProps {
-  catalogHref: string;
-  catalogLabel: string;
+  catalogHref?: string;
+  catalogLabel?: string;
   pathHref?: string;
   pathTitle?: string;
   courseTitle: string;
@@ -31,19 +31,22 @@ export function CourseBreadcrumbs({
   quizTitle,
 }: CourseBreadcrumbsProps) {
   const currentLabel = quizTitle ? 'Bài kiểm tra' : lesson ? `Bài ${lesson.lessonOrder}` : null;
+  const hasCatalog = Boolean(catalogHref && catalogLabel);
 
   return (
     <nav aria-label="Đường dẫn học tập" className={quizTitle ? 'mx-auto max-w-4xl' : undefined}>
       <ol className="flex min-h-12 items-center gap-1 text-xs sm:gap-2 sm:text-sm lg:min-h-9">
-        <li className="shrink-0">
-          <Link href={catalogHref} aria-label={catalogLabel} title={catalogLabel} className={linkStyle}>
-            <span className="sm:hidden">Khóa học</span>
-            <span className="hidden sm:inline">{catalogLabel}</span>
-          </Link>
-        </li>
+        {hasCatalog && catalogHref && (
+          <li className="shrink-0">
+            <Link href={catalogHref} aria-label={catalogLabel} title={catalogLabel} className={linkStyle}>
+              <span className="sm:hidden">Khóa học</span>
+              <span className="hidden sm:inline">{catalogLabel}</span>
+            </Link>
+          </li>
+        )}
         {pathHref && (
           <li className="flex min-w-0 items-center gap-1 max-sm:shrink-0 sm:gap-2">
-            <Separator />
+            {hasCatalog && <Separator />}
             <Link href={pathHref} title={pathTitle} aria-label={pathTitle || 'Lộ trình'} className={linkStyle}>
               <span className="sm:hidden">Lộ trình</span>
               <span className="hidden truncate sm:block">{pathTitle || 'Lộ trình'}</span>
@@ -51,7 +54,7 @@ export function CourseBreadcrumbs({
           </li>
         )}
         <li className="flex min-w-0 items-center gap-1 sm:gap-2">
-          <Separator />
+          {(hasCatalog || Boolean(pathHref)) && <Separator />}
           <button
             type="button"
             aria-controls="course-outline"
