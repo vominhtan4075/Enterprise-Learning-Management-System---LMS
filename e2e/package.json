@@ -5,7 +5,9 @@
   "description": "Bộ kịch bản kiểm thử tự động End-to-End (Playwright) cho dự án Corporate LMS - DT02",
   "scripts": {
     "test:e2e": "playwright test",
-    "test:e2e:report": "playwright show-report"
+    "test:e2e:report": "playwright show-report",
+    "test:ui-smoke": "playwright test --config=playwright.ui.config.ts",
+    "test:ui-smoke:report": "playwright show-report playwright-ui-report"
   },
   "devDependencies": {
     "@playwright/test": "^1.48.0",
