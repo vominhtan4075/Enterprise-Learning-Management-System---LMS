@@ -85,6 +85,26 @@ function subscribeDesktop(onChange: () => void) {
   return () => media.removeEventListener('change', onChange);
 }
 
+function getNextStep(course: CourseDetail, lessonId: string, isEmployee: boolean) {
+  const currentModule = course.modules.find((item) =>
+    item.lessons.some((lesson) => lesson.id === lessonId),
+  );
+  if (!currentModule) return null;
+
+  const quiz = currentModule.quiz;
+  if (
+    currentModule.lessons.at(-1)?.id === lessonId &&
+    quiz && (quiz.isPublished || !isEmployee) && quiz.state !== 'COMPLETED'
+  ) {
+    return { type: 'quiz' as const, target: quiz };
+  }
+
+  // nextUnlocked from the progress API may belong to another course.
+  const lessons = course.modules.flatMap((item) => item.lessons);
+  const next = lessons[lessons.findIndex((lesson) => lesson.id === lessonId) + 1];
+  return next ? { type: 'lesson' as const, target: next } : null;
+}
+
 function ClassroomInner() {
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
@@ -104,17 +124,17 @@ function ClassroomInner() {
   const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
   const [selectedQuizId, setSelectedQuizId] = useState<string | null>(null);
   const [lessonDetail, setLessonDetail] = useState<LessonItem | null>(null);
-  const [loadingLesson, setLoadingLesson] = useState(false);
-  const [lessonError, setLessonError] = useState<string | null>(null);
+  const [lessonFailure, setLessonFailure] = useState<{ id: string; message: string } | null>(null);
+  const lessonError = lessonFailure?.id === selectedLessonId ? lessonFailure.message : null;
+  const loadingLesson = Boolean(selectedLessonId && !lessonError && lessonDetail?.id !== selectedLessonId);
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
   const [completing, setCompleting] = useState(false);
-  const [quizUnlockPromptId, setQuizUnlockPromptId] = useState<string | null>(
-    null,
-  );
+  const pendingLesson = useRef<string | null>(null);
 
   const [quizRetry, setQuizRetry] = useState(0);
   const [loadedQuiz, setQuizDetail] = useState<QuizForTaking | null>(null);
-  const [loadingQuizDetail, setLoadingQuizDetail] = useState(false);
+  const [failedQuizId, setFailedQuizId] = useState<string | null>(null);
+  const loadingQuizDetail = selectedQuizId && loadedQuiz?.id !== selectedQuizId && failedQuizId !== selectedQuizId;
   const [expandedModuleIds, setExpandedModuleIds] = useState<
     Record<string, boolean>
   >({});
@@ -153,7 +173,7 @@ function ClassroomInner() {
       cancelAnimationFrame(pending);
       window.removeEventListener('resize', measure);
     };
-  }, [lessonDetail, loadingLesson, loadingCourse, selectedQuizId, pdfBlobUrl, quizUnlockPromptId]);
+  }, [lessonDetail, loadingLesson, loadingCourse, selectedQuizId, pdfBlobUrl]);
 
   const isEmployee = user?.role === 'EMPLOYEE';
   const canEdit =
@@ -211,22 +231,29 @@ function ClassroomInner() {
   const backLabel = resolvedPathId ? 'Quay về lộ trình' : catalogLabel;
 
   const selectLesson = useCallback((lessonId: string) => {
+    pendingLesson.current = null;
     outlineDialog.current?.close();
+    if (lessonId === selectedLessonId) return;
+    setLessonDetail(null);
+    setLessonFailure(null);
+    setPdfBlobUrl(null);
     setSelectedQuizId(null);
     setSelectedLessonId(lessonId);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  }, [selectedLessonId]);
 
   const selectQuiz = useCallback((quizId: string) => {
+    pendingLesson.current = null;
     outlineDialog.current?.close();
+    if (quizId === selectedQuizId) return;
+    setQuizDetail(null);
+    setFailedQuizId(null);
     setSelectedLessonId(null);
     setSelectedQuizId(quizId);
-    setQuizUnlockPromptId(null);
-  }, []);
+  }, [selectedQuizId]);
 
   const loadCourse = useCallback(
     async (keepSelection = false) => {
-      setLoadingCourse(true);
+      if (!keepSelection) setLoadingCourse(true);
       try {
         const detail = await coursesService.getById(params.id);
         setCourse(detail);
@@ -292,6 +319,7 @@ function ClassroomInner() {
             }
           }
         }
+        return detail;
       } catch (err) {
         showError(
           'Không thể tải khóa học',
@@ -311,129 +339,56 @@ function ClassroomInner() {
     return () => window.clearTimeout(t);
   }, [loadCourse]);
 
-  // Load individual lesson content + authenticated PDF Blob if needed
+  // Publish a lesson and its PDF together, only if this selection is still current.
   useEffect(() => {
-    let revokedUrl: string | null = null;
-    const t = window.setTimeout(() => {
-      if (!selectedLessonId) {
-        setLessonDetail(null);
-        setLessonError(null);
-        setPdfBlobUrl(null);
-        return;
-      }
-
-      setLoadingLesson(true);
-      setLessonError(null);
-      setPdfBlobUrl(null);
-
-      coursesService
-        .getLesson(selectedLessonId)
-        .then(async (detail) => {
-          setLessonDetail(detail);
-          if (detail.contentType === 'PDF') {
-            const fileRef = detail.fileId || detail.contentUrl;
-            if (fileRef && (detail.fileId || fileRef.includes('/files/'))) {
-              const blob = await coursesService.fetchPdfBlob(fileRef);
-              revokedUrl = URL.createObjectURL(blob);
-              setPdfBlobUrl(revokedUrl);
-            }
-          }
-        })
-        .catch((err) => {
-          setLessonDetail(null);
-          setLessonError(
-            err instanceof ApiError
-              ? err.message
-              : 'Bài học hiện đang bị khóa hoặc không khả dụng.',
-          );
-        })
-        .finally(() => {
-          setLoadingLesson(false);
-        });
-    }, 0);
-
-    return () => {
-      window.clearTimeout(t);
-      if (revokedUrl) {
-        URL.revokeObjectURL(revokedUrl);
-      }
-    };
-  }, [selectedLessonId]);
-
-  // Load basic Quiz details in the right column when a quiz is selected from the sidebar
-  useEffect(() => {
+    if (!selectedLessonId) return;
     let active = true;
-    const t = window.setTimeout(() => {
-      if (!selectedQuizId) {
-        setQuizDetail(null);
-        setLoadingQuizDetail(false);
-        return;
-      }
+    let blobUrl: string | null = null;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
 
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      setLoadingQuizDetail(true);
-      setQuizDetail(null);
-
-      quizzesService
-        .getForTaking(selectedQuizId)
-        .then((data) => {
-          if (!active) return;
-          setQuizDetail(data);
-        })
-        .catch(() => {
-          // Graceful fallback to CourseQuizBrief from course.modules
-        })
-        .finally(() => {
-          if (active) setLoadingQuizDetail(false);
+    coursesService.getLesson(selectedLessonId)
+      .then(async (detail) => {
+        if (!active) return;
+        if (detail.contentType === 'PDF') {
+          const fileRef = detail.fileId || detail.contentUrl;
+          if (fileRef && (detail.fileId || fileRef.includes('/files/'))) {
+            const blob = await coursesService.fetchPdfBlob(fileRef);
+            if (!active) return;
+            blobUrl = URL.createObjectURL(blob);
+          }
+        }
+        setPdfBlobUrl(blobUrl);
+        setLessonDetail(detail);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setLessonFailure({
+          id: selectedLessonId,
+          message: err instanceof ApiError
+            ? err.message
+            : 'Bài học hiện đang bị khóa hoặc không khả dụng.',
         });
-    }, 0);
+      });
 
     return () => {
       active = false;
-      window.clearTimeout(t);
+      if (blobUrl) URL.revokeObjectURL(blobUrl);
     };
-  }, [selectedQuizId, quizRetry]);
-
-  useEffect(() => {
-    if (selectedLessonId) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
   }, [selectedLessonId]);
 
-  const handleCompleteLesson = async () => {
-    if (!lessonDetail) return;
-    setCompleting(true);
-    try {
-      const res = await progressService.completeLesson(lessonDetail.id);
-      setLessonDetail((prev) =>
-        prev ? { ...prev, isCompleted: true, state: 'COMPLETED' } : prev,
-      );
-      await loadCourse(true);
-
-      const parentModule = course?.modules.find(
-        (m) => m.id === lessonDetail.moduleId,
-      );
-      if (res.quizUnlocked && parentModule?.quiz) {
-        setQuizUnlockPromptId(parentModule.quiz.id);
-        success(
-          'Đã hoàn thành bài học!',
-          `Bài kiểm tra "${parentModule.quiz.title}" đã được mở khóa.`,
-        );
-      } else {
-        success('Đã ghi nhận hoàn thành bài học.');
-        if (res.nextUnlocked?.type === 'LESSON') {
-          selectLesson(res.nextUnlocked.id);
-        }
-      }
-    } catch (err) {
-      showError(
-        'Không thể cập nhật tiến độ',
-        err instanceof ApiError ? err.message : undefined,
-      );
-    } finally {
-      setCompleting(false);
-    }
-  };
+  useEffect(() => {
+    if (!selectedQuizId) return;
+    let active = true;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    quizzesService.getForTaking(selectedQuizId)
+      .then((data) => {
+        if (active) setQuizDetail(data);
+      })
+      .catch(() => {
+        if (active) setFailedQuizId(selectedQuizId);
+      });
+    return () => { active = false; };
+  }, [selectedQuizId, quizRetry]);
 
   if (loadingCourse) {
     return (
@@ -471,33 +426,54 @@ function ClassroomInner() {
   );
   const prevLesson =
     currentLessonIndex > 0 ? allLessons[currentLessonIndex - 1] : null;
-  const nextLesson =
-    currentLessonIndex >= 0 && currentLessonIndex < allLessons.length - 1
-      ? allLessons[currentLessonIndex + 1]
-      : null;
   const canOpenPrev = Boolean(
     prevLesson && (!isEmployee || prevLesson.state !== 'LOCKED'),
   );
-  const canOpenNext = Boolean(
-    nextLesson && (!isEmployee || nextLesson.state !== 'LOCKED'),
-  );
-
-  const currentModule = lessonDetail
-    ? course.modules.find((m) => m.id === lessonDetail.moduleId)
+  const lessonDone =
+    lessonDetail?.isCompleted ||
+    lessonDetail?.state === 'COMPLETED' ||
+    allLessons[currentLessonIndex]?.state === 'COMPLETED';
+  const needsCompletion = isEmployee && !lessonDone;
+  const nextStep = selectedLessonId
+    ? getNextStep(course, selectedLessonId, isEmployee)
     : null;
-  const isLastLessonOfModule = Boolean(
-    currentModule &&
-      lessonDetail &&
-      currentModule.lessons[currentModule.lessons.length - 1]?.id ===
-        lessonDetail.id,
-  );
-  const canOpenModuleQuizFromLesson = Boolean(
-    isLastLessonOfModule &&
-      currentModule?.quiz &&
-      (currentModule.quiz.isPublished || !isEmployee) &&
-      (!isEmployee || currentModule.quiz.state !== 'LOCKED') &&
-      currentModule.quiz.state !== 'COMPLETED',
-  );
+  const nextLocked = isEmployee && nextStep?.target.state === 'LOCKED';
+  const actionLabel = needsCompletion
+    ? nextStep ? 'Hoàn thành và tiếp tục' : 'Đánh dấu hoàn thành'
+    : nextStep?.type === 'quiz' ? 'Bài kiểm tra học phần' : 'Bài tiếp theo';
+
+  const handleContinue = async () => {
+    if (!lessonDetail || lessonDetail.id !== selectedLessonId || completing) return;
+    let step = nextStep;
+    if (needsCompletion) {
+      const id = lessonDetail.id;
+      pendingLesson.current = id;
+      setCompleting(true);
+      try {
+        const result = await progressService.completeLesson(id);
+        if (!result.isCompleted || result.lessonId !== id) {
+          showError('Chưa ghi nhận hoàn thành bài học. Vui lòng thử lại.');
+          return;
+        }
+        setLessonDetail((prev) =>
+          prev?.id === id ? { ...prev, isCompleted: true, state: 'COMPLETED' } : prev,
+        );
+        success('Đã ghi nhận hoàn thành bài học.');
+        const refreshed = await loadCourse(true);
+        if (!refreshed || pendingLesson.current !== id) return;
+        step = getNextStep(refreshed, id, isEmployee);
+      } catch (err) {
+        showError('Không thể cập nhật tiến độ', err instanceof ApiError ? err.message : undefined);
+        return;
+      } finally {
+        pendingLesson.current = null;
+        setCompleting(false);
+      }
+    }
+    if (!step || (isEmployee && step.target.state === 'LOCKED')) return;
+    if (step.type === 'quiz') selectQuiz(step.target.id);
+    else selectLesson(step.target.id);
+  };
 
   const selectedQuizModule = selectedQuizId
     ? course.modules.find((m) => m.quiz?.id === selectedQuizId) ?? null
@@ -627,7 +603,10 @@ function ClassroomInner() {
           const isExpanded = expandedModuleIds[mod.id] ?? hasActiveItem;
 
           return (
-            <div key={mod.id} className="space-y-1">
+            <div
+              key={mod.id}
+              className="space-y-1 rounded-lg outline-offset-2 outline-[var(--accent-border)] hover:bg-white/50 hover:outline-1 has-[:focus-visible]:outline-1"
+            >
               <button
                 type="button"
                 ref={hasActiveItem ? activeModuleButton : undefined}
@@ -822,8 +801,8 @@ function ClassroomInner() {
       {desktop ? (
         <aside
           aria-label="Mục lục khóa học"
-          className={`sticky top-[var(--portal-header-height)] z-10 h-[var(--classroom-height)] shrink-0 self-start [--outline-width:300px] xl:[--outline-width:320px] motion-safe:transition-[width] motion-safe:duration-200 ${
-            outlineCollapsed ? 'w-10' : 'w-[var(--outline-width)]'
+          className={`sticky top-[var(--portal-header-height)] z-20 h-[var(--classroom-height)] shrink-0 self-start [--outline-width:300px] xl:[--outline-width:320px] motion-safe:transition-[width] motion-safe:duration-200 ${
+            outlineCollapsed ? 'w-0' : 'w-[var(--outline-width)]'
           }`}
         >
           <button
@@ -833,10 +812,10 @@ function ClassroomInner() {
             title={outlineCollapsed ? 'Mở mục lục' : 'Thu gọn mục lục'}
             aria-label={outlineCollapsed ? 'Mở mục lục' : 'Thu gọn mục lục'}
             onClick={() => setOutlineCollapsed((collapsed) => !collapsed)}
-            className={`absolute z-10 grid size-10 cursor-pointer place-items-center focus-visible:outline-2 ${
+            className={`absolute z-10 grid cursor-pointer place-items-center focus-visible:outline-2 ${
               outlineCollapsed
-                ? `top-4 ${outlineHandleClass}`
-                : 'top-0.5 right-1 rounded-md text-[var(--accent)] hover:bg-[var(--accent-soft)]'
+                ? `top-4 h-10 w-8 ${outlineHandleClass}`
+                : 'top-0.5 right-1 size-10 rounded-md text-[var(--accent)] hover:bg-[var(--accent-soft)]'
             }`}
           >
             {outlineCollapsed ? <Menu size={18} aria-hidden="true" /> : <X size={20} />}
@@ -888,7 +867,7 @@ function ClassroomInner() {
       <section className="relative flex min-w-0 flex-1 flex-col">
         <div
           ref={lessonContent}
-          className={`mx-auto w-full max-w-6xl flex-1 space-y-3 pt-4 pr-4 pl-9 sm:pr-7 lg:pr-9 ${
+          className={`mx-auto w-full max-w-6xl flex-1 space-y-3 pt-4 max-sm:pr-4 max-sm:pl-9 sm:px-10 lg:px-11 ${
             hasMedia ? media.content : 'pb-8'
           }`}
         >
@@ -909,8 +888,8 @@ function ClassroomInner() {
           ) : (
             <>
               <CourseBreadcrumbs
-                catalogHref={catalogHref}
-                catalogLabel={catalogLabel}
+                catalogHref={isEmployee ? undefined : catalogHref}
+                catalogLabel={isEmployee ? undefined : catalogLabel}
                 pathHref={resolvedPathId ? backHref : undefined}
                 pathTitle={currentPath?.pathId === resolvedPathId ? currentPath?.title : undefined}
                 courseTitle={course.title}
@@ -918,21 +897,6 @@ function ClassroomInner() {
                 lesson={selectedLesson}
                 quizTitle={quizTitle}
               />
-              {quizUnlockPromptId && !selectedQuizId && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-4 py-3">
-              <div className="text-sm text-[var(--accent-text)]">
-                <strong>Chúc mừng!</strong> Bạn đã hoàn thành toàn bộ bài giảng
-                bắt buộc trong học phần và mở khóa bài kiểm tra đánh giá.
-              </div>
-              <Button
-                size="sm"
-                onClick={() => selectQuiz(quizUnlockPromptId)}
-              >
-                Xem bài kiểm tra →
-              </Button>
-            </div>
-          )}
-
           {selectedQuizBrief && selectedQuizModule ? (
             <article className="mx-auto max-w-4xl pb-20">
               <header className="grid items-center gap-5 pb-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-8 sm:pb-4">
@@ -986,14 +950,17 @@ function ClassroomInner() {
                       ' Hãy liên hệ người phụ trách đào tạo để được hướng dẫn.'}
                   </p>
                 ) : loadingQuizDetail ? (
-                  <p role="status">Đang tải thông tin bài kiểm tra…</p>
+                  <p role="status" className="loading-placeholder">Đang tải thông tin bài kiểm tra…</p>
                 ) : isEmployee && !quizDetail ? (
                   <p role="alert" className="max-w-xs text-sm">
                     Chưa tải được thông tin bài kiểm tra.{' '}
                     <button
                       type="button"
                       className="font-semibold text-[var(--accent)] underline"
-                      onClick={() => setQuizRetry((value) => value + 1)}
+                      onClick={() => {
+                        setFailedQuizId(null);
+                        setQuizRetry((value) => value + 1);
+                      }}
                     >
                       Thử lại
                     </button>
@@ -1157,7 +1124,11 @@ function ClassroomInner() {
             </article>
           ) : loadingLesson ? (
             <div className="space-y-4">
-              <Skeleton className="h-8 w-2/3" />
+              <header className="border-b border-[var(--border-default)] pb-3">
+                <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)] sm:text-2xl">
+                  {selectedLesson?.title}
+                </h2>
+              </header>
               <Skeleton className="h-[460px] w-full" />
             </div>
           ) : lessonError ? (
@@ -1174,16 +1145,8 @@ function ClassroomInner() {
             />
           ) : (
             <div className="space-y-4">
-              <header className={`border-b border-[var(--border-default)] pb-3.5 ${hasMedia ? media.heading : ''}`}>
-                <div className="flex items-center gap-2">
-                  <Badge tone="neutral">
-                    {CONTENT_TYPE_LABELS[lessonDetail.contentType]}
-                  </Badge>
-                  <span className="text-xs text-[var(--text-muted)]">
-                    Thời lượng {lessonDetail.durationMinutes} phút
-                  </span>
-                </div>
-                <h2 className="mt-1.5 text-xl sm:text-2xl font-bold tracking-tight text-[var(--text-primary)] leading-snug">
+              <header className={`border-b border-[var(--border-default)] pb-3 ${hasMedia ? media.heading : ''}`}>
+                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--text-primary)] leading-snug">
                   {lessonDetail.title}
                 </h2>
               </header>
@@ -1299,12 +1262,9 @@ function ClassroomInner() {
           !loadingLesson &&
           !lessonError &&
           lessonDetail &&
-          (isEmployee ||
-            prevLesson ||
-            nextLesson ||
-            canOpenModuleQuizFromLesson) && (
+          (isEmployee || prevLesson || nextStep) && (
             <div className="sticky bottom-[var(--learner-nav,0px)] z-20 border-t border-[var(--border-default)] bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/90">
-              <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-3 py-1.5 sm:grid sm:grid-cols-3 sm:px-7 lg:px-9">
+              <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-3 py-1.5 sm:px-10 lg:px-11">
                 <div className="flex justify-start">
                   {prevLesson && (
                     <Button
@@ -1322,73 +1282,27 @@ function ClassroomInner() {
                   )}
                 </div>
 
-                <div className="flex justify-center">
-                  {isEmployee &&
-                    (lessonDetail.isCompleted ||
-                    lessonDetail.state === 'COMPLETED' ? (
-                      <span className="inline-flex h-7 items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-semibold text-emerald-700">
-                        <CheckCircle2
-                          className="h-3.5 w-3.5"
-                          strokeWidth={1.75}
-                        />
-                        Đã hoàn thành
-                      </span>
-                    ) : (
-                      <Button
-                        size="sm"
-                        onClick={handleCompleteLesson}
-                        loading={completing}
-                        className="h-7! px-2.5!"
-                        aria-label="Đánh dấu hoàn thành"
-                        leftIcon={
-                          <CheckCircle2
-                            className="h-3.5 w-3.5"
-                            strokeWidth={1.75}
-                          />
-                        }
-                      >
-                        <span className="sm:hidden">Hoàn thành</span>
-                        <span className="hidden sm:inline">Đánh dấu hoàn thành</span>
-                      </Button>
-                    ))}
-                </div>
-
-                <div className="flex justify-end">
-                  {canOpenModuleQuizFromLesson && currentModule?.quiz ? (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => selectQuiz(currentModule.quiz!.id)}
-                      className="h-7! px-2.5!"
-                      aria-label="Bài kiểm tra học phần"
-                    >
-                      <span className="sm:hidden">Kiểm tra</span>
-                      <span className="hidden sm:inline">Bài kiểm tra học phần</span>
-                      <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    </Button>
-                  ) : (
-                    nextLesson && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={!canOpenNext}
-                        className="h-7! px-2.5! max-sm:w-7! max-sm:px-0!"
-                        title={
-                          !canOpenNext
-                            ? 'Hoàn thành bài học hiện tại để mở bài tiếp theo'
-                            : nextLesson.title
-                        }
-                        onClick={() => selectLesson(nextLesson.id)}
-                      >
-                        <span className="max-sm:sr-only">Bài tiếp theo</span>
-                        <ArrowRight
-                          className="h-3.5 w-3.5"
-                          strokeWidth={1.75}
-                        />
-                      </Button>
-                    )
-                  )}
-                </div>
+                {needsCompletion || completing || nextStep ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={isEmployee ? 'primary' : 'secondary'}
+                    className="h-7! px-2.5!"
+                    onClick={handleContinue}
+                    loading={completing}
+                    disabled={(!needsCompletion && nextLocked) || lessonDetail.id !== selectedLessonId}
+                    title={nextLocked && !needsCompletion ? nextStep?.target.lockedReason ?? undefined : nextStep?.target.title}
+                    leftIcon={needsCompletion ? <CheckCircle2 className="size-3.5" /> : undefined}
+                  >
+                    {completing ? 'Đang lưu…' : actionLabel}
+                    {!completing && !needsCompletion && <ArrowRight className="size-3.5" />}
+                  </Button>
+                ) : isEmployee && (
+                  <span className="inline-flex h-7 items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                    <CheckCircle2 className="size-3.5" />
+                    Đã hoàn thành
+                  </span>
+                )}
               </div>
             </div>
           )}

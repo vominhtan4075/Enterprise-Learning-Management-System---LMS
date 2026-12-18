@@ -451,7 +451,7 @@ export function Tabs<T extends string>({
 export function Skeleton({ className = 'h-5 w-full' }: { className?: string }) {
   return (
     <div
-      className={`animate-pulse rounded bg-slate-200/70 ${className}`}
+      className={`loading-placeholder rounded bg-[var(--border-default)] ${className}`}
       aria-hidden="true"
     />
   );

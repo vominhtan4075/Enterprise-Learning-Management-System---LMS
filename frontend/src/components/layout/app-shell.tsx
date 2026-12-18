@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import Link, { useLinkStatus } from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Award,
@@ -103,6 +103,17 @@ const EMPLOYEE_HEADER_TABS = [
     match: (path: string) => path.startsWith('/progress'),
   },
 ];
+
+function LearnerTabIndicator({ active }: { active: boolean }) {
+  const { pending } = useLinkStatus();
+  if (!active && !pending) return null;
+  return (
+    <span
+      aria-hidden="true"
+      className={`absolute inset-x-1/4 top-0 h-[3px] rounded-full md:inset-x-0 md:top-auto md:bottom-0 ${active ? 'bg-[#176552]' : 'loading-placeholder bg-[var(--accent-border)]'}`}
+    />
+  );
+}
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
@@ -404,9 +415,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       {renderEmployeeTabIcon(tab.key)}
                       <span className="lg:hidden">{tab.shortLabel}</span>
                       <span className="hidden lg:inline">{tab.label}</span>
-                      {active && (
-                        <span className="absolute inset-x-1/4 top-0 h-[3px] rounded-full bg-[#176552] md:inset-x-0 md:top-auto md:bottom-0 md:h-[3px]" />
-                      )}
+                      <LearnerTabIndicator active={active} />
                     </Link>
                   );
                 })}

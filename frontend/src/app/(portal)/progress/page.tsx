@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -15,14 +15,8 @@ import {
   formatLearningCountdown,
   formatScore,
 } from '@/lib/formatters';
-import { progressService } from '@/services/progress.service';
-import { reportsService } from '@/services/reports.service';
-import type {
-  CompetencyEmployeeSkill,
-  DashboardResponse,
-  MyProgressResponse,
-  PersonalCompetencyResponse,
-} from '@/types/api.types';
+import { useLearnerPage } from '@/context/learner-data';
+import type { CompetencyEmployeeSkill } from '@/types/api.types';
 import { EmptyState, Skeleton } from '@/components/ui/primitives';
 
 interface DonutSegment {
@@ -305,32 +299,19 @@ function SkillColumnChart({
 
 export default function LearnerProgressPage() {
 
-  const [progress, setProgress] = useState<MyProgressResponse | null>(null);
-  const [dash, setDash] = useState<DashboardResponse | null>(null);
-  const [competency, setCompetency] =
-    useState<PersonalCompetencyResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { data, loading, failed, retry } = useLearnerPage('reports');
+  const { progress, dash, competency } = data ?? {};
 
-  useEffect(() => {
-    let active = true;
-    Promise.all([
-      progressService.getMyProgress(),
-      reportsService.getDashboard().catch(() => null),
-      reportsService.getMyCompetency().catch(() => null),
-    ])
-      .then(([progRes, dashRes, compRes]) => {
-        if (!active) return;
-        setProgress(progRes);
-        setDash(dashRes);
-        setCompetency(compRes);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  if (failed && !data) {
+    return (
+      <div role="alert" className="py-6 text-center text-sm">
+        Không thể tải tiến độ học tập.{' '}
+        <button type="button" className="cursor-pointer text-[var(--accent)] underline" onClick={retry}>
+          Thử lại
+        </button>
+      </div>
+    );
+  }
 
   if (loading) {
     return (
