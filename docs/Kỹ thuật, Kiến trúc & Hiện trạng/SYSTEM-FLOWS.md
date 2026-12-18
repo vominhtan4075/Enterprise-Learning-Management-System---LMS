@@ -300,7 +300,9 @@ flowchart LR
 
 Các ngưỡng năng lực theo cấp bậc hiện có: INTERN 60%, FRESHER 70%, JUNIOR 75%, SENIOR 85%, LEAD 90%. Chi tiết công thức tổng hợp điểm cần được xác nhận nghiệp vụ.
 
-## 10. Sơ đồ đối tượng / quan hệ dữ liệu
+## 10. Sơ đồ đối tượng / quan hệ dữ liệu (20 bảng)
+
+> Xem đầy đủ sơ đồ ERD chi tiết thuộc tính, 9 Enum và danh mục ràng buộc/chỉ mục tại [ERD.md](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/ERD.md).
 
 ```mermaid
 erDiagram
@@ -324,6 +326,9 @@ erDiagram
     USER ||--o{ NOTIFICATION : "nhận"
     USER ||--o{ FILE : "tải lên"
     FILE o|--o{ LESSON : "được dùng"
+    LESSON ||--o{ DOCUMENT_CHUNK : "nhúng vector RAG"
+    USER ||--o{ AI_CHAT_SESSION : "tạo phiên AI"
+    AI_CHAT_SESSION ||--o{ AI_CHAT_MESSAGE : "gồm tin nhắn"
 ```
 
 **Cách đọc cardinality:** `||` biểu thị đúng một; `o|` biểu thị không hoặc một; `o{` biểu thị không hoặc nhiều. Ví dụ, một khóa học có thể có nhiều học phần, một học phần có thể có tối đa một quiz, và một nhân viên có thể có nhiều enrollment. `PathCourse` thể hiện quan hệ nhiều-nhiều giữa `LearningPath` và `Course`; `stepOrder` xác định vị trí khóa học trong lộ trình.
@@ -341,8 +346,9 @@ erDiagram
 | `CompetencyMatrix` | Điểm năng lực theo người dùng và tên kỹ năng. |
 | `Notification` | Thông báo theo người dùng; hỗ trợ liên kết đối tượng và chống trùng. |
 | `HrmSyncLog` | Payload và kết quả từng bản ghi đồng bộ HRM. |
+| `DocumentChunk`, `AiChatSession`, `AiChatMessage` | Phân hệ AI Tutor (RAG): đoạn học liệu nhúng `pgvector(768)`, phiên hội thoại và tin nhắn kèm trích dẫn nguồn. |
 
-**Giới hạn mô hình:** trong Prisma schema hiện tại, `QuizAttempt.userId` và các trường tham chiếu trên `HrmSyncLog` là dữ liệu định danh nhưng không khai báo quan hệ Prisma/FK tới `User`/`LearningPath`. Vì vậy sơ đồ không nối quan hệ DB trực tiếp từ `User` tới `QuizAttempt`, dù `userId` dùng để gắn lượt thi với học viên ở tầng nghiệp vụ. Sơ đồ chỉ vẽ quan hệ nghiệp vụ của các đối tượng đó; không hàm ý DB đã có foreign key tương ứng.
+**Giới hạn mô hình:** trong Prisma schema hiện tại, `QuizAttempt.userId`, các trường tham chiếu trên `HrmSyncLog`, `DocumentChunk.courseId`/`moduleId` và `AiChatSession.courseId`/`lessonId` là dữ liệu định danh nhưng không khai báo quan hệ Prisma/FK cứng. Vì vậy sơ đồ không nối quan hệ DB trực tiếp từ `User` tới `QuizAttempt`, dù `userId` dùng để gắn lượt thi với học viên ở tầng nghiệp vụ. Sơ đồ chỉ vẽ quan hệ có khai báo trong Prisma; xem chi tiết tại [ERD.md](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/ERD.md).
 
 ## 11. Nguồn đối chiếu
 
