@@ -39,7 +39,7 @@ export const envValidationSchema = Joi.object({
 
   // AI Tutor (RAG – Google Gemini & pgvector)
   GEMINI_API_KEY: Joi.string().allow('').optional().default(''),
-  GEMINI_CHAT_MODEL: Joi.string().default('gemini-2.5-flash'),
+  GEMINI_CHAT_MODEL: Joi.string().default('gemini-3.5-flash-lite'),
   GEMINI_EMBEDDING_MODEL: Joi.string().default('gemini-embedding-001'),
   RAG_TOP_K: Joi.number().integer().min(1).max(15).default(5),
   RAG_MIN_SIMILARITY: Joi.number().min(0).max(1).default(0.45),
