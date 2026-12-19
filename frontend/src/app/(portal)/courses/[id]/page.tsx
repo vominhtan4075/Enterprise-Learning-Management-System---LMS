@@ -30,7 +30,6 @@ import {
   Menu,
   Pencil,
   PlayCircle,
-  Sparkles,
   Video,
   X,
 } from 'lucide-react';
@@ -38,6 +37,7 @@ import { useAuth } from '@/context/auth-context';
 import { useToast } from '@/context/toast-context';
 import { ApiError } from '@/lib/api-client';
 import { AiTutorDrawer } from '@/components/features/ai-tutor-drawer';
+import { AiTutorButton } from '@/components/features/ai-tutor-button';
 import {
   CONTENT_TYPE_LABELS,
   formatDateTime,
@@ -1311,17 +1311,11 @@ function ClassroomInner() {
       {/* Floating Quick Trigger & AI Tutor Slide-over Drawer (Learner Only) */}
       {isEmployee && course.state !== 'LOCKED' && (
         <>
-          {!aiDrawerOpen && (
-            <button
-              type="button"
-              onClick={() => setAiDrawerOpen(true)}
-              title="Mở trợ lý hỏi đáp học liệu NovaTech AI Tutor"
-              className="fixed bottom-[calc(3.125rem+var(--learner-nav,0px))] right-5 z-30 inline-flex items-center gap-2 rounded-full border border-[var(--accent-border)] bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-white shadow-lg transition-transform hover:scale-[1.02] hover:bg-[var(--accent-hover)] cursor-pointer"
-            >
-              <Sparkles className="h-3.5 w-3.5" strokeWidth={1.85} />
-              <span>Hỏi AI Tutor</span>
-            </button>
-          )}
+          <AiTutorButton
+            hidden={aiDrawerOpen}
+            aboveControls={Boolean(selectedLessonId)}
+            onOpen={() => setAiDrawerOpen(true)}
+          />
 
           <AiTutorDrawer
             open={aiDrawerOpen}

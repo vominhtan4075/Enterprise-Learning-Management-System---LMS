@@ -2,8 +2,8 @@ import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OnEvent } from '@nestjs/event-emitter';
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { join, resolve } from 'node:path';
 import { extractText } from 'unpdf';
 import { PrismaService } from '../prisma.service.js';
@@ -97,7 +97,7 @@ export class RagIngestionService {
     if (!this.geminiProvider.isConfigured()) {
       throw new BusinessException(
         ErrorCode.AI_SERVICE_UNAVAILABLE,
-        'Chưa cấu hình GEMINI_API_KEY nên chưa thể nhúng vector cho học liệu.',
+        'Dịch vụ AI chưa được kích hoạt để đồng bộ học liệu.',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }
@@ -262,7 +262,7 @@ export class RagIngestionService {
     if (!this.geminiProvider.isConfigured()) {
       throw new BusinessException(
         ErrorCode.AI_SERVICE_UNAVAILABLE,
-        'Chưa cấu hình GEMINI_API_KEY nên chưa thể chạy đồng bộ chỉ mục vector.',
+        'Dịch vụ AI chưa được kích hoạt để đồng bộ học liệu.',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }
@@ -283,17 +283,20 @@ export class RagIngestionService {
     });
 
     let indexedLessons = 0;
+    let skippedEmptyLessons = 0;
     let totalChunks = 0;
     let chunksEmbedded = 0;
     let skippedUnchanged = 0;
-    const errors: Array<{ lessonId: string; title: string; error: string }> = [];
+    const errors: Array<{ lessonId: string; title: string; error: string }> =
+      [];
 
     for (const les of lessons) {
       try {
         const res = await this.indexLesson(les.id, {
           force: Boolean(dto.force),
         });
-        indexedLessons++;
+        if (res.totalChunks === 0) skippedEmptyLessons++;
+        else indexedLessons++;
         totalChunks += res.totalChunks;
         chunksEmbedded += res.chunksIndexed;
         skippedUnchanged += res.skippedUnchanged;
@@ -315,6 +318,7 @@ export class RagIngestionService {
     return {
       totalLessons: lessons.length,
       indexedLessons,
+      skippedEmptyLessons,
       totalChunks,
       chunksEmbedded,
       skippedUnchanged,
@@ -330,12 +334,17 @@ export class RagIngestionService {
       return;
     }
 
-    try {
-      await this.indexLesson(event.lessonId);
-    } catch (err) {
-      this.logger.warn(
-        `Auto-index skipped for lesson=${event.lessonId}: ${(err as Error).message}`,
-      );
+    // Retry background sync only. Read the latest lesson again on each attempt.
+    for (const waitMs of [0, 1000, 4000]) {
+      if (waitMs) await delay(waitMs);
+      try {
+        await this.indexLesson(event.lessonId);
+        return;
+      } catch (err) {
+        this.logger.warn(
+          `Cannot sync lesson=${event.lessonId}: ${(err as Error).message}`,
+        );
+      }
     }
   }
 
@@ -374,19 +383,21 @@ export class RagIngestionService {
     if (lesson.contentType === ContentType.PDF) {
       if (lesson.file?.storageKey) {
         const filePath = join(this.uploadDir, lesson.file.storageKey);
-        if (existsSync(filePath)) {
-          try {
-            const buffer = await readFile(filePath);
-            const extracted = await extractText(new Uint8Array(buffer), {
-              mergePages: false,
-            });
-            const pdfChunks = chunkPdfPages(extracted.text);
-            if (pdfChunks.length > 0) {
-              return pdfChunks;
-            }
-          } catch (err) {
-            this.logger.warn(
-              `PDF text extraction failed for lesson=${lesson.id}, falling back to contentText/metadata: ${(err as Error).message}`,
+        try {
+          const buffer = await readFile(filePath);
+          const extracted = await extractText(new Uint8Array(buffer), {
+            mergePages: false,
+          });
+          const pdfChunks = chunkPdfPages(extracted.text);
+          if (pdfChunks.length > 0) return pdfChunks;
+        } catch (err) {
+          this.logger.warn(
+            `PDF text extraction failed for lesson=${lesson.id}: ${(err as Error).message}`,
+          );
+          // Missing/unreadable files must not erase a valid index as if the PDF were empty.
+          if (!lesson.contentText?.trim()) {
+            throw new Error(
+              'Không thể đọc tài liệu PDF. Vui lòng kiểm tra lại tệp đính kèm.',
             );
           }
         }
@@ -397,23 +408,15 @@ export class RagIngestionService {
       }
     }
 
-    if (lesson.contentType === ContentType.VIDEO && lesson.contentText?.trim()) {
+    if (
+      lesson.contentType === ContentType.VIDEO &&
+      lesson.contentText?.trim()
+    ) {
       return chunkMarkdownText(lesson.contentText);
     }
 
-    // Fallback tóm tắt metadata bài học (áp dụng cho bài học VIDEO chưa có transcript hoặc PDF mẫu chưa tải tệp vật lý)
-    const fallbackSummary = [
-      `# ${lesson.title}`,
-      `Bài học thuộc học phần "${lesson.module.title}" trong khóa học "${lesson.module.course.title}".`,
-      lesson.module.description ? `Mô tả học phần: ${lesson.module.description}` : '',
-      lesson.module.course.description
-        ? `Tổng quan khóa học: ${lesson.module.course.description}`
-        : '',
-    ]
-      .filter(Boolean)
-      .join('\n\n');
-
-    return chunkMarkdownText(fallbackSummary);
+    // Titles and descriptions alone are not evidence for an answer.
+    return [];
   }
 
   private buildContextualDocumentText(

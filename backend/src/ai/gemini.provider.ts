@@ -48,7 +48,8 @@ export class GeminiProvider {
   constructor(private readonly configService: ConfigService) {
     this.apiKey = (this.configService.get<string>('GEMINI_API_KEY') ?? '').trim();
     this.chatModel =
-      this.configService.get<string>('GEMINI_CHAT_MODEL') ?? 'gemini-2.5-flash';
+      this.configService.get<string>('GEMINI_CHAT_MODEL') ??
+      'gemini-3.5-flash-lite';
     this.embeddingModel =
       this.configService.get<string>('GEMINI_EMBEDDING_MODEL') ??
       'gemini-embedding-001';
@@ -71,7 +72,7 @@ export class GeminiProvider {
     if (!this.isConfigured()) {
       throw new BusinessException(
         ErrorCode.AI_SERVICE_UNAVAILABLE,
-        'Trợ lý AI Tutor chưa được cấu hình khóa GEMINI_API_KEY trên máy chủ.',
+        'Trợ lý học tập chưa được kích hoạt. Vui lòng liên hệ quản trị viên.',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }

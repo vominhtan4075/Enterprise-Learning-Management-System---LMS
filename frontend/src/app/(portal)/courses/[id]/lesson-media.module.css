@@ -9,7 +9,7 @@
 .video,
 .pdf {
   /* Leave the lesson controls and floating tutor below the viewing area. */
-  --bottom-space: 6rem;
+  --bottom-space: 6.75rem;
   --available: calc(100dvh - var(--media-top, 16rem) - var(--learner-nav, 0px) - var(--bottom-space));
   /* On short screens allow the title to scroll away before shrinking further. */
   --frame-height: max(8rem, var(--available));

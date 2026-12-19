@@ -26,7 +26,6 @@ interface RawVectorSearchRow {
   moduleTitle: string;
   courseTitle: string;
   similarity: number | string;
-  boostedScore: number | string;
 }
 
 @Injectable()
@@ -47,6 +46,27 @@ export class RagRetrievalService {
       this.configService.get<number>('RAG_MIN_SIMILARITY') ?? 0.45;
   }
 
+  private searchableChunks(allowedLessonIds: string[]) {
+    return Prisma.sql`
+        FROM "document_chunks" dc
+        INNER JOIN "lessons" l ON l."id" = dc."lesson_id" AND l."deleted_at" IS NULL
+        INNER JOIN "modules" m ON m."id" = l."module_id" AND m."deleted_at" IS NULL
+        INNER JOIN "courses" c ON c."id" = m."course_id" AND c."deleted_at" IS NULL AND c."is_published"
+        WHERE dc."embedding" IS NOT NULL
+          AND dc."module_id" = m."id" AND dc."course_id" = c."id"
+          AND dc."lesson_id" = ANY(${allowedLessonIds}::text[])`;
+  }
+
+  async getIndexStats(allowedLessonIds: string[]) {
+    const [counts] = await this.prisma.$queryRaw<
+      Array<{ lessons: number; chunks: number }>
+    >(
+      Prisma.sql`SELECT COUNT(DISTINCT dc.lesson_id)::int AS lessons, COUNT(*)::int AS chunks
+        ${this.searchableChunks(allowedLessonIds)}`,
+    );
+    return counts;
+  }
+
   /**
    * Truy xuất Top-K đoạn học liệu liên quan nhất tới câu hỏi,
    * đảm bảo lọc cứng quyền truy cập theo RBAC & khóa tuần tự BR-02 trước khi tìm kiếm vector.
@@ -60,6 +80,8 @@ export class RagRetrievalService {
     },
   ): Promise<{
     allowedLessonCount: number;
+    hasIndexedContent: boolean;
+    allowedLessonIds: string[];
     chunks: RetrievedSourceChunk[];
   }> {
     const allowedLessonIds = await this.resolveAllowedLessonIds(actor, {
@@ -67,17 +89,26 @@ export class RagRetrievalService {
       lessonId: params.lessonId,
     });
 
-    if (allowedLessonIds.length === 0) {
+    // Avoid sending a question to the embedding service for an empty scope.
+    const scopeSql = this.searchableChunks(allowedLessonIds);
+    const hasIndex =
+      allowedLessonIds.length > 0 &&
+      (
+        await this.prisma.$queryRaw<Array<{ found: number }>>(
+          Prisma.sql`SELECT 1 AS found ${scopeSql} LIMIT 1`,
+        )
+      ).length > 0;
+    if (!hasIndex) {
       return {
-        allowedLessonCount: 0,
+        allowedLessonCount: allowedLessonIds.length,
+        hasIndexedContent: false,
+        allowedLessonIds,
         chunks: [],
       };
     }
 
     const queryVector = await this.getOrEmbedQueryVector(params.question);
     const vecLiteral = toPgVectorLiteral(queryVector);
-    const currentLessonId = params.lessonId?.trim() || null;
-    const currentCourseId = params.courseId?.trim() || null;
 
     const rows = await this.prisma.$queryRaw<RawVectorSearchRow[]>(
       Prisma.sql`
@@ -92,19 +123,9 @@ export class RagRetrievalService {
           l."title"            AS "lessonTitle",
           m."title"            AS "moduleTitle",
           c."title"            AS "courseTitle",
-          (1 - (dc."embedding" <=> ${vecLiteral}::vector)) AS "similarity",
-          (
-            (1 - (dc."embedding" <=> ${vecLiteral}::vector))
-            + CASE WHEN ${currentLessonId}::text IS NOT NULL AND dc."lesson_id" = ${currentLessonId}::text THEN 0.08 ELSE 0 END
-            + CASE WHEN ${currentCourseId}::text IS NOT NULL AND dc."course_id" = ${currentCourseId}::text THEN 0.04 ELSE 0 END
-          ) AS "boostedScore"
-        FROM "document_chunks" dc
-        INNER JOIN "lessons" l ON l."id" = dc."lesson_id" AND l."deleted_at" IS NULL
-        INNER JOIN "modules" m ON m."id" = dc."module_id" AND m."deleted_at" IS NULL
-        INNER JOIN "courses" c ON c."id" = dc."course_id" AND c."deleted_at" IS NULL
-        WHERE dc."embedding" IS NOT NULL
-          AND dc."lesson_id" = ANY(${allowedLessonIds}::text[])
-        ORDER BY "boostedScore" DESC
+          (1 - (dc."embedding" <=> ${vecLiteral}::vector)) AS "similarity"
+        ${scopeSql}
+        ORDER BY "similarity" DESC
         LIMIT ${this.topK}
       `,
     );
@@ -122,12 +143,16 @@ export class RagRetrievalService {
         heading: r.heading,
         content: r.content,
         similarity: Number(r.similarity),
-        boostedScore: Number(r.boostedScore),
       }))
-      .filter((c) => Number.isFinite(c.similarity) && c.similarity >= this.minSimilarity);
+      .filter(
+        (c) =>
+          Number.isFinite(c.similarity) && c.similarity >= this.minSimilarity,
+      );
 
     return {
       allowedLessonCount: allowedLessonIds.length,
+      hasIndexedContent: true,
+      allowedLessonIds,
       chunks,
     };
   }
@@ -171,13 +196,17 @@ export class RagRetrievalService {
       }
     }
 
-    const { merged } = await this.accessService.getUserUnlockSnapshot(
-      actor.id,
-    );
     const unlockedLessonIds: string[] = [];
-    for (const [id, info] of merged.lessons.entries()) {
-      if (info.state === 'UNLOCKED' || info.state === 'COMPLETED') {
-        unlockedLessonIds.push(id);
+    if (lessonId) {
+      unlockedLessonIds.push(lessonId);
+    } else {
+      const { merged } = await this.accessService.getUserUnlockSnapshot(
+        actor.id,
+      );
+      for (const [id, info] of merged.lessons.entries()) {
+        if (info.state === 'UNLOCKED' || info.state === 'COMPLETED') {
+          unlockedLessonIds.push(id);
+        }
       }
     }
 
@@ -185,16 +214,12 @@ export class RagRetrievalService {
       return [];
     }
 
-    if (!courseId) {
-      return unlockedLessonIds;
-    }
-
     const courseScoped = await this.prisma.lesson.findMany({
       where: {
         id: { in: unlockedLessonIds },
         deletedAt: null,
         module: {
-          courseId,
+          ...(courseId ? { courseId } : {}),
           deletedAt: null,
           course: { deletedAt: null, isPublished: true },
         },
@@ -202,6 +227,13 @@ export class RagRetrievalService {
       select: { id: true },
     });
 
+    if (lessonId && !courseScoped.length) {
+      throw new BusinessException(
+        ErrorCode.BAD_REQUEST,
+        'Bài học không thuộc khóa học đã chọn hoặc không còn khả dụng.',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
     return courseScoped.map((l) => l.id);
   }
 
