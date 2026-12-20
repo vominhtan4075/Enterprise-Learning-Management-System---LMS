@@ -8,7 +8,7 @@
 | Ngày lập | 10/12/2026 (Cập nhật đồng bộ mã nguồn: 18/12/2026 @ `6c3b09c`, sau PR #64–#77) |
 | Mã dự án | DT02 |
 | Trạng thái | Bản cập nhật theo mã nguồn hiện hành; các điểm mở tại Mục 9 cần PO xác nhận |
-| Căn cứ | Mã nguồn frontend/backend, Prisma schema (20 bảng), `backend/guideAPI.md`, CI/CD workflows, 188 unit tests và E2E Playwright |
+| Căn cứ | Mã nguồn frontend/backend, Prisma schema (20 bảng), `backend/guideAPI.md`, CI/CD workflows, 202 unit tests và E2E Playwright |
 
 ## 1. Giới thiệu
 
@@ -226,7 +226,7 @@ Giao diện cần:
 | NFR-006 — Khả năng quan sát | Backend phải ghi log có request ID; healthcheck báo trạng thái kết nối PostgreSQL/Redis. |
 | NFR-007 — Khả năng tương thích API | API phải trả lỗi có cấu trúc và hỗ trợ phân trang/lọc cho các danh sách lớn theo hợp đồng hiện hành. |
 | NFR-008 — Giới hạn tải tệp | Tệp PDF tải lên không vượt quá 20 MB và phải được xác minh định dạng ở backend. |
-| NFR-009 — Kiểm thử | CI hiện chạy lint/build frontend, lint/build/unit test backend (**188/188 unit tests pass** trên 17 suites sau PR #70), migration/seed và E2E hồi quy Playwright (**18/18 pass**) với PostgreSQL/Redis. |
+| NFR-009 — Kiểm thử | CI hiện chạy lint/build frontend, lint/build/unit test backend (**202/202 unit tests pass** trên 17 suites sau PR #82), migration/seed và E2E hồi quy Playwright (**18/18 pass**) với PostgreSQL/Redis. |
 | NFR-010 — Triển khai | Hệ thống chạy bằng Docker Compose; Staging định tuyến frontend/API qua Nginx reverse proxy và có luồng CD tự động triển khai lên Azure VM kèm kiểm tra HTTPS redirect, `/nginx-health` và Swagger (PR #68, #75, #76). |
 | NFR-011 — Hiệu năng và độ sẵn sàng | Tài liệu tổng quan yêu cầu hỗ trợ ít nhất **150 tài khoản truy cập đồng thời**. Chưa có ngưỡng thời gian phản hồi/tỷ lệ lỗi, workload kiểm thử, uptime, RPO/RTO hoặc chính sách backup được phê duyệt; chưa thấy load-test chứng minh mức 150 đồng thời. Đây là mục tiêu được ghi trong tài liệu, chưa phải năng lực đã xác nhận. |
 | NFR-012 — Khả năng sử dụng | Giao diện phải phân biệt khu vực học viên và vận hành, cung cấp trạng thái thao tác rõ ràng và điều hướng phù hợp quyền người dùng. |

@@ -39,7 +39,7 @@ Không phải mọi mục dưới đây đều là lỗi production; một số 
 ### Đã có nền tảng trong repository
 
 - Các luồng cốt lõi về xác thực, nội dung, quiz (gồm phiên thi `start` & khôi phục timer F5), lộ trình, enrollment, tiến độ, báo cáo, competency, Mock HRM và AI Tutor (RAG + pgvector).
-- Unit tests (`188/188` pass, 17 suites @ `3e91516` / `171fab8`, sau PR #70 & #71) ở các service chính và `18/18` E2E có API thật.
+- Unit tests (`202/202` pass, 17 suites @ `3ffd00d`, sau PR #82) ở các service chính và `18/18` E2E có API thật.
 - Đã merge PR #70 (`a0a6374`: cố định thứ tự câu hỏi Quiz bằng UUID v7 `ST-01`, điểm chuẩn động `CF-03`, chuẩn hóa `overallAvgScore` `CF-02`, đồng bộ `backend/guideAPI.md` `CF-05`) và PR #71 (`3e91516`: sửa 4 lỗi Frontend `BUG-FE-01..04`).
 - Seed kiểm tra số lượng 100 users, 20 courses, 5 learning paths và 230 questions; các ngưỡng số lượng này có trong mã seed, nhưng không thay cho xác nhận chất lượng nội dung hoặc load test 150 người đồng thời.
 - Docker Compose local/staging, CI workflow và tài liệu BA gồm SRS, Use Case, AC, Business Rules, BPMN, Glossary và Traceability Matrix.
