@@ -143,7 +143,7 @@ Mỗi thành viên phụ trách một mảng test; phần sửa lỗi do đúng 
 
 # **6.1 Tình trạng hiện tại sau đợt thực thi**
 
-· Backend unit: **188/188 test pass** (`develop` @ `3e91516`, sau PR #70 & #71), 17 suites pass.
+· Backend unit: **202/202 test pass** (`develop` @ `3ffd00d`, sau PR #82 mở rộng `ai.service.spec.ts`), 17 suites pass.
 · Backend typecheck và lint: **pass**.
 · Frontend build và typecheck: **pass**; lint có 3 cảnh báo unused variables, không có lỗi.
 · Playwright: **18/18 pass** theo suite tuần 3–5.

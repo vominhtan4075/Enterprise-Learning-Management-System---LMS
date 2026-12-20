@@ -457,7 +457,7 @@ hoặc kiểm thử UAT. Mã `LMS-TC-xx` trong tài liệu này độc lập v�
 
 | Nhóm | Lệnh/phạm vi | Kết quả |
 |---|---|---|
-| Backend unit | `cd backend && npm run test:unit -- --runInBand` | **Pass:** 17 suites, 188 tests (`develop` @ `3e91516`, sau PR #70 & #71). |
+| Backend unit | `cd backend && npm run test:unit -- --runInBand` | **Pass:** 17 suites, 202 tests (`develop` @ `3ffd00d`, sau PR #82). |
 | Backend typecheck/lint | `cd backend && npm run typecheck`; `npm run lint` | **Pass.** |
 | Frontend build/typecheck | `cd frontend && npm run build`; `npm run typecheck` | **Pass.** Đã xóa riêng route types sinh tự động cũ trong `.next/dev/types` (timestamp 19/11/2026), sau đó build tạo đủ 20 routes và typecheck thành công. |
 | Frontend lint | `cd frontend && npm run lint` | **Pass có cảnh báo:** 0 lỗi, 3 cảnh báo unused variables có sẵn. |
