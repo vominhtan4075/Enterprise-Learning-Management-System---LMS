@@ -1,4 +1,5 @@
 import Joi from 'joi';
+import { randomBytes } from 'node:crypto';
 
 export const envValidationSchema = Joi.object({
   NODE_ENV: Joi.string()
@@ -9,9 +10,10 @@ export const envValidationSchema = Joi.object({
   REDIS_URL: Joi.string().default('redis://localhost:6379'),
 
   // Auth & Security – nếu NODE_ENV=production thì bắt buộc cấu hình, còn dev/test/CI có default
-  JWT_SECRET: Joi.string()
-    .min(16)
-    .default('novatech-lms-super-secret-jwt-key-2026-dev-32chars'),
+  JWT_SECRET: Joi.string().min(32).required().when('NODE_ENV', {
+    is: 'production',
+    otherwise: Joi.string().min(16).optional().default(() => randomBytes(32).toString('hex')),
+  }),
   JWT_EXPIRES_IN: Joi.string().default('45m'),
   BCRYPT_ROUNDS: Joi.number().integer().min(4).max(15).default(10),
 
