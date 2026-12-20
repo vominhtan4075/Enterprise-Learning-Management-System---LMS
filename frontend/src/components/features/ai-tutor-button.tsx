@@ -71,11 +71,10 @@ export function AiTutorButton({
     setPosition(null);
   }
 
-  if (hidden) return null;
-
   return (
     <button
       type="button"
+      hidden={hidden}
       aria-label="Hỏi AI Tutor"
       aria-haspopup="dialog"
       aria-keyshortcuts="ArrowLeft ArrowRight"

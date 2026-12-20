@@ -9,8 +9,8 @@ import type {
 } from '@/types/api.types';
 
 export const aiService = {
-  getStatus(): Promise<AiStatusResponse> {
-    return apiGet<AiStatusResponse>('/ai/status');
+  getStatus(scope: { courseId: string; lessonId?: string }): Promise<AiStatusResponse> {
+    return apiGet<AiStatusResponse>('/ai/status', scope);
   },
 
   ask(payload: AskAiPayload): Promise<AskAiResponse> {

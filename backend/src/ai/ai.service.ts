@@ -21,6 +21,14 @@ import type {
   QueryAiSessionsDto,
 } from './dto/ai-chat.dto.js';
 
+// Keep older greetings consistent without rewriting stored messages or quoted material.
+function formatAssistantGreeting(text: string): string {
+  return text.replace(
+    /^(\s*(?:Xin\s+)?(?:chào bạn[,!.]?\s+)?tôi là\s+)(?:\*\*)?NovaTech AI(?: Tutor)?\b(?:\*\*)?/iu,
+    '$1**NovaTech AI**',
+  );
+}
+
 export interface AiCitationDto {
   index: number;
   courseId: string;
@@ -159,6 +167,7 @@ export class AiService {
         systemInstruction: NOVATECH_AI_TUTOR_SYSTEM_PROMPT,
         contents,
       });
+      answer = formatAssistantGreeting(answer);
 
       // Gemini may group references, e.g. [Nguồn 1, 3].
       const used = new Set<number>();
@@ -298,7 +307,14 @@ export class AiService {
       },
     );
     this.assertHistoryAccess(session.messages, allowed);
-    return session;
+    return {
+      ...session,
+      messages: session.messages.map((message) =>
+        message.role === ChatRole.ASSISTANT
+          ? { ...message, content: formatAssistantGreeting(message.content) }
+          : message,
+      ),
+    };
   }
 
   async deleteSession(sessionId: string, actor: AuthenticatedUser) {
@@ -373,7 +389,13 @@ export class AiService {
     this.assertHistoryAccess(recent, allowedLessonIds);
     return recent.reverse().map((m) => ({
       role: m.role === ChatRole.ASSISTANT ? 'model' : 'user',
-      parts: [{ text: m.content }],
+      parts: [
+        {
+          text: m.role === ChatRole.ASSISTANT
+            ? formatAssistantGreeting(m.content)
+            : m.content,
+        },
+      ],
     }));
   }
 

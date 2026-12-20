@@ -1318,18 +1318,13 @@ function ClassroomInner() {
           />
 
           <AiTutorDrawer
+            key={course.id}
             open={aiDrawerOpen}
             onClose={() => setAiDrawerOpen(false)}
             courseId={course.id}
             courseTitle={course.title}
-            lessonId={
-              !selectedQuizId && !lessonError ? selectedLessonId : null
-            }
-            lessonTitle={
-              !selectedQuizId && !lessonError
-                ? (lessonDetail?.title ?? null)
-                : null
-            }
+            lessonId={!selectedQuizId && !lessonError ? selectedLessonId : null}
+            lessons={allLessons}
             onSelectLesson={selectLesson}
           />
         </>
