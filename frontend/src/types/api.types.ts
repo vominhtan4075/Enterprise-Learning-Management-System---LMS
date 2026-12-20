@@ -69,8 +69,14 @@ export interface AuthUser {
   createdAt?: string;
 }
 
+export interface LoginSession {
+  id: string;
+  expiresAt: number;
+}
+
 export interface LoginResponse {
   accessToken: string;
+  session: LoginSession;
   tokenType?: string;
   expiresIn?: number | string;
   user: AuthUser;
