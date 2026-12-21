@@ -22,6 +22,10 @@ import { Public } from '../common/decorators/public.decorator.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
 
+// Playwright runs all suites and retries from one IP on its own test server.
+const LOGIN_LIMIT_PER_MINUTE =
+  process.env.NODE_ENV === 'test' && process.env.LMS_E2E === 'true' ? 30 : 10;
+
 const COOKIE_NAME = 'lms_refresh';
 const COOKIE_OPTIONS: CookieOptions = {
   path: '/api/v1/auth',
@@ -57,7 +61,7 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Public()
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Throttle({ default: { limit: LOGIN_LIMIT_PER_MINUTE, ttl: 60_000 } })
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({

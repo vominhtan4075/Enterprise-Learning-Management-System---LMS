@@ -28,7 +28,7 @@ test.describe('Corporate LMS E2E - Hồi quy Toàn diện & Nghiệm thu Tuần 
   let fresherToken = '';
 
   test.beforeAll(async () => {
-    // Chỉ dùng đúng 2 lượt /auth/login cho cả suite (cộng 8 lượt ở 3 file trước = 10/10 giới hạn throttle)
+    // Dùng chung hai phiên đăng nhập cho các bài kiểm thử tuần 5.
     const api = await playwrightRequest.newContext({ baseURL: BACKEND_URL });
 
     try {
