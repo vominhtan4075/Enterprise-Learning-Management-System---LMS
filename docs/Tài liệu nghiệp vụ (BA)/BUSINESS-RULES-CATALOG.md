@@ -67,12 +67,12 @@ Catalog ghi lại quy tắc nghiệp vụ đang được thực thi trong reposi
 
 > **Lưu ý cấu hình & đối chiếu số liệu (`924c455`):** Các biến `COMPETENCY_PROFICIENT_MIN` và `COMPETENCY_ADVANCED_MIN` đã được gỡ bỏ khỏi `env.validation.ts` (đóng `GAP-06`); logic phân loại dùng trực tiếp `POSITION_REQUIRED_SCORES` và công thức trong `competency.constants.ts`. Ngoài ra, lưu ý phân biệt: **Ma trận Năng lực** tính theo điểm cao nhất của mỗi học viên (`Learner Best-score`), còn **Báo cáo Điểm Quiz** (`/reports/quiz-scores`) thống kê trung bình và tỷ lệ đạt theo từng lượt thi (`Attempt-based`).
 
-### 5.3 Phiên đăng nhập & Trợ lý AI Tutor (Cập nhật 15/12/2026)
+### 5.3 Phiên đăng nhập & Trợ lý AI Tutor (Cập nhật 20/12/2026)
 
 | ID | Quy tắc | Giá trị/điều kiện hiện tại | Trạng thái và ghi chú |
 |---|---|---|---|
 | BRC-24 | Thời hạn phiên JWT và cơ chế lưu trữ phía client. | **Đã chốt `JWT_EXPIRES_IN=45m`** và Frontend lưu token tại `sessionStorage` (commit `14a0364`); khi logout đưa `jti` vào Redis denylist theo đúng TTL. | **Đã đóng (`BUG-OPS-02`, PR #68 @ `924c455`):** Đã đồng bộ `JWT_EXPIRES_IN=45m` trên cả Local, Staging (`docker-compose.staging.yml`) và CI. |
-| BRC-25 | Phạm vi truy vấn và giới hạn tần suất Trợ lý AI Tutor (RAG). | Chỉ `EMPLOYEE` được gọi `/api/v1/ai/chat` (không bật trên dashboard quản lý); truy vấn `DocumentChunk` (`pgvector`) lọc theo bài học đã ghi danh và mở khóa; giới hạn **15 câu hỏi / 60 giây / userId** qua Redis (`429 AI_RATE_LIMIT_EXCEEDED`). | **Đã triển khai** (PR #64–#66); **đã chốt** là mục bổ sung ngoài 44 ca UAT MVP đợt này (`N/A`). |
+| BRC-25 | Phạm vi truy vấn, xác minh trích dẫn và giới hạn tần suất Trợ lý AI Tutor (RAG). | Chỉ `EMPLOYEE` được gọi `/api/v1/ai/status` (nhận `?courseId=&lessonId=` trả `state`/`ready`), `/api/v1/ai/chat` và `/api/v1/ai/sessions` (không bật trên dashboard quản lý); truy vấn `DocumentChunk` (`pgvector`, model chat mặc định `gemini-3.5-flash-lite`) lọc theo bài học đã ghi danh và mở khóa; cô lập phạm vi phiên, xác minh lại quyền truy cập `citations` lịch sử (`403 AUTH_FORBIDDEN`) và xác minh trích dẫn `[Nguồn X]`; giới hạn **15 câu hỏi / 60 giây / userId** qua sliding-window Lua script trên Redis (`429 AI_RATE_LIMIT_EXCEEDED`, hoặc `503 AI_SERVICE_UNAVAILABLE` nếu Redis gián đoạn). | **Đã triển khai** (PR #64–#66, nâng cấp PR #82 @ `3ffd00d`); **đã chốt** là mục bổ sung ngoài 44 ca UAT MVP đợt này (`N/A`). |
 
 ## 6. Các quyết định cần chủ sở hữu nghiệp vụ chốt
 
