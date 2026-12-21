@@ -4,39 +4,27 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link, { useLinkStatus } from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  Award,
   BarChart2,
-  BarChart3,
   Bell,
   BookOpen,
   CheckCheck,
   ChevronDown,
-  ClipboardCheck,
-  Compass,
-  GraduationCap,
-  History,
   House,
-  LayoutDashboard,
   LogOut,
   Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
-  RefreshCw,
+  Pin,
+  PinOff,
   UserCircle2,
-  Users,
   X,
 } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
-import {
-  getNavItemsForRole,
-  getWorkspaceTheme,
-  type NavItemConfig,
-} from '@/lib/rbac';
+import { getNavItemsForRole, getWorkspaceTheme } from '@/lib/rbac';
 import { POSITION_LABELS, ROLE_LABELS, formatDateTime } from '@/lib/formatters';
 import { notificationsService } from '@/services/notifications.service';
 import { quizzesService } from '@/services/quizzes.service';
 import type { NotificationItem } from '@/types/api.types';
-import { Badge } from '@/components/ui/primitives';
+import { NavIcon, StaffHeaderContext } from '@/components/ui/primitives';
+import { ActionMenu } from '@/components/ui/action-menu';
 import { BrandLogo } from '@/components/ui/brand-logo';
 
 function getUserInitials(fullName?: string | null): string {
@@ -47,36 +35,6 @@ function getUserInitials(fullName?: string | null): string {
   const prev = parts[parts.length - 2][0] ?? '';
   const last = parts[parts.length - 1][0] ?? '';
   return `${prev}${last}`.toUpperCase();
-}
-
-function renderNavIcon(icon: NavItemConfig['icon']) {
-  const cls = 'h-4 w-4 shrink-0';
-  switch (icon) {
-    case 'dashboard':
-      return <LayoutDashboard className={cls} strokeWidth={1.75} />;
-    case 'my-learning':
-      return <GraduationCap className={cls} strokeWidth={1.75} />;
-    case 'paths':
-      return <Compass className={cls} strokeWidth={1.75} />;
-    case 'courses':
-      return <BookOpen className={cls} strokeWidth={1.75} />;
-    case 'enrollments':
-      return <ClipboardCheck className={cls} strokeWidth={1.75} />;
-    case 'competency':
-      return <Award className={cls} strokeWidth={1.75} />;
-    case 'reports':
-      return <BarChart3 className={cls} strokeWidth={1.75} />;
-    case 'hrm':
-      return <RefreshCw className={cls} strokeWidth={1.75} />;
-    case 'users':
-      return <Users className={cls} strokeWidth={1.75} />;
-    case 'audit-logs':
-      return <History className={cls} strokeWidth={1.75} />;
-    case 'notifications':
-      return <Bell className={cls} strokeWidth={1.75} />;
-    case 'profile':
-      return <UserCircle2 className={cls} strokeWidth={1.75} />;
-  }
 }
 
 const EMPLOYEE_HEADER_TABS = [
@@ -124,7 +82,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
 
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarPinned, setSidebarPinned] = useState(false);
+  const [headerTarget, setHeaderTarget] = useState<HTMLDivElement | null>(null);
+  const [inlineActions, setInlineActions] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -163,29 +123,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [loadNotifications]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      try {
-        if (window.localStorage.getItem('lms_sidebar_collapsed') === '1') {
-          setSidebarCollapsed(true);
-        }
-      } catch {
-        // ignore storage errors
-      }
-    }, 0);
-    return () => window.clearTimeout(timer);
+    const mobile = window.matchMedia('(max-width: 767px)');
+    const syncWidth = () => setInlineActions(mobile.matches);
+    syncWidth();
+    mobile.addEventListener('change', syncWidth);
+    return () => mobile.removeEventListener('change', syncWidth);
   }, []);
-
-  const toggleSidebarCollapsed = () => {
-    setSidebarCollapsed((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem('lms_sidebar_collapsed', next ? '1' : '0');
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
-  };
 
   useEffect(() => {
     const onClickOutside = (e: MouseEvent) => {
@@ -269,7 +212,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         className={`relative flex items-center justify-center transition-colors cursor-pointer ${
           isEmployee
             ? 'h-9 w-9 rounded-full text-[#15221C] hover:bg-[#F3F6F2]'
-            : 'h-9 w-9 rounded-md border border-[var(--border-default)] bg-white text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
+            : 'size-10 rounded text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] sm:size-8'
         }`}
         aria-label="Thông báo"
       >
@@ -289,7 +232,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </button>
 
       {notifOpen && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-lg border border-[var(--border-default)] bg-white z-50 shadow-sm">
+        <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] sm:w-96 rounded-lg border border-[var(--border-default)] bg-white z-50 shadow-sm">
           <div className="flex items-center justify-between border-b border-[var(--border-default)] px-4 py-3">
             <span className="text-sm font-semibold text-[var(--text-primary)]">
               Thông báo ({unreadCount} chưa đọc)
@@ -316,8 +259,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   key={n.id}
                   type="button"
                   onClick={() => handleOpenNotification(n)}
-                  className={`w-full px-4 py-3 text-left transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer ${!n.readAt ? 'bg-[var(--bg-subtle)]/65' : ''
-                    }`}
+                  className={`w-full px-4 py-3 text-left transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer ${
+                    !n.readAt ? 'bg-[var(--bg-subtle)]/65' : ''
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <p className="text-xs font-semibold text-[var(--text-primary)]">
@@ -354,6 +298,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // ===========================================================================
   // 1. EMPLOYEE LAYOUT: NO SIDEBAR — TOP HORIZONTAL TAB HEADER (nova / learn)
   // ===========================================================================
+  if (!user) return null;
+
   if (isEmployee) {
     const initials = getUserInitials(user.fullName);
     const userSubLabel =
@@ -522,99 +468,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     pathname === href ||
     (href !== '/dashboard' && pathname.startsWith(`${href}/`));
 
-  const mainItems = navItems.filter((i) => i.section === 'main');
-  const mgmtItems = navItems.filter((i) => i.section === 'management');
-  const accountItems = navItems.filter((i) => i.section === 'account');
+  const sections = [
+    { key: 'main', label: 'Không gian chính' },
+    { key: 'management', label: 'Quản trị & Báo cáo' },
+  ];
+  const accountItems = navItems.filter((item) => item.section === 'account');
 
-  const renderSidebarItem = (item: NavItemConfig, collapsed: boolean) => {
-    const active = isNavActive(item.href);
-    const hasUnreadBadge = item.icon === 'notifications' && unreadCount > 0;
-
-    if (collapsed) {
-      return (
-        <Link
-          key={item.href}
-          href={item.href}
-          title={item.label}
-          aria-label={item.label}
-          className={`relative mx-auto flex h-10 w-10 items-center justify-center rounded-md transition-colors ${
-            active
-              ? 'bg-[var(--accent)] text-white'
-              : 'text-[var(--text-secondary)] hover:bg-white/70 hover:text-[var(--text-primary)]'
-          }`}
-        >
-          {renderNavIcon(item.icon)}
-          {hasUnreadBadge && (
-            <span
-              className={`absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#D97706] ring-2 ${
-                active ? 'ring-[var(--accent)]' : 'ring-[var(--bg-sidebar)]'
-              }`}
-            />
-          )}
-        </Link>
-      );
-    }
-
-    return (
-      <Link
-        key={item.href}
-        href={item.href}
-        className={`flex items-center justify-between rounded-md px-2.5 py-1.5 text-[13.5px] font-medium transition-colors ${
-          active
-            ? 'bg-[var(--accent)] text-white'
-            : 'text-[var(--text-secondary)] hover:bg-white/70 hover:text-[var(--text-primary)]'
-        }`}
-      >
-        <span className="flex items-center gap-2 truncate">
-          {renderNavIcon(item.icon)}
-          <span className="truncate">{item.label}</span>
-        </span>
-        {hasUnreadBadge && (
-          <span
-            className={`rounded px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
-              active
-                ? 'bg-white/20 text-white'
-                : 'bg-[var(--accent)] text-white'
-            }`}
-          >
-            {unreadCount > 99 ? '99+' : unreadCount}
-          </span>
-        )}
-      </Link>
-    );
-  };
-
-  const renderSidebarContent = (collapsed: boolean) => (
-    <div className="flex h-full flex-col bg-[var(--bg-sidebar)] text-[var(--text-primary)]">
-      <div
-        className={`flex h-16 shrink-0 items-center border-b border-[var(--border-default)] ${
-          collapsed ? 'justify-center px-2' : 'justify-between px-4'
-        }`}
-      >
-        {!collapsed && (
-          <BrandLogo href="/dashboard" subtitle="Trung tâm Điều hành" />
-        )}
+  const pinLabel = sidebarPinned
+    ? 'Bỏ ghim thanh điều hướng'
+    : 'Ghim thanh điều hướng';
+  const renderSidebarContent = () => (
+    <div className="flex h-full flex-col overflow-hidden bg-[var(--bg-sidebar)] text-[var(--text-primary)]">
+      <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-default)] px-4 lg:justify-start lg:px-2">
         <button
           type="button"
-          onClick={toggleSidebarCollapsed}
-          title={
-            collapsed
-              ? 'Mở rộng thanh điều hướng'
-              : 'Thu gọn thanh điều hướng'
-          }
-          aria-label={
-            collapsed
-              ? 'Mở rộng thanh điều hướng'
-              : 'Thu gọn thanh điều hướng'
-          }
-          className="hidden lg:inline-flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-white/80 hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+          onClick={() => setSidebarPinned((pinned) => !pinned)}
+          title={pinLabel}
+          aria-label={pinLabel}
+          aria-pressed={sidebarPinned}
+          className="hidden size-10 shrink-0 cursor-pointer items-center justify-center rounded text-[var(--text-secondary)] hover:bg-white/80 lg:inline-flex"
         >
-          {collapsed ? (
-            <PanelLeftOpen className="h-4 w-4" strokeWidth={1.75} />
+          {sidebarPinned ? (
+            <PinOff className="size-4" />
           ) : (
-            <PanelLeftClose className="h-4 w-4" strokeWidth={1.75} />
+            <Pin className="size-4" />
           )}
         </button>
+        <div className="shrink-0">
+          <BrandLogo href="/dashboard" />
+        </div>
         <button
           type="button"
           onClick={() => setMobileOpen(false)}
@@ -626,44 +508,79 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <nav
-        className={`flex-1 overflow-y-auto ${
-          collapsed ? 'space-y-2.5 px-2 py-3' : 'space-y-3.5 p-3'
-        }`}
+        className="flex-1 space-y-3 overflow-x-hidden overflow-y-auto px-2 py-3 [scrollbar-width:thin]"
         onClick={() => setMobileOpen(false)}
       >
-        <div className="space-y-0.5">
-          {!collapsed && (
-            <p className="px-2.5 pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Không gian chính
-            </p>
-          )}
-          {mainItems.map((item) => renderSidebarItem(item, collapsed))}
-        </div>
-
-        {mgmtItems.length > 0 && (
-          <div className="space-y-0.5">
-            {collapsed ? (
-              <div className="mx-2 my-1.5 border-t border-[var(--border-default)]" />
-            ) : (
-              <p className="px-2.5 pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                Quản trị & Báo cáo
+        {sections.map(({ key, label }) => {
+          const items = navItems.filter((item) => item.section === key);
+          if (!items.length) return null;
+          return (
+            <div key={key} className="space-y-0.5">
+              <p className="staff-section-label flex h-5 items-center whitespace-nowrap px-2.5 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                {label}
               </p>
-            )}
-            {mgmtItems.map((item) => renderSidebarItem(item, collapsed))}
-          </div>
-        )}
-
-        <div className="space-y-0.5">
-          {collapsed ? (
-            <div className="mx-2 my-1.5 border-t border-[var(--border-default)]" />
-          ) : (
-            <p className="px-2.5 pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Cá nhân
-            </p>
-          )}
-          {accountItems.map((item) => renderSidebarItem(item, collapsed))}
-        </div>
+              {items.map((item) => {
+                const active = isNavActive(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-label={item.label}
+                    aria-current={active ? 'page' : undefined}
+                    className={`flex h-9 items-center gap-3 rounded px-3 text-[13px] font-medium transition-colors max-lg:min-h-11 ${active ? 'bg-[var(--accent)] text-white' : 'text-[var(--text-secondary)] hover:bg-white/70 hover:text-[var(--text-primary)]'}`}
+                  >
+                    <NavIcon icon={item.icon} />
+                    <span className="truncate">{item.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          );
+        })}
       </nav>
+      <div className="border-t border-[var(--border-default)] p-2">
+        <ActionMenu
+          label={`Tài khoản của ${user.fullName}`}
+          align="left"
+          className="flex w-full items-center gap-2 rounded px-1 py-1.5 text-left hover:bg-white/70"
+          trigger={
+            <>
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white text-xs font-semibold text-[var(--accent)]">
+                {getUserInitials(user.fullName)}
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-[13px] font-semibold">
+                  {user.fullName}
+                </span>
+                <span className="truncate text-xs text-[var(--text-secondary)]">
+                  {ROLE_LABELS[user.role]}
+                </span>
+              </span>
+              <ChevronDown className="size-4 shrink-0" />
+            </>
+          }
+        >
+          {accountItems.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={() => setMobileOpen(false)}
+            >
+              <NavIcon icon={item.icon} />
+              {item.label}
+            </Link>
+          ))}
+          <button
+            type="button"
+            onClick={logout}
+            title="Đăng xuất"
+            className="text-rose-700"
+          >
+            <LogOut className="size-4" />
+            Đăng xuất
+          </button>
+        </ActionMenu>
+      </div>
     </div>
   );
 
@@ -672,13 +589,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       data-theme={theme}
       className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex"
     >
-      <aside
-        className={`hidden lg:block shrink-0 border-r border-[var(--border-default)] sticky top-0 h-screen transition-[width] duration-200 ease-in-out ${
-          sidebarCollapsed ? 'w-[68px]' : 'w-60'
-        }`}
+      <div
+        className={`sticky top-0 z-40 hidden h-dvh shrink-0 lg:block ${sidebarPinned ? 'w-[212px]' : 'w-14'}`}
       >
-        {renderSidebarContent(sidebarCollapsed)}
-      </aside>
+        <aside
+          className="staff-sidebar h-full border-r border-[var(--border-default)]"
+          data-pinned={sidebarPinned}
+        >
+          {renderSidebarContent()}
+        </aside>
+      </div>
 
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
@@ -687,68 +607,43 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             onClick={() => setMobileOpen(false)}
           />
           <aside className="relative z-10 w-60 h-full border-r border-[var(--border-default)]">
-            {renderSidebarContent(false)}
+            {renderSidebarContent()}
           </aside>
         </div>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col [--portal-header-height:4rem]">
-        <header className="sticky top-0 z-30 flex h-[var(--portal-header-height)] shrink-0 items-center justify-between border-b border-[var(--border-default)] bg-white/95 backdrop-blur px-4 sm:px-6 lg:px-7">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setMobileOpen(true)}
-              className="rounded-md border border-[var(--border-default)] p-2 lg:hidden text-[var(--text-secondary)]"
-              aria-label="Mở menu"
-            >
-              <Menu className="h-4 w-4" strokeWidth={1.75} />
-            </button>
-            <div className="flex items-center gap-2">
-              <Badge tone="accent">
-                {user ? ROLE_LABELS[user.role] : 'Đang tải'}
-              </Badge>
-              {user?.department && (
-                <span className="hidden sm:inline text-xs text-[var(--text-muted)]">
-                  {user.department}
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            {notificationBellPopover}
-
-            <Link
-              href="/profile"
-              className="hidden sm:inline-flex h-9 items-center gap-2 rounded-md border border-[var(--border-default)] bg-white px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-            >
-              <UserCircle2
-                className="h-4 w-4 text-[var(--accent)]"
-                strokeWidth={1.75}
-              />
-              <span className="max-w-[140px] truncate">{user?.fullName}</span>
-            </Link>
-
-            <button
-              type="button"
-              onClick={logout}
-              title="Đăng xuất"
-              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[var(--border-default)] bg-white px-3 text-xs font-medium text-[var(--text-secondary)] hover:bg-rose-50 hover:text-rose-800 hover:border-rose-200 cursor-pointer"
-            >
-              <LogOut className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span className="hidden sm:inline">Đăng xuất</span>
-            </button>
-          </div>
+      <div className="flex min-w-0 flex-1 flex-col [--portal-header-height:3rem]">
+        <header className="sticky top-0 z-30 flex h-[var(--portal-header-height)] shrink-0 items-center gap-1 border-b border-[var(--border-default)] bg-white px-2 sm:gap-3 sm:px-4">
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            className="grid size-10 shrink-0 place-items-center text-[var(--text-secondary)] lg:hidden"
+            aria-label="Mở menu"
+          >
+            <Menu className="size-5" />
+          </button>
+          <div
+            ref={setHeaderTarget}
+            className="peer flex min-w-0 flex-1 empty:hidden"
+          />
+          <span className="hidden flex-1 truncate text-sm font-medium text-[var(--text-secondary)] peer-empty:block">
+            Trung tâm điều hành
+          </span>
+          {notificationBellPopover}
         </header>
 
         <main
           className={
             isClassroomRoute
               ? 'w-full flex-1'
-              : 'mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 sm:px-6 lg:px-7'
+              : 'w-full flex-1 px-3 py-3 sm:px-4'
           }
         >
-          {children}
+          <StaffHeaderContext.Provider
+            value={{ target: headerTarget, inlineActions }}
+          >
+            {children}
+          </StaffHeaderContext.Provider>
         </main>
       </div>
     </div>
