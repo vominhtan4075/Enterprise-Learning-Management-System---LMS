@@ -2,7 +2,9 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   Building2,
+  UserPlus,
   CalendarClock,
   CheckCheck,
   ClipboardPlus,
@@ -37,6 +39,7 @@ import type {
   UserSummary,
 } from '@/types/api.types';
 import {
+  PageHeader,
   Badge,
   Button,
   Input,
@@ -44,7 +47,13 @@ import {
   Select,
 } from '@/components/ui/primitives';
 import { ConfirmDialog, Modal } from '@/components/ui/overlays';
-import { DataTable, type TableColumn } from '@/components/ui/data-table';
+import {
+  DataTable,
+  FilterBar,
+  RowMenu,
+  TableTabs,
+  type TableColumn,
+} from '@/components/ui/data-table';
 
 type AssignMode = 'COURSE' | 'PATH';
 type RecipientMode = 'USERS' | 'DEPARTMENT' | 'POSITION';
@@ -72,6 +81,310 @@ function parsePastedTokens(raw: string): string[] {
   );
 }
 
+type EnrollmentView = AssignMode | 'LEARNERS';
+type Program = {
+  mode: AssignMode;
+  id: string;
+  code: string;
+  title: string;
+  ownerOrLevel: string;
+  published?: boolean;
+  courseCount?: number;
+  directCount?: number;
+};
+
+// The path catalog has no enrollment count. Request just the total for visible rows.
+function PathCount({ id }: { id: string }) {
+  const [count, setCount] = useState<number | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    enrollmentsService
+      .getAll({ pathId: id, limit: 1 })
+      .then((result) => {
+        if (active) setCount(result.total);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id]);
+  if (failed) return 'Xem danh sách';
+  return count ?? '…';
+}
+
+function ProgramDirectory({
+  mode,
+  hidden,
+  revision,
+  onOpen,
+  onAssign,
+}: {
+  mode: AssignMode;
+  hidden: boolean;
+  revision: number;
+  onOpen: (program: Program) => void;
+  onAssign: (program: Program) => void;
+}) {
+  const { user } = useAuth();
+  const [search, setSearch] = useState('');
+  const [published, setPublished] = useState('');
+  const [level, setLevel] = useState<PositionLevel | ''>('');
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(15);
+  const [programs, setPrograms] = useState<Program[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const isCourse = mode === 'COURSE';
+  const name = isCourse ? 'Khóa học' : 'Lộ trình';
+
+  useEffect(() => {
+    if (hidden) return;
+    let active = true;
+    const timer = window.setTimeout(
+      async () => {
+        setLoading(true);
+        setFailed(false);
+        try {
+          const keyword = search.trim() || undefined;
+          if (mode === 'COURSE') {
+            const result = await coursesService.getAll({
+              page,
+              limit: size,
+              search: keyword,
+              isPublished: published === '' ? '' : published === 'true',
+            });
+            if (!active) return;
+            if (page > Math.max(1, result.totalPages))
+              setPage(Math.max(1, result.totalPages));
+            setPrograms(
+              result.data.map((c) => ({
+                mode,
+                id: c.id,
+                code: c.code,
+                title: c.title,
+                ownerOrLevel: c.createdBy?.fullName || 'Hệ thống',
+                published: c.isPublished,
+                directCount: c._count?.courseEnrollments,
+              })),
+            );
+            setTotal(result.total);
+          } else {
+            const result = await learningPathsService.getAll({
+              search: keyword,
+              targetPosition: level || undefined,
+            });
+            if (!active) return;
+            setPrograms(
+              result.map((p) => ({
+                mode,
+                id: p.id,
+                code: p.code,
+                title: p.title,
+                ownerOrLevel: POSITION_LABELS[p.targetPosition],
+                courseCount: p.totalCourses,
+              })),
+            );
+            setTotal(result.length);
+          }
+        } catch {
+          if (active) setFailed(true);
+        } finally {
+          if (active) setLoading(false);
+        }
+      },
+      search.trim() ? 200 : 0,
+    );
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [hidden, mode, page, size, search, published, level, revision, retry]);
+
+  if (hidden) return null;
+  const columns: TableColumn<Program>[] = [
+    {
+      key: 'program',
+      header: name,
+      render: (p) => (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpen(p);
+          }}
+          className="text-left font-semibold text-[var(--accent-text)] hover:underline"
+        >
+          {p.title}
+        </button>
+      ),
+    },
+    {
+      key: 'code',
+      header: isCourse ? 'Mã khóa học' : 'Mã lộ trình',
+      className: 'md:w-[152px]',
+      render: (p) => <span className="font-mono text-xs">{p.code}</span>,
+    },
+    {
+      key: 'owner',
+      header: isCourse ? 'Giảng viên' : 'Cấp bậc',
+      className: 'md:w-[18%]',
+      render: (p) => p.ownerOrLevel,
+    },
+    {
+      key: 'status',
+      header: isCourse ? 'Trạng thái' : 'Số khóa học',
+      className: 'md:w-[128px]',
+      render: (p) =>
+        isCourse ? (
+          <span className={p.published ? 'text-emerald-800' : 'text-amber-800'}>
+            {p.published ? 'Đã xuất bản' : 'Bản nháp'}
+          </span>
+        ) : (
+          (p.courseCount ?? '—')
+        ),
+    },
+    {
+      key: 'students',
+      header: isCourse ? 'Ghi danh trực tiếp' : 'Học viên',
+      align: 'center',
+      className: 'md:w-[154px]',
+      render: (p) => (
+        <button
+          type="button"
+          aria-label={`Xem học viên của ${p.title}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpen(p);
+          }}
+          className="inline-flex items-center gap-1.5 font-semibold text-[var(--accent)] tabular-nums hover:underline"
+        >
+          <Users className="size-3.5" />
+          {isCourse ? (
+            (p.directCount ?? 'Xem danh sách')
+          ) : (
+            <PathCount id={p.id} />
+          )}
+        </button>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Thao tác',
+      align: 'center',
+      className: 'md:w-[90px]',
+      render: (p) => (
+        <div onClick={(e) => e.stopPropagation()}>
+          <RowMenu label={`Thao tác với ${p.title}`}>
+            <button type="button" onClick={() => onOpen(p)}>
+              <Users className="size-4" />
+              Xem học viên
+            </button>
+            {(p.published !== false || user?.role === 'ADMIN') && (
+              <button type="button" onClick={() => onAssign(p)}>
+                <UserPlus className="size-4" />
+                Thêm học viên
+              </button>
+            )}
+          </RowMenu>
+        </div>
+      ),
+    },
+  ];
+  return (
+    <>
+      <FilterBar
+        search={search}
+        placeholder={
+          isCourse ? 'Tìm mã hoặc tên khóa học' : 'Tìm mã hoặc tên lộ trình'
+        }
+        onSearch={(v) => {
+          setSearch(v);
+          setPage(1);
+        }}
+        active={Number(Boolean(published || level))}
+        onReset={() => {
+          setPage(1);
+          setSearch('');
+          setPublished('');
+          setLevel('');
+        }}
+      >
+        {isCourse ? (
+          user?.role !== 'HR' && (
+            <select
+              aria-label="Trạng thái xuất bản"
+              value={published}
+              onChange={(e) => {
+                setPage(1);
+                setPublished(e.target.value);
+              }}
+            >
+              <option value="">Mọi trạng thái</option>
+              <option value="true">Đã xuất bản</option>
+              <option value="false">Bản nháp</option>
+            </select>
+          )
+        ) : (
+          <select
+            aria-label="Cấp bậc"
+            value={level}
+            onChange={(e) => {
+              setPage(1);
+              setLevel(e.target.value as PositionLevel | '');
+            }}
+          >
+            <option value="">Tất cả cấp bậc</option>
+            {POSITION_LEVELS.map((lvl) => (
+              <option key={lvl} value={lvl}>
+                {POSITION_LABELS[lvl]}
+              </option>
+            ))}
+          </select>
+        )}
+      </FilterBar>
+      {failed ? (
+        <div role="alert" className="py-6 text-center">
+          Không thể tải danh sách.{' '}
+          <Button variant="secondary" onClick={() => setRetry((n) => n + 1)}>
+            Thử lại
+          </Button>
+        </div>
+      ) : (
+        <DataTable
+          label={name}
+          columns={columns}
+          loading={loading}
+          data={
+            isCourse ? programs : programs.slice((page - 1) * size, page * size)
+          }
+          rowKey={(p) => p.id}
+          onRowClick={onOpen}
+          tableClassName="md:min-w-[920px]"
+          page={page}
+          total={total}
+          totalPages={Math.ceil(total / size)}
+          pageSize={size}
+          onPageSizeChange={(v) => {
+            setPage(1);
+            setSize(v);
+          }}
+          onPageChange={setPage}
+          emptyTitle={
+            isCourse
+              ? 'Không tìm thấy khóa học phù hợp'
+              : 'Không tìm thấy lộ trình phù hợp'
+          }
+        />
+      )}
+    </>
+  );
+}
+
 export default function EnrollmentsManagementPage() {
   const { user } = useAuth();
   const { success, error: showError } = useToast();
@@ -80,10 +393,20 @@ export default function EnrollmentsManagementPage() {
   const canAssignPath = user?.role === 'HR' || user?.role === 'ADMIN';
   const canDelete = user?.role === 'HR' || user?.role === 'ADMIN';
 
+  const [view, setView] = useState<EnrollmentView>('COURSE');
+  const [program, setProgram] = useState<Program | null>(null);
+  const [assignmentTarget, setAssignmentTarget] = useState<Program | null>(
+    null,
+  );
+  const [revision, refresh] = React.useReducer((n: number) => n + 1, 0);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const showRoster = view === 'LEARNERS' || Boolean(program);
+
   const [list, setList] = useState<PaginatedResponse<EnrollmentItem> | null>(
     null,
   );
   const [loading, setLoading] = useState(true);
+  const [pageSize, setPageSize] = useState(15);
   const [page, setPage] = useState(1);
   const [typeFilter, setTypeFilter] = useState<'' | 'COURSE' | 'PATH'>('');
   const [statusFilter, setStatusFilter] = useState<EnrollmentStatus | ''>('');
@@ -126,34 +449,60 @@ export default function EnrollmentsManagementPage() {
     useState<EnrollmentItem | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const fetchEnrollments = useCallback(async () => {
+  const navigate = (next: EnrollmentView, selected: Program | null = null) => {
+    setView(next);
+    setProgram(selected);
+    setPage(1);
+    setTypeFilter('');
+    setDeptFilter('');
+    setStatusFilter('');
+    setLocalKeyword('');
+    setList(null);
     setLoading(true);
-    try {
-      const res = await enrollmentsService.getAll({
-        page,
-        limit: 15,
-        type: typeFilter || undefined,
-        status: statusFilter || undefined,
-        department: deptFilter.trim() || undefined,
-        overdue: statusFilter === 'OVERDUE' ? true : undefined,
-      });
-      setList(res);
-    } catch (err) {
-      showError(
-        'Không thể tải danh sách ghi danh',
-        err instanceof ApiError ? err.message : undefined,
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [page, typeFilter, statusFilter, deptFilter, showError]);
+    setLoadFailed(false);
+  };
 
   useEffect(() => {
-    const t = window.setTimeout(() => {
-      void fetchEnrollments();
+    if (!showRoster) return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      setLoading(true);
+      setLoadFailed(false);
+      try {
+        const res = await enrollmentsService.getAll({
+          page,
+          limit: pageSize,
+          type: program?.mode || typeFilter || undefined,
+          courseId: program?.mode === 'COURSE' ? program.id : undefined,
+          pathId: program?.mode === 'PATH' ? program.id : undefined,
+          status: statusFilter || undefined,
+          department: deptFilter.trim() || undefined,
+          overdue: statusFilter === 'OVERDUE' ? true : undefined,
+        });
+        if (!active) return;
+        if (page > Math.max(1, res.totalPages))
+          setPage(Math.max(1, res.totalPages));
+        setList(res);
+      } catch {
+        if (active) setLoadFailed(true);
+      } finally {
+        if (active) setLoading(false);
+      }
     }, 0);
-    return () => window.clearTimeout(t);
-  }, [fetchEnrollments]);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [
+    showRoster,
+    program,
+    page,
+    pageSize,
+    typeFilter,
+    statusFilter,
+    deptFilter,
+    revision,
+  ]);
 
   const filteredTableRows = useMemo(() => {
     const rows = list?.data ?? [];
@@ -162,6 +511,7 @@ export default function EnrollmentsManagementPage() {
     return rows.filter((row) => {
       const name = (row.user?.fullName ?? '').toLowerCase();
       const email = (row.user?.email ?? '').toLowerCase();
+      if (program) return name.includes(q) || email.includes(q);
       const title = (
         row.target?.title ||
         row.course?.title ||
@@ -181,7 +531,7 @@ export default function EnrollmentsManagementPage() {
         code.includes(q)
       );
     });
-  }, [list?.data, localKeyword]);
+  }, [list?.data, localKeyword, program]);
 
   const fetchAllActiveEmployees = useCallback(async (): Promise<
     UserSummary[]
@@ -213,7 +563,7 @@ export default function EnrollmentsManagementPage() {
   }, []);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || !showRoster) return;
     let active = true;
     const t = window.setTimeout(() => {
       fetchAllActiveEmployees()
@@ -230,7 +580,7 @@ export default function EnrollmentsManagementPage() {
       active = false;
       window.clearTimeout(t);
     };
-  }, [user, fetchAllActiveEmployees]);
+  }, [user, showRoster, fetchAllActiveEmployees]);
 
   const departmentCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -396,8 +746,14 @@ export default function EnrollmentsManagementPage() {
     setEmpSearch('');
   };
 
-  const openWizard = async () => {
-    setAssignMode('COURSE');
+  const openWizard = (target: Program | null = null) => {
+    const mode = target?.mode ?? (view === 'PATH' ? 'PATH' : 'COURSE');
+    setAssignmentTarget(target);
+    setAssignMode(mode);
+    setSelectedCourseId(target?.mode === 'COURSE' ? target.id : '');
+    setSelectedPathId(target?.mode === 'PATH' ? target.id : '');
+    setCourses([]);
+    setPaths([]);
     setRecipientMode('USERS');
     setEmpSearch('');
     setEmpDeptFilter('');
@@ -407,31 +763,57 @@ export default function EnrollmentsManagementPage() {
     setDeadline(toFutureDateInputValue(30));
     setWizardOpen(true);
     setLoadingEmployees(true);
-
-    try {
-      const [coursesRes, loadedUsers, pathsRes] = await Promise.all([
-        coursesService.getAll({
-          limit: 100,
-          isPublished: user?.role === 'ADMIN' ? '' : true,
-          mine: isTrainer ? true : undefined,
-        }),
-        fetchAllActiveEmployees(),
-        canAssignPath
-          ? learningPathsService.getAll()
-          : Promise.resolve([] as LearningPathSummary[]),
-      ]);
-      setCourses(coursesRes.data ?? []);
-      setSelectedCourseId(coursesRes.data?.[0]?.id ?? '');
-      setInitialEmployees(loadedUsers);
-      setQueriedEmployees(loadedUsers);
-      setPaths(pathsRes);
-      setSelectedPathId(pathsRes?.[0]?.id ?? '');
-    } catch {
-      // handled gracefully if empty
-    } finally {
-      setLoadingEmployees(false);
-    }
   };
+
+  useEffect(() => {
+    if (!wizardOpen) return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const [coursesRes, loadedUsers, pathsRes] = await Promise.all([
+          assignmentTarget
+            ? null
+            : coursesService.getAll({
+                limit: 100,
+                isPublished: user?.role === 'ADMIN' ? '' : true,
+                mine: isTrainer ? true : undefined,
+              }),
+          fetchAllActiveEmployees(),
+          !assignmentTarget && canAssignPath
+            ? learningPathsService.getAll()
+            : [],
+        ]);
+        if (!active) return;
+        setInitialEmployees(loadedUsers);
+        setQueriedEmployees(loadedUsers);
+        if (!assignmentTarget) {
+          setCourses(coursesRes?.data ?? []);
+          setPaths(pathsRes);
+          setSelectedCourseId(coursesRes?.data[0]?.id ?? '');
+          setSelectedPathId(pathsRes[0]?.id ?? '');
+        }
+      } catch {
+        if (active) {
+          setWizardOpen(false);
+          showError('Không thể tải dữ liệu giao bài. Vui lòng thử lại.');
+        }
+      } finally {
+        if (active) setLoadingEmployees(false);
+      }
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [
+    wizardOpen,
+    assignmentTarget,
+    canAssignPath,
+    fetchAllActiveEmployees,
+    isTrainer,
+    user?.role,
+    showError,
+  ]);
 
   const handleAssignSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -479,7 +861,7 @@ export default function EnrollmentsManagementPage() {
           : undefined,
       );
       setWizardOpen(false);
-      await fetchEnrollments();
+      refresh();
     } catch (err) {
       showError(
         'Giao bài thất bại',
@@ -501,7 +883,7 @@ export default function EnrollmentsManagementPage() {
       );
       success('Đã gia hạn thời gian hoàn thành.');
       setEditingEnrollment(null);
-      await fetchEnrollments();
+      refresh();
     } catch (err) {
       showError(
         'Không thể cập nhật hạn chót',
@@ -519,7 +901,7 @@ export default function EnrollmentsManagementPage() {
       await enrollmentsService.remove(deletingEnrollment.id);
       success('Đã hủy bản ghi giao bài.');
       setDeletingEnrollment(null);
-      await fetchEnrollments();
+      refresh();
     } catch (err) {
       showError(
         'Không thể hủy ghi danh',
@@ -534,58 +916,56 @@ export default function EnrollmentsManagementPage() {
     {
       key: 'learner',
       header: 'Học viên',
-      className: 'md:w-[24%] overflow-hidden',
-      render: (row) => {
-        const fullName = row.user?.fullName || row.userId;
-        const subText = [row.user?.department, row.user?.email]
-          .filter(Boolean)
-          .join(' · ');
-        return (
-          <div className="min-w-0" title={`${fullName}${subText ? ` — ${subText}` : ''}`}>
-            <p className="truncate font-semibold text-[var(--text-primary)]">
-              {fullName}
-            </p>
-            {row.user?.department && (
-              <p className="truncate text-xs text-[var(--text-secondary)]">
-                {row.user.department}
-              </p>
-            )}
-            {row.user?.email && (
-              <p className="truncate text-[11px] text-[var(--text-muted)]">
-                {row.user.email}
-              </p>
-            )}
-          </div>
-        );
-      },
+      className: program ? '' : 'md:w-[210px]',
+      render: (r) => (
+        <div>
+          <p className="font-semibold">{r.user?.fullName || r.userId}</p>
+          <p className="text-xs text-[var(--text-secondary)]">
+            {r.user?.email}
+          </p>
+        </div>
+      ),
     },
     {
-      key: 'target',
-      header: 'Chương trình học',
-      className: 'overflow-hidden',
-      render: (row) => {
-        const title =
-          row.target?.title ||
-          row.course?.title ||
-          row.learningPath?.title ||
-          '—';
-        const code =
-          row.target?.code || row.course?.code || row.learningPath?.code;
-        return (
-          <div className="min-w-0" title={title}>
-            <p className="line-clamp-2 break-words whitespace-normal font-medium leading-snug text-[var(--text-primary)]">
-              {title}
-            </p>
-            <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
-              <span className="font-medium text-[var(--accent)]">
-                {row.type === 'PATH' ? 'Lộ trình' : 'Khóa học lẻ'}
-              </span>
-              {code ? <span className="font-mono"> · {code}</span> : null}
-            </p>
-          </div>
-        );
-      },
+      key: 'department',
+      header: 'Phòng ban',
+      className: 'md:w-[135px]',
+      render: (r) => r.user?.department || '—',
     },
+    program
+      ? {
+          key: 'assignedAt',
+          header: 'Ngày giao',
+          className: 'md:w-[112px]',
+          render: (r) => formatDate(r.assignedAt),
+        }
+      : {
+          key: 'target',
+          header: 'Chương trình học',
+          className: 'overflow-hidden',
+          render: (row) => {
+            const title =
+              row.target?.title ||
+              row.course?.title ||
+              row.learningPath?.title ||
+              '—';
+            const code =
+              row.target?.code || row.course?.code || row.learningPath?.code;
+            return (
+              <div className="min-w-0" title={title}>
+                <p className="line-clamp-2 break-words whitespace-normal font-medium leading-snug text-[var(--text-primary)]">
+                  {title}
+                </p>
+                <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
+                  <span className="font-medium text-[var(--accent)]">
+                    {row.type === 'PATH' ? 'Lộ trình' : 'Khóa học lẻ'}
+                  </span>
+                  {code ? <span className="font-mono"> · {code}</span> : null}
+                </p>
+              </div>
+            );
+          },
+        },
     {
       key: 'progress',
       header: 'Tiến độ',
@@ -659,39 +1039,31 @@ export default function EnrollmentsManagementPage() {
     {
       key: 'actions',
       header: 'Thao tác',
-      align: 'right',
-      className: `${
-        canDelete ? 'md:w-[140px] xl:w-[148px]' : 'md:w-[108px] xl:w-[116px]'
-      } whitespace-nowrap`,
-      render: (row) => (
-        <div className="inline-flex items-center justify-end gap-1 whitespace-nowrap">
-          <Button
-            size="sm"
-            variant="secondary"
-            className="rounded-[4px] px-2.5"
+      align: 'center',
+      className: 'md:w-[80px]',
+      render: (r) => (
+        <RowMenu label={`Thao tác với ${r.user?.fullName || r.userId}`}>
+          <button
+            type="button"
             onClick={() => {
-              setEditingEnrollment(row);
+              setEditingEnrollment(r);
               setNewDeadline(toFutureDateInputValue(14));
             }}
           >
-            <CalendarClock className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <CalendarClock className="size-4" />
             Gia hạn
-          </Button>
+          </button>
           {canDelete && (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="w-8 px-0"
-              onClick={() => setDeletingEnrollment(row)}
-              title="Hủy ghi danh"
+            <button
+              type="button"
+              className="text-rose-700"
+              onClick={() => setDeletingEnrollment(r)}
             >
-              <Trash2
-                className="h-3.5 w-3.5 text-rose-700"
-                strokeWidth={1.75}
-              />
-            </Button>
+              <Trash2 className="size-4" />
+              Hủy ghi danh
+            </button>
           )}
-        </div>
+        </RowMenu>
       ),
     },
   ];
@@ -702,112 +1074,181 @@ export default function EnrollmentsManagementPage() {
       : 'Xác nhận giao bài';
 
   return (
-    <div className="space-y-5">
-      {/* Minimal Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-          Giao bài & Ghi danh
-        </h1>
-        <Button
-          className="rounded-[4px]"
-          onClick={openWizard}
-          leftIcon={<ClipboardPlus className="h-4 w-4" strokeWidth={1.75} />}
-        >
-          Giao bài đào tạo
-        </Button>
-      </div>
-
-      {/* Hairline Status Tabs + Compact Filters */}
-      <div className="flex flex-col justify-between gap-3 border-b border-[var(--border-default)] pb-2 lg:flex-row lg:items-center">
-        <div className="flex flex-wrap items-center gap-5">
-          {(
-            [
-              { value: '', label: 'Tất cả' },
-              { value: 'IN_PROGRESS', label: 'Đang theo học' },
-              { value: 'OVERDUE', label: 'Quá hạn' },
-              { value: 'COMPLETED', label: 'Đã hoàn thành' },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.value || 'all'}
-              type="button"
-              onClick={() => {
-                setPage(1);
-                setStatusFilter(item.value);
-              }}
-              className={`border-b-2 pb-2 text-xs font-semibold transition-colors cursor-pointer ${
-                statusFilter === item.value
-                  ? 'border-[var(--accent)] text-[var(--accent)]'
-                  : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
+    <div className="staff-directory">
+      <PageHeader
+        title="Giao bài & Ghi danh"
+        action={
+          (program?.published !== false || user?.role === 'ADMIN') && (
+            <Button
+              onClick={() => openWizard(program)}
+              leftIcon={
+                program ? (
+                  <UserPlus className="size-4" />
+                ) : (
+                  <ClipboardPlus className="size-4" />
+                )
+              }
             >
-              {item.label}
-            </button>
-          ))}
+              {program
+                ? 'Thêm học viên'
+                : view === 'PATH'
+                  ? 'Giao lộ trình'
+                  : 'Giao bài đào tạo'}
+            </Button>
+          )
+        }
+      />
+      {program ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+          <button
+            type="button"
+            className="inline-flex items-center gap-1 text-[var(--accent)] hover:underline"
+            onClick={() => navigate(view)}
+          >
+            <ArrowLeft className="size-4" />
+            {program.mode === 'COURSE' ? 'Khóa học' : 'Lộ trình'}
+          </button>
+          <span className="font-mono text-xs text-[var(--text-secondary)]">
+            {program.code}
+          </span>
+          <h2 className="font-semibold [overflow-wrap:anywhere]">
+            {program.title}
+          </h2>
+          {program.mode === 'COURSE' && (
+            <span className="text-xs text-[var(--text-secondary)]">
+              Chỉ tính ghi danh trực tiếp
+            </span>
+          )}
         </div>
-
-        <div className="flex flex-wrap items-center gap-2 pb-1">
-          {!isTrainer && (
+      ) : (
+        <TableTabs<EnrollmentView>
+          items={[
+            { key: 'COURSE', label: 'Khóa học' },
+            ...(canAssignPath
+              ? [{ key: 'PATH' as const, label: 'Lộ trình' }]
+              : []),
+            { key: 'LEARNERS', label: 'Theo học viên' },
+          ]}
+          value={view}
+          onChange={(next) => {
+            if (next !== view) navigate(next);
+          }}
+        />
+      )}
+      {view !== 'LEARNERS' && (
+        <ProgramDirectory
+          key={view}
+          mode={view}
+          hidden={!!program}
+          revision={revision}
+          onOpen={(target) => navigate(view, target)}
+          onAssign={openWizard}
+        />
+      )}
+      {showRoster && (
+        <>
+          <FilterBar
+            placeholder={
+              program
+                ? 'Tìm tên, email trong trang'
+                : 'Tìm tên, email, chương trình trong trang'
+            }
+            search={localKeyword}
+            onSearch={setLocalKeyword}
+            active={
+              [statusFilter, typeFilter, deptFilter].filter(Boolean).length
+            }
+            onReset={() => {
+              setLocalKeyword('');
+              setTypeFilter('');
+              setStatusFilter('');
+              setDeptFilter('');
+              setPage(1);
+            }}
+          >
             <select
-              value={typeFilter}
+              aria-label="Trạng thái"
+              value={statusFilter}
               onChange={(e) => {
                 setPage(1);
-                setTypeFilter(e.target.value as '' | 'COURSE' | 'PATH');
+                setStatusFilter(e.target.value as EnrollmentStatus | '');
               }}
-              aria-label="Loại chương trình"
-              className="h-8 rounded-[4px] border border-[var(--border-default)] bg-white px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
             >
-              <option value="">Mọi loại hình</option>
-              <option value="PATH">Lộ trình</option>
-              <option value="COURSE">Khóa học lẻ</option>
+              <option value="">Mọi trạng thái</option>
+              <option value="IN_PROGRESS">Đang theo học</option>
+              <option value="OVERDUE">Quá hạn</option>
+              <option value="COMPLETED">Đã hoàn thành</option>
             </select>
+            {!program && !isTrainer && (
+              <select
+                value={typeFilter}
+                onChange={(e) => {
+                  setPage(1);
+                  setTypeFilter(e.target.value as '' | 'COURSE' | 'PATH');
+                }}
+                aria-label="Loại chương trình"
+                className="h-8 rounded-[4px] border border-[var(--border-default)] bg-white px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+              >
+                <option value="">Mọi loại hình</option>
+                <option value="PATH">Lộ trình</option>
+                <option value="COURSE">Khóa học lẻ</option>
+              </select>
+            )}
+
+            <select
+              value={deptFilter}
+              onChange={(e) => {
+                setPage(1);
+                setDeptFilter(e.target.value);
+              }}
+              aria-label="Lọc theo phòng ban"
+              className="h-8 max-w-[190px] rounded-[4px] border border-[var(--border-default)] bg-white px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+            >
+              <option value="">Mọi phòng ban</option>
+              {knownDepartments.map((dept) => (
+                <option key={dept} value={dept}>
+                  {dept}
+                </option>
+              ))}
+            </select>
+          </FilterBar>
+          {loadFailed ? (
+            <div role="alert" className="text-center">
+              Không thể tải danh sách ghi danh.{' '}
+              <Button variant="secondary" onClick={refresh}>
+                Thử lại
+              </Button>
+            </div>
+          ) : (
+            <DataTable
+              columns={columns}
+              data={filteredTableRows}
+              rowKey={(row) => row.id}
+              loading={loading}
+              page={list?.page}
+              totalPages={list?.totalPages}
+              total={list?.total}
+              onPageChange={setPage}
+              pageSize={pageSize}
+              onPageSizeChange={(size) => {
+                setPage(1);
+                setPageSize(size);
+              }}
+              tableClassName={
+                program ? 'md:min-w-[970px]' : 'md:min-w-[1060px]'
+              }
+              label={program ? `Học viên của ${program.title}` : 'Ghi danh'}
+              emptyTitle={
+                program && !statusFilter && !deptFilter && !localKeyword
+                  ? program.mode === 'COURSE'
+                    ? 'Chưa có học viên được giao trực tiếp'
+                    : 'Chưa có học viên trong lộ trình'
+                  : 'Không có bản ghi ghi danh phù hợp'
+              }
+            />
           )}
-
-          <select
-            value={deptFilter}
-            onChange={(e) => {
-              setPage(1);
-              setDeptFilter(e.target.value);
-            }}
-            aria-label="Lọc theo phòng ban"
-            className="h-8 max-w-[190px] rounded-[4px] border border-[var(--border-default)] bg-white px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-          >
-            <option value="">Mọi phòng ban</option>
-            {knownDepartments.map((dept) => (
-              <option key={dept} value={dept}>
-                {dept}
-              </option>
-            ))}
-          </select>
-
-          <div className="relative w-48 sm:w-56">
-            <Search
-              className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
-              strokeWidth={1.75}
-            />
-            <input
-              type="text"
-              placeholder="Tìm tên, email, khóa học..."
-              value={localKeyword}
-              onChange={(e) => setLocalKeyword(e.target.value)}
-              className="h-8 w-full rounded-[4px] border border-[var(--border-default)] bg-white pl-8 pr-3 text-xs focus:border-[var(--accent)] focus:outline-none"
-            />
-          </div>
-        </div>
-      </div>
-
-      <DataTable
-        columns={columns}
-        data={filteredTableRows}
-        rowKey={(row) => row.id}
-        loading={loading}
-        page={list?.page}
-        totalPages={list?.totalPages}
-        total={list?.total}
-        onPageChange={setPage}
-        tableClassName="md:table-fixed"
-        emptyTitle="Không có bản ghi ghi danh phù hợp"
-      />
+        </>
+      )}
 
       {/* Assignment Wizard Modal */}
       <Modal
@@ -835,7 +1276,7 @@ export default function EnrollmentsManagementPage() {
         }
       >
         <form onSubmit={handleAssignSubmit} className="space-y-4">
-          {canAssignPath && (
+          {!assignmentTarget && canAssignPath && (
             <div className="grid grid-cols-2 gap-2 rounded-md bg-[var(--bg-subtle)] p-1">
               <button
                 type="button"
@@ -864,7 +1305,17 @@ export default function EnrollmentsManagementPage() {
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="sm:col-span-2">
-              {assignMode === 'COURSE' ? (
+              {assignmentTarget ? (
+                <div className="text-sm">
+                  <p className="mb-1 text-xs text-[var(--text-secondary)]">
+                    {assignmentTarget.mode === 'COURSE'
+                      ? 'Khóa học'
+                      : 'Lộ trình'}{' '}
+                    · {assignmentTarget.code}
+                  </p>
+                  <p className="font-semibold">{assignmentTarget.title}</p>
+                </div>
+              ) : assignMode === 'COURSE' ? (
                 <Select
                   label="Chương trình cần giao *"
                   value={selectedCourseId}
@@ -1012,9 +1463,9 @@ export default function EnrollmentsManagementPage() {
               {pastedTokens.length >= 2 && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2 text-xs">
                   <span className="text-[var(--accent-text)]">
-                    Phát hiện <strong>{pastedTokens.length}</strong> mã/email vừa
-                    dán · Khớp <strong>{visibleEmployees.length}</strong> nhân
-                    viên.
+                    Phát hiện <strong>{pastedTokens.length}</strong> mã/email
+                    vừa dán · Khớp <strong>{visibleEmployees.length}</strong>{' '}
+                    nhân viên.
                   </span>
                   {visibleEmployees.length > 0 && (
                     <button

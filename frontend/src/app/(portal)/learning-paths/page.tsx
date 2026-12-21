@@ -3,14 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  Archive,
-  ArrowRight,
-  Compass,
-  Pencil,
-  Plus,
-  Search,
-} from 'lucide-react';
+import { Archive, Settings, Pencil, Plus } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
 import { useToast } from '@/context/toast-context';
 import { ApiError } from '@/lib/api-client';
@@ -18,13 +11,13 @@ import { POSITION_LABELS, POSITION_LEVELS } from '@/lib/formatters';
 import { learningPathsService } from '@/services/learning-paths.service';
 import type { LearningPathSummary, PositionLevel } from '@/types/api.types';
 import {
+  PageHeader,
   Button,
-  EmptyState,
   Input,
   Select,
-  Skeleton,
   Textarea,
 } from '@/components/ui/primitives';
+import { DataTable, FilterBar, RowMenu } from '@/components/ui/data-table';
 import { ConfirmDialog, Modal } from '@/components/ui/overlays';
 
 export default function LearningPathsPage() {
@@ -158,170 +151,145 @@ export default function LearningPathsPage() {
   };
 
   return (
-    <div className="space-y-5">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-          Lộ trình đào tạo
-        </h1>
-        {canManage && (
-          <Button
-            onClick={openCreateModal}
-            className="rounded-[4px]"
-            leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
-          >
-            Tạo lộ trình mới
-          </Button>
-        )}
-      </div>
-
-      {/* Hairline Filter Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-default)] pb-2">
-        <div className="flex flex-wrap items-center gap-5">
-          <button
-            type="button"
-            onClick={() => setPositionFilter('')}
-            className={`border-b-2 pb-2 text-xs font-semibold transition-colors cursor-pointer ${
-              positionFilter === ''
-                ? 'border-[var(--accent)] text-[var(--accent)]'
-                : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            Tất cả
-          </button>
-          {POSITION_LEVELS.map((lvl) => (
-            <button
-              key={lvl}
-              type="button"
-              onClick={() => setPositionFilter(lvl)}
-              className={`border-b-2 pb-2 text-xs font-semibold transition-colors cursor-pointer ${
-                positionFilter === lvl
-                  ? 'border-[var(--accent)] text-[var(--accent)]'
-                  : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
+    <div className="staff-directory">
+      <PageHeader
+        title="Lộ trình đào tạo"
+        action={
+          canManage && (
+            <Button
+              onClick={openCreateModal}
+              leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
             >
+              Tạo lộ trình mới
+            </Button>
+          )
+        }
+      />
+
+      <FilterBar
+        search={search}
+        placeholder="Tìm lộ trình"
+        onSearch={setSearch}
+        active={Number(!!positionFilter)}
+        onReset={() => {
+          setPositionFilter('');
+          setSearch('');
+        }}
+      >
+        <select
+          value={positionFilter}
+          aria-label="Cấp bậc"
+          onChange={(e) =>
+            setPositionFilter(e.target.value as PositionLevel | '')
+          }
+        >
+          <option value="">Tất cả cấp bậc</option>
+          {POSITION_LEVELS.map((lvl) => (
+            <option key={lvl} value={lvl}>
               {POSITION_LABELS[lvl]}
-            </button>
+            </option>
           ))}
-        </div>
-
-        <div className="relative w-full sm:w-60 pb-1">
-          <Search
-            className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
-            strokeWidth={1.75}
-          />
-          <input
-            type="text"
-            placeholder="Tìm lộ trình..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="h-8 w-full rounded-[4px] border border-[var(--border-default)] bg-white pl-8 pr-3 text-xs focus:border-[var(--accent)] focus:outline-none"
-          />
-        </div>
-      </div>
-
-      {/* Clean Editorial Directory List (No Rounded Card Grid) */}
-      {loading ? (
-        <div className="space-y-2">
-          <Skeleton className="h-16 w-full" />
-          <Skeleton className="h-16 w-full" />
-          <Skeleton className="h-16 w-full" />
-        </div>
-      ) : paths.length === 0 ? (
-        <EmptyState
-          icon={<Compass className="h-5 w-5" strokeWidth={1.75} />}
-          title="Chưa có lộ trình nào phù hợp"
-        />
-      ) : (
-        <div className="divide-y divide-[var(--border-default)] border-y border-[var(--border-default)] bg-white">
-          {paths.map((p, index) => {
-            const structureReady =
-              (p.totalCourses ?? 0) > 0 && Boolean(p.hasFinal);
-            return (
-              <div
-                key={p.id}
-                className="flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-[var(--bg-subtle)]/45 sm:flex-row sm:items-center sm:justify-between"
+        </select>
+      </FilterBar>
+      <DataTable
+        key={JSON.stringify([search, positionFilter])}
+        label="Lộ trình đào tạo"
+        tableClassName="md:min-w-[900px]"
+        loading={loading}
+        data={paths}
+        rowKey={(p) => p.id}
+        emptyTitle="Chưa có lộ trình nào phù hợp"
+        columns={[
+          {
+            key: 'title',
+            header: 'Lộ trình',
+            render: (p) => (
+              <Link
+                href={`/learning-paths/${p.id}`}
+                className="font-semibold text-[var(--accent-text)] hover:underline"
               >
-                <div className="flex min-w-0 items-baseline gap-4">
-                  <span className="w-6 shrink-0 font-mono text-xs text-[var(--text-muted)] tabular-nums">
-                    {String(index + 1).padStart(2, '0')}
-                  </span>
-
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <Link
-                        href={`/learning-paths/${p.id}`}
-                        className="truncate text-[15px] font-semibold text-[var(--text-primary)] hover:text-[var(--accent)]"
-                      >
-                        {p.title}
-                      </Link>
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-                        {POSITION_LABELS[p.targetPosition]}
-                      </span>
-                    </div>
-
-                    <p className="mt-0.5 text-xs text-[var(--text-muted)] tabular-nums">
-                      {p.totalCourses ?? 0} khóa học · {p.totalUnits ?? 0} học
-                      phần · {p.estimatedDays} ngày
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex shrink-0 items-center justify-between gap-5 sm:justify-end">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-                    <span
-                      className={`h-1.5 w-1.5 ${
-                        structureReady ? 'bg-emerald-600' : 'bg-amber-500'
-                      }`}
-                    />
-                    <span
-                      className={
-                        structureReady ? 'text-emerald-800' : 'text-amber-800'
-                      }
-                    >
-                      {structureReady ? 'Sẵn sàng' : 'Thiếu Quiz cuối'}
-                    </span>
-                  </span>
-
-                  <div className="flex items-center gap-1">
-                    {canManage && (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => openEditModal(p)}
-                          title="Sửa thông tin"
-                        >
-                          <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => setArchivingPath(p)}
-                          title="Lưu trữ lộ trình"
-                        >
-                          <Archive
-                            className="h-3.5 w-3.5 text-rose-700"
-                            strokeWidth={1.75}
-                          />
-                        </Button>
-                      </>
-                    )}
-                    <Link
-                      href={`/learning-paths/${p.id}`}
-                      className="ml-1 inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)] hover:underline"
-                    >
-                      {canManage ? 'Cấu hình' : 'Chi tiết'}
-                      <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    </Link>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
+                {p.title}
+              </Link>
+            ),
+          },
+          {
+            key: 'position',
+            compact: 'start',
+            header: 'Cấp bậc',
+            className: 'md:w-28',
+            render: (p) => POSITION_LABELS[p.targetPosition],
+          },
+          {
+            key: 'courses',
+            compact: 'end',
+            header: 'Khóa học',
+            align: 'right',
+            className: 'md:w-24',
+            render: (p) => p.totalCourses ?? 0,
+          },
+          {
+            key: 'units',
+            compact: 'start',
+            header: 'Học phần',
+            align: 'right',
+            className: 'md:w-24',
+            render: (p) => p.totalUnits ?? 0,
+          },
+          {
+            key: 'days',
+            compact: 'end',
+            header: 'Thời lượng',
+            align: 'right',
+            className: 'md:w-28',
+            render: (p) => <>{p.estimatedDays} ngày</>,
+          },
+          {
+            key: 'status',
+            header: 'Trạng thái',
+            className: 'md:w-40',
+            render: (p) =>
+              (p.totalCourses ?? 0) > 0 && p.hasFinal ? (
+                <span className="text-emerald-800">Sẵn sàng</span>
+              ) : (
+                <span className="text-amber-800">Thiếu Quiz cuối</span>
+              ),
+          },
+          {
+            key: 'actions',
+            header: 'Thao tác',
+            align: 'center',
+            className: 'md:w-[82px]',
+            render: (p) =>
+              canManage ? (
+                <RowMenu label={`Thao tác với ${p.title}`}>
+                  <Link href={`/learning-paths/${p.id}`}>
+                    <Settings className="size-4" />
+                    Cấu hình
+                  </Link>
+                  <button type="button" onClick={() => openEditModal(p)}>
+                    <Pencil className="size-4" />
+                    Sửa thông tin
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setArchivingPath(p)}
+                    className="text-rose-700"
+                  >
+                    <Archive className="size-4" />
+                    Lưu trữ lộ trình
+                  </button>
+                </RowMenu>
+              ) : (
+                <Link
+                  className="text-[var(--accent)] hover:underline"
+                  href={`/learning-paths/${p.id}`}
+                >
+                  Chi tiết
+                </Link>
+              ),
+          },
+        ]}
+      />
       {/* Create / Edit Learning Path Modal */}
       <Modal
         open={modalOpen}

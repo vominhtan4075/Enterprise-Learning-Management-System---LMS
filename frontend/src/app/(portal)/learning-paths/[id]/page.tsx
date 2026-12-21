@@ -28,6 +28,7 @@ import type {
 } from '@/types/api.types';
 import {
   Button,
+  PageHeader,
   EmptyState,
   Select,
   Skeleton,
@@ -68,11 +69,11 @@ export default function LearningPathDetailPage() {
           learningPathsService.validate(detail.id).catch(() => null),
           canEditStructure
             ? coursesService
-              .getAll({
-                limit: 100,
-                isPublished: user?.role === 'ADMIN' ? '' : true,
-              })
-              .catch(() => null)
+                .getAll({
+                  limit: 100,
+                  isPublished: user?.role === 'ADMIN' ? '' : true,
+                })
+                .catch(() => null)
             : Promise.resolve(null),
         ]);
         setValidation(valRes);
@@ -186,9 +187,6 @@ export default function LearningPathDetailPage() {
   }
 
   const totalSteps = path.pathCourses.length;
-  const completedSteps = path.pathCourses.filter(
-    (pc) => pc.course.state === 'COMPLETED',
-  ).length;
 
   // ===========================================================================
   // 1. LEARNER VIEW: Editorial Hairline Syllabus (No Rounded Card Boxes)
@@ -224,12 +222,13 @@ export default function LearningPathDetailPage() {
               return (
                 <article
                   key={pc.id}
-                  className={`py-5 transition-colors ${isUnlocked
-                    ? 'border-l-[3px] border-l-[#176552] bg-white pl-5 pr-4'
-                    : isLocked
-                      ? 'opacity-65'
-                      : ''
-                    }`}
+                  className={`py-5 transition-colors ${
+                    isUnlocked
+                      ? 'border-l-[3px] border-l-[#176552] bg-white pl-5 pr-4'
+                      : isLocked
+                        ? 'opacity-65'
+                        : ''
+                  }`}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <button
@@ -239,10 +238,11 @@ export default function LearningPathDetailPage() {
                     >
                       {/* Tabular Step Index */}
                       <span
-                        className={`mt-0.5 w-7 shrink-0 font-mono text-sm font-semibold tabular-nums ${isDone || isUnlocked
-                          ? 'text-[#176552]'
-                          : 'text-[#8A9891]'
-                          }`}
+                        className={`mt-0.5 w-7 shrink-0 font-mono text-sm font-semibold tabular-nums ${
+                          isDone || isUnlocked
+                            ? 'text-[#176552]'
+                            : 'text-[#8A9891]'
+                        }`}
                       >
                         {stepNumber}
                       </span>
@@ -296,13 +296,17 @@ export default function LearningPathDetailPage() {
                     {!isLocked && (
                       <Link
                         href={`/courses/${c.id}?pathId=${path.id}`}
-                        className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[4px] px-4 text-xs font-semibold transition-colors ${isUnlocked
-                          ? 'bg-[#176552] text-white hover:bg-[#125041]'
-                          : 'border border-[#C8D3CA] bg-transparent text-[#15221C] hover:bg-white'
-                          }`}
+                        className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[4px] px-4 text-xs font-semibold transition-colors ${
+                          isUnlocked
+                            ? 'bg-[#176552] text-white hover:bg-[#125041]'
+                            : 'border border-[#C8D3CA] bg-transparent text-[#15221C] hover:bg-white'
+                        }`}
                       >
                         <span>{isDone ? 'Xem lại' : 'Vào học'}</span>
-                        <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        <ArrowRight
+                          className="h-3.5 w-3.5"
+                          strokeWidth={1.75}
+                        />
                       </Link>
                     )}
                   </div>
@@ -323,10 +327,11 @@ export default function LearningPathDetailPage() {
                                 {pc.stepOrder}.{mod.moduleOrder}
                               </span>
                               <span
-                                className={`truncate ${modLocked
-                                  ? 'text-[#7A8881]'
-                                  : 'font-medium text-[#24332C]'
-                                  }`}
+                                className={`truncate ${
+                                  modLocked
+                                    ? 'text-[#7A8881]'
+                                    : 'font-medium text-[#24332C]'
+                                }`}
                               >
                                 {mod.title}
                               </span>
@@ -337,7 +342,6 @@ export default function LearningPathDetailPage() {
                                 />
                               )}
                             </div>
-
                           </div>
                         );
                       })}
@@ -357,32 +361,25 @@ export default function LearningPathDetailPage() {
   // ===========================================================================
   return (
     <div className="space-y-5">
-      <div className="border-b border-[var(--border-default)] pb-4">
+      <PageHeader title={path.title} />
+      <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
         <Link
           href="/learning-paths"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent)]"
+          className="inline-flex items-center gap-1 font-medium hover:text-[var(--accent)]"
         >
-          <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
-          Lộ trình đào tạo
+          <ArrowLeft className="size-3.5" /> Lộ trình đào tạo
         </Link>
-
-        <div className="mt-2 flex flex-wrap items-baseline justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
-              {POSITION_LABELS[path.targetPosition]} · {path.estimatedDays} ngày
-            </p>
-            <h1 className="mt-0.5 text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-              {path.title}
-            </h1>
-          </div>
-        </div>
+        <span>·</span>
+        <span>
+          {POSITION_LABELS[path.targetPosition]} · {path.estimatedDays} ngày
+        </span>
       </div>
 
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
         {/* Left 8 Cols: Add Course Toolbar + Hairline Syllabus */}
-        <div className="space-y-5 lg:col-span-8">
+        <div className="space-y-3 lg:col-span-8">
           {canEditStructure && (
-            <div className="flex flex-col gap-2.5 border-b border-[var(--border-default)] pb-5 sm:flex-row sm:items-center">
+            <div className="flex flex-col gap-2.5 border-b border-[var(--border-default)] pb-3 sm:flex-row sm:items-center">
               <div className="flex-1">
                 <Select
                   value={selectedCourseId}
@@ -391,15 +388,15 @@ export default function LearningPathDetailPage() {
                   options={
                     availableCourses.length === 0
                       ? [
-                        {
-                          value: '',
-                          label: '— Đã thêm hết khóa học khả dụng —',
-                        },
-                      ]
+                          {
+                            value: '',
+                            label: '— Đã thêm hết khóa học khả dụng —',
+                          },
+                        ]
                       : availableCourses.map((c) => ({
-                        value: c.id,
-                        label: c.title,
-                      }))
+                          value: c.id,
+                          label: c.title,
+                        }))
                   }
                 />
               </div>
@@ -429,7 +426,7 @@ export default function LearningPathDetailPage() {
                   user?.role !== 'TRAINER' || c.createdById === user?.id;
 
                 return (
-                  <article key={pc.id} className="py-4 first:pt-1">
+                  <article key={pc.id} className="py-3 first:pt-1">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <button
                         type="button"
@@ -570,14 +567,13 @@ export default function LearningPathDetailPage() {
             <>
               <div className="flex items-center gap-2 text-sm font-semibold">
                 <span
-                  className={`h-2 w-2 shrink-0 ${validation.valid ? 'bg-emerald-600' : 'bg-amber-500'
-                    }`}
+                  className={`h-2 w-2 shrink-0 ${
+                    validation.valid ? 'bg-emerald-600' : 'bg-amber-500'
+                  }`}
                 />
                 <span
                   className={
-                    validation.valid
-                      ? 'text-emerald-800'
-                      : 'text-amber-800'
+                    validation.valid ? 'text-emerald-800' : 'text-amber-800'
                   }
                 >
                   {validation.valid

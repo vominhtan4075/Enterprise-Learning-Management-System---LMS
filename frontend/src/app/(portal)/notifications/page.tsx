@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Bell, BellRing, CheckCheck } from 'lucide-react';
+import { DataTable, TableTabs } from '@/components/ui/data-table';
 import { useAuth } from '@/context/auth-context';
 import { useToast } from '@/context/toast-context';
 import { ApiError } from '@/lib/api-client';
@@ -28,10 +29,12 @@ export default function NotificationsCenterPage() {
 
   const [list, setList] = useState<NotificationListResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [pageSize, setPageSize] = useState(15);
   const [page, setPage] = useState(1);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [runningReminders, setRunningReminders] = useState(false);
 
+  const staff = user?.role !== 'EMPLOYEE';
   const canRunReminders = user?.role === 'ADMIN' || user?.role === 'HR';
 
   const fetchNotifications = useCallback(async () => {
@@ -39,9 +42,11 @@ export default function NotificationsCenterPage() {
     try {
       const res = await notificationsService.getAll({
         page,
-        limit: 15,
+        limit: pageSize,
         unreadOnly: unreadOnly || undefined,
       });
+      if (page > Math.max(1, res.totalPages))
+        setPage(Math.max(1, res.totalPages));
       setList(res);
     } catch (err) {
       showError(
@@ -51,7 +56,7 @@ export default function NotificationsCenterPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, unreadOnly, showError]);
+  }, [page, pageSize, unreadOnly, showError]);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -120,7 +125,7 @@ export default function NotificationsCenterPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className={staff ? 'staff-directory' : 'space-y-6'}>
       <PageHeader
         title="Trung tâm Thông báo"
         badge={
@@ -152,79 +157,159 @@ export default function NotificationsCenterPage() {
         }
       />
 
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => {
-            setPage(1);
-            setUnreadOnly(false);
-          }}
-          className={`rounded-md px-3.5 py-1.5 text-xs font-medium cursor-pointer ${!unreadOnly
-              ? 'bg-[var(--accent)] text-white'
-              : 'bg-white border border-[var(--border-default)] text-[var(--text-secondary)]'
-            }`}
-        >
-          Tất cả thông báo
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setPage(1);
-            setUnreadOnly(true);
-          }}
-          className={`rounded-md px-3.5 py-1.5 text-xs font-medium cursor-pointer ${unreadOnly
-              ? 'bg-[var(--accent)] text-white'
-              : 'bg-white border border-[var(--border-default)] text-[var(--text-secondary)]'
-            }`}
-        >
-          Chưa đọc
-        </button>
-      </div>
-
-      {loading ? (
-        <div className="space-y-3">
-          <Skeleton className="h-20 w-full" />
-          <Skeleton className="h-20 w-full" />
-          <Skeleton className="h-20 w-full" />
-        </div>
-      ) : !list?.data || list.data.length === 0 ? (
-        <EmptyState
-          icon={<Bell className="h-5 w-5" strokeWidth={1.75} />}
-          title="Không có thông báo nào"
-          description="Mọi thông báo giao lộ trình, khóa học và nhắc nhở hạn chót sẽ xuất hiện tại đây."
-        />
+      {staff ? (
+        <>
+          <TableTabs
+            items={[
+              { key: 'all', label: 'Tất cả thông báo' },
+              { key: 'unread', label: 'Chưa đọc' },
+            ]}
+            value={unreadOnly ? 'unread' : 'all'}
+            onChange={(v) => {
+              setPage(1);
+              setUnreadOnly(v === 'unread');
+            }}
+          />
+          <DataTable
+            label="Thông báo"
+            data={list?.data ?? []}
+            rowKey={(n) => n.id}
+            loading={loading}
+            page={list?.page}
+            totalPages={list?.totalPages}
+            total={list?.total}
+            onPageChange={setPage}
+            pageSize={pageSize}
+            onPageSizeChange={(size) => {
+              setPage(1);
+              setPageSize(size);
+            }}
+            onRowClick={handleClickItem}
+            emptyTitle="Không có thông báo nào"
+            columns={[
+              {
+                key: 'title',
+                header: 'Thông báo',
+                className: 'md:w-[29%]',
+                render: (n) => (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleClickItem(n);
+                    }}
+                    className="text-left hover:underline"
+                  >
+                    {!n.readAt && (
+                      <span
+                        className="mr-1 text-[var(--accent)]"
+                        aria-label="Chưa đọc"
+                      >
+                        ●
+                      </span>
+                    )}
+                    <span className={n.readAt ? '' : 'font-semibold'}>
+                      {n.title}
+                    </span>
+                  </button>
+                ),
+              },
+              { key: 'body', header: 'Nội dung', render: (n) => n.body },
+              {
+                key: 'type',
+                header: 'Loại',
+                className: 'md:w-[150px]',
+                render: (n) => NOTIFICATION_TYPE_LABELS[n.type] || n.type,
+              },
+              {
+                key: 'time',
+                header: 'Thời gian',
+                className: 'md:w-[150px]',
+                render: (n) => formatDateTime(n.createdAt),
+              },
+            ]}
+          />
+        </>
       ) : (
-        <div className="overflow-hidden rounded-lg border border-[var(--border-default)] bg-white divide-y divide-[var(--border-default)]">
-          {list.data.map((n) => (
+        <>
+          <div className="flex items-center gap-2">
             <button
-              key={n.id}
               type="button"
-              onClick={() => handleClickItem(n)}
-              className={`flex w-full items-start justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer ${!n.readAt ? 'bg-[var(--bg-subtle)]/55' : ''
-                }`}
+              onClick={() => {
+                setPage(1);
+                setUnreadOnly(false);
+              }}
+              className={`rounded-md px-3.5 py-1.5 text-xs font-medium cursor-pointer ${
+                !unreadOnly
+                  ? 'bg-[var(--accent)] text-white'
+                  : 'bg-white border border-[var(--border-default)] text-[var(--text-secondary)]'
+              }`}
             >
-              <div className="space-y-1 min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  {!n.readAt && (
-                    <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
-                  )}
-                  <Badge tone="neutral">
-                    {NOTIFICATION_TYPE_LABELS[n.type] || n.type}
-                  </Badge>
-                  <span className="text-sm font-semibold text-[var(--text-primary)]">
-                    {n.title}
-                  </span>
-                </div>
-                <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-                  {n.body}
-                </p>
-              </div>
-              <span className="shrink-0 text-xs text-[var(--text-muted)] tabular-nums">
-                {formatDateTime(n.createdAt)}
-              </span>
+              Tất cả thông báo
             </button>
-          ))}
-        </div>
+            <button
+              type="button"
+              onClick={() => {
+                setPage(1);
+                setUnreadOnly(true);
+              }}
+              className={`rounded-md px-3.5 py-1.5 text-xs font-medium cursor-pointer ${
+                unreadOnly
+                  ? 'bg-[var(--accent)] text-white'
+                  : 'bg-white border border-[var(--border-default)] text-[var(--text-secondary)]'
+              }`}
+            >
+              Chưa đọc
+            </button>
+          </div>
+
+          {loading ? (
+            <div className="space-y-3">
+              <Skeleton className="h-20 w-full" />
+              <Skeleton className="h-20 w-full" />
+              <Skeleton className="h-20 w-full" />
+            </div>
+          ) : !list?.data || list.data.length === 0 ? (
+            <EmptyState
+              icon={<Bell className="h-5 w-5" strokeWidth={1.75} />}
+              title="Không có thông báo nào"
+              description="Mọi thông báo giao lộ trình, khóa học và nhắc nhở hạn chót sẽ xuất hiện tại đây."
+            />
+          ) : (
+            <div className="overflow-hidden rounded-lg border border-[var(--border-default)] bg-white divide-y divide-[var(--border-default)]">
+              {list.data.map((n) => (
+                <button
+                  key={n.id}
+                  type="button"
+                  onClick={() => handleClickItem(n)}
+                  className={`flex w-full items-start justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer ${
+                    !n.readAt ? 'bg-[var(--bg-subtle)]/55' : ''
+                  }`}
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!n.readAt && (
+                        <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
+                      )}
+                      <Badge tone="neutral">
+                        {NOTIFICATION_TYPE_LABELS[n.type] || n.type}
+                      </Badge>
+                      <span className="text-sm font-semibold text-[var(--text-primary)]">
+                        {n.title}
+                      </span>
+                    </div>
+                    <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+                      {n.body}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-xs text-[var(--text-muted)] tabular-nums">
+                    {formatDateTime(n.createdAt)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Eye, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Eye, Pencil, Plus, EyeOff, Trash2 } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
 import { useToast } from '@/context/toast-context';
 import { ApiError } from '@/lib/api-client';
@@ -11,12 +11,18 @@ import { formatDate } from '@/lib/formatters';
 import { coursesService } from '@/services/courses.service';
 import type { CourseSummary, PaginatedResponse } from '@/types/api.types';
 import {
+  PageHeader,
   Button,
   Input,
   Textarea,
 } from '@/components/ui/primitives';
 import { ConfirmDialog, Modal } from '@/components/ui/overlays';
-import { DataTable, type TableColumn } from '@/components/ui/data-table';
+import {
+  DataTable,
+  FilterBar,
+  RowMenu,
+  type TableColumn,
+} from '@/components/ui/data-table';
 
 const SUGGESTED_COURSE_SKILLS = [
   'Java Core & OOP',
@@ -36,6 +42,7 @@ export default function CoursesManagementPage() {
     null,
   );
   const [loading, setLoading] = useState(true);
+  const [pageSize, setPageSize] = useState(15);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [publishedFilter, setPublishedFilter] = useState<'' | 'true' | 'false'>(
@@ -64,11 +71,12 @@ export default function CoursesManagementPage() {
     try {
       const res = await coursesService.getAll({
         page,
-        limit: 12,
+        limit: pageSize,
         search: search.trim() || undefined,
-        isPublished:
-          publishedFilter === '' ? '' : publishedFilter === 'true',
+        isPublished: publishedFilter === '' ? '' : publishedFilter === 'true',
       });
+      if (page > Math.max(1, res.totalPages))
+        setPage(Math.max(1, res.totalPages));
       setList(res);
     } catch (err) {
       showError(
@@ -78,7 +86,7 @@ export default function CoursesManagementPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, search, publishedFilter, showError]);
+  }, [page, pageSize, search, publishedFilter, showError]);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -153,69 +161,64 @@ export default function CoursesManagementPage() {
     }
   };
 
+  const canEdit = (row: CourseSummary) =>
+    user?.role === 'ADMIN' ||
+    (user?.role === 'TRAINER' && row.createdById === user.id);
   const columns: TableColumn<CourseSummary>[] = [
     {
       key: 'course',
       header: 'Khóa học',
-      className: 'min-w-[280px]',
-      render: (row) => {
-        const isOwnerOrAdmin =
-          user?.role === 'ADMIN' ||
-          (user?.role === 'TRAINER' && row.createdById === user.id);
-        const primaryHref = isOwnerOrAdmin
-          ? `/courses/${row.id}/builder`
-          : `/courses/${row.id}`;
-
-        return (
-          <div className="min-w-0 space-y-1">
-            <Link
-              href={primaryHref}
-              className="block truncate text-[14.5px] font-semibold text-[var(--text-primary)] hover:text-[var(--accent)]"
-              title={row.title}
-            >
-              {row.title}
-            </Link>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-muted)]">
-              <span className="font-mono font-semibold text-[var(--accent)]">
-                {row.code}
-              </span>
-              {row.skillName && (
-                <>
-                  <span>·</span>
-                  <span className="font-medium text-[var(--text-secondary)]">
-                    {row.skillName}
-                  </span>
-                </>
-              )}
-              <span>·</span>
-              <span className="truncate">
-                GV: {row.createdBy?.fullName || 'Hệ thống'}
-              </span>
-            </div>
-          </div>
-        );
-      },
+      className: 'md:w-[24%]',
+      render: (r) => (
+        <Link
+          className="font-semibold text-[var(--accent-text)] hover:underline"
+          href={`/courses/${r.id}${canEdit(r) ? '/builder' : ''}`}
+        >
+          {r.title}
+        </Link>
+      ),
+    },
+    {
+      key: 'code',
+      header: 'Mã khóa học',
+      className: 'md:w-[128px]',
+      render: (r) => <span className="font-mono text-[11px]">{r.code}</span>,
+    },
+    { key: 'skill', header: 'Kỹ năng', render: (r) => r.skillName || '—' },
+    {
+      key: 'author',
+      header: 'Giảng viên',
+      render: (r) => r.createdBy?.fullName || 'Hệ thống',
     },
     {
       key: 'structure',
       header: 'Quy mô',
-      className: 'whitespace-nowrap w-40',
-      render: (row) => (
-        <div className="whitespace-nowrap text-xs tabular-nums">
-          <p className="font-medium text-[var(--text-primary)]">
-            {row._count?.modules ?? 0} học phần · {row.estimatedHours}h
-          </p>
-          <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-            {row._count?.courseEnrollments ?? 0} lượt giao ·{' '}
-            {formatDate(row.createdAt)}
-          </p>
-        </div>
+      className: 'md:w-[124px]',
+      render: (r) => (
+        <>
+          {r._count?.modules ?? 0} học phần · {r.estimatedHours}h
+        </>
       ),
+    },
+    {
+      key: 'assigned',
+      compact: 'start',
+      header: 'Lượt giao',
+      align: 'right',
+      className: 'md:w-[84px]',
+      render: (r) => r._count?.courseEnrollments ?? 0,
+    },
+    {
+      key: 'created',
+      compact: 'end',
+      header: 'Ngày tạo',
+      className: 'md:w-[105px]',
+      render: (r) => formatDate(r.createdAt),
     },
     {
       key: 'status',
       header: 'Trạng thái',
-      className: 'whitespace-nowrap w-32',
+      className: 'whitespace-nowrap md:w-[114px]',
       render: (row) => (
         <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium">
           <span
@@ -224,9 +227,7 @@ export default function CoursesManagementPage() {
             }`}
           />
           <span
-            className={
-              row.isPublished ? 'text-emerald-800' : 'text-amber-800'
-            }
+            className={row.isPublished ? 'text-emerald-800' : 'text-amber-800'}
           >
             {row.isPublished ? 'Đã xuất bản' : 'Bản nháp'}
           </span>
@@ -236,138 +237,102 @@ export default function CoursesManagementPage() {
     {
       key: 'actions',
       header: 'Thao tác',
-      align: 'right',
-      className: 'whitespace-nowrap w-56',
-      render: (row) => {
-        const isOwnerOrAdmin =
-          user?.role === 'ADMIN' ||
-          (user?.role === 'TRAINER' && row.createdById === user.id);
-        return (
-          <div className="inline-flex items-center justify-end gap-1 whitespace-nowrap">
-            <Link href={`/courses/${row.id}`}>
-              <Button size="sm" variant="ghost" title="Xem phòng học">
-                <Eye className="h-3.5 w-3.5" strokeWidth={1.75} />
-              </Button>
-            </Link>
-            {isOwnerOrAdmin && (
-              <>
-                <Link href={`/courses/${row.id}/builder`}>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    className="rounded-[4px]"
-                  >
-                    <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    Biên soạn
-                  </Button>
-                </Link>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => handleTogglePublish(row)}
-                >
-                  {row.isPublished ? 'Ẩn nháp' : 'Xuất bản'}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setDeletingCourse(row)}
-                  title="Xóa khóa học"
-                >
-                  <Trash2
-                    className="h-3.5 w-3.5 text-rose-700"
-                    strokeWidth={1.75}
-                  />
-                </Button>
-              </>
-            )}
-          </div>
-        );
-      },
+      align: 'center',
+      className: 'md:w-[78px]',
+      render: (r) => (
+        <RowMenu label={`Thao tác với ${r.title}`}>
+          <Link href={`/courses/${r.id}`}>
+            <Eye className="size-4" />
+            Xem phòng học
+          </Link>
+          {canEdit(r) && (
+            <>
+              <Link href={`/courses/${r.id}/builder`}>
+                <Pencil className="size-4" />
+                Biên soạn
+              </Link>
+              <button type="button" onClick={() => handleTogglePublish(r)}>
+                {r.isPublished ? (
+                  <EyeOff className="size-4" />
+                ) : (
+                  <Eye className="size-4" />
+                )}
+                {r.isPublished ? 'Chuyển về bản nháp' : 'Xuất bản'}
+              </button>
+              <button
+                type="button"
+                className="text-rose-700"
+                onClick={() => setDeletingCourse(r)}
+              >
+                <Trash2 className="size-4" />
+                Xóa khóa học
+              </button>
+            </>
+          )}
+        </RowMenu>
+      ),
     },
   ];
 
   return (
-    <div className="space-y-5">
-      {/* Minimal Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-          {user?.role === 'TRAINER'
+    <div className="staff-directory">
+      <PageHeader
+        title={
+          user?.role === 'TRAINER'
             ? 'Khóa học do tôi biên soạn'
-            : 'Kho khóa học & Học liệu'}
-        </h1>
-        {canCreate && (
-          <Button
-            className="rounded-[4px]"
-            onClick={() => {
-              setCode('');
-              setTitle('');
-              setSkillName('');
-              setDescription('');
-              setEstimatedHours('8');
-              setCreateOpen(true);
-            }}
-            leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
-          >
-            Tạo khóa học mới
-          </Button>
-        )}
-      </div>
+            : 'Kho khóa học & Học liệu'
+        }
+        action={
+          canCreate && (
+            <Button
+              onClick={() => {
+                setCode('');
+                setTitle('');
+                setSkillName('');
+                setDescription('');
+                setEstimatedHours('8');
+                setCreateOpen(true);
+              }}
+              leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
+            >
+              Tạo khóa học mới
+            </Button>
+          )
+        }
+      />
 
-      {/* Hairline Filter Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-default)] pb-2">
-        <div className="flex flex-wrap items-center gap-5">
-          {isHr ? (
-            <span className="border-b-2 border-[var(--accent)] pb-2 text-xs font-semibold text-[var(--accent)]">
-              Khóa học đã xuất bản
-              {list?.total !== undefined ? ` (${list.total})` : ''}
-            </span>
-          ) : (
-            (
-              [
-                { value: '', label: 'Tất cả' },
-                { value: 'true', label: 'Đã xuất bản' },
-                { value: 'false', label: 'Bản nháp' },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.value || 'all'}
-                type="button"
-                onClick={() => {
-                  setPage(1);
-                  setPublishedFilter(tab.value);
-                }}
-                className={`border-b-2 pb-2 text-xs font-semibold transition-colors cursor-pointer ${
-                  publishedFilter === tab.value
-                    ? 'border-[var(--accent)] text-[var(--accent)]'
-                    : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))
-          )}
-        </div>
-
-        <div className="relative w-full sm:w-64 pb-1">
-          <Search
-            className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
-            strokeWidth={1.75}
-          />
-          <input
-            type="text"
-            placeholder="Tìm mã hoặc tên khóa học..."
-            value={search}
+      <FilterBar
+        search={search}
+        onSearch={(v) => {
+          setPage(1);
+          setSearch(v);
+        }}
+        placeholder="Tìm mã hoặc tên khóa học"
+        active={Number(!!publishedFilter)}
+        onReset={() => {
+          setPage(1);
+          setSearch('');
+          setPublishedFilter('');
+        }}
+      >
+        {!isHr && (
+          <select
+            aria-label="Trạng thái xuất bản"
+            value={publishedFilter}
             onChange={(e) => {
               setPage(1);
-              setSearch(e.target.value);
+              setPublishedFilter(e.target.value as typeof publishedFilter);
             }}
-            className="h-8 w-full rounded-[4px] border border-[var(--border-default)] bg-white pl-8 pr-3 text-xs focus:border-[var(--accent)] focus:outline-none"
-          />
-        </div>
-      </div>
-
+          >
+            <option value="">Mọi trạng thái</option>
+            <option value="true">Đã xuất bản</option>
+            <option value="false">Bản nháp</option>
+          </select>
+        )}
+      </FilterBar>
       <DataTable
+        tableClassName="md:min-w-[1070px]"
+        label="Khóa học"
         columns={columns}
         data={list?.data ?? []}
         rowKey={(row) => row.id}
@@ -376,6 +341,11 @@ export default function CoursesManagementPage() {
         totalPages={list?.totalPages}
         total={list?.total}
         onPageChange={setPage}
+        pageSize={pageSize}
+        onPageSizeChange={(size) => {
+          setPage(1);
+          setPageSize(size);
+        }}
         emptyTitle="Chưa có khóa học nào phù hợp"
       />
 

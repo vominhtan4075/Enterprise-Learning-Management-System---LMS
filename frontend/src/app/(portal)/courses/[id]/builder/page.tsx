@@ -37,6 +37,7 @@ import type {
 } from '@/types/api.types';
 import {
   Button,
+  PageHeader,
   EmptyState,
   Input,
   Skeleton,
@@ -191,7 +192,14 @@ export default function CourseBuilderStudioPage() {
       active = false;
       window.clearTimeout(t);
     };
-  }, [params.id, user, router, syncCourseForm, syncModuleConfigForm, showError]);
+  }, [
+    params.id,
+    user,
+    router,
+    syncCourseForm,
+    syncModuleConfigForm,
+    showError,
+  ]);
 
   const selectModuleWorkspace = (
     mod: ModuleItem,
@@ -550,76 +558,65 @@ export default function CourseBuilderStudioPage() {
 
   return (
     <div className="space-y-4">
-      {/* Compact Top Studio Header Bar */}
-      <header className="flex flex-col justify-between gap-3 border-b border-[var(--border-default)] pb-4 sm:flex-row sm:items-center">
-        <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
+      <PageHeader
+        title={course.title}
+        action={
+          <>
             <Link
-              href="/courses"
-              className="inline-flex items-center gap-1 font-medium hover:text-[var(--accent)]"
+              href={`/courses/${course.id}`}
+              className="inline-flex h-10 items-center gap-1.5 rounded border border-[var(--border-default)] bg-white px-2 text-xs font-medium hover:bg-[var(--bg-subtle)] md:h-7"
             >
-              <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
-              Kho khóa học
+              <Eye className="size-3.5" /> Xem phòng học
             </Link>
-            <span>·</span>
-            <span className="font-mono text-[11px] text-[var(--text-muted)]">
-              {course.code}
-            </span>
-            <span>·</span>
-            <span className="inline-flex items-center gap-1.5 font-medium">
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  course.isPublished ? 'bg-emerald-600' : 'bg-amber-500'
-                }`}
-              />
-              <span
-                className={
-                  course.isPublished ? 'text-emerald-800' : 'text-amber-800'
-                }
-              >
-                {course.isPublished ? 'Đang xuất bản' : 'Bản nháp'}
-              </span>
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-baseline gap-3">
-            <h1 className="truncate text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-              {course.title}
-            </h1>
-            <span className="text-xs text-[var(--text-muted)] tabular-nums">
-              {course.modules.length} học phần · {totalLessons} bài giảng ·{' '}
-              {totalQuizzes} đề thi
-            </span>
-          </div>
-        </div>
-
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Link href={`/courses/${course.id}`}>
             <Button
               size="sm"
-              variant="secondary"
-              className="rounded-[4px]"
-              leftIcon={<Eye className="h-3.5 w-3.5" strokeWidth={1.75} />}
+              onClick={handleTogglePublish}
+              loading={publishing}
+              variant={course.isPublished ? 'secondary' : 'primary'}
             >
-              Xem phòng học
+              {course.isPublished ? 'Chuyển về bản nháp' : 'Xuất bản khóa học'}
             </Button>
-          </Link>
-          <Button
-            size="sm"
-            onClick={handleTogglePublish}
-            loading={publishing}
-            className="rounded-[4px]"
-            variant={course.isPublished ? 'secondary' : 'primary'}
+          </>
+        }
+      />
+      <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
+        <Link
+          href="/courses"
+          className="inline-flex items-center gap-1 font-medium hover:text-[var(--accent)]"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
+          Kho khóa học
+        </Link>
+        <span>·</span>
+        <span className="font-mono text-[11px] text-[var(--text-muted)]">
+          {course.code}
+        </span>
+        <span>·</span>
+        <span className="inline-flex items-center gap-1.5 font-medium">
+          <span
+            className={`h-2 w-2 rounded-full ${
+              course.isPublished ? 'bg-emerald-600' : 'bg-amber-500'
+            }`}
+          />
+          <span
+            className={
+              course.isPublished ? 'text-emerald-800' : 'text-amber-800'
+            }
           >
-            {course.isPublished ? 'Chuyển về Bản nháp' : 'Xuất bản khóa học'}
-          </Button>
-        </div>
-      </header>
+            {course.isPublished ? 'Đang xuất bản' : 'Bản nháp'}
+          </span>
+        </span>
+        <span className="ml-auto" />
+        <span className="text-xs text-[var(--text-muted)] tabular-nums">
+          {course.modules.length} học phần · {totalLessons} bài giảng ·{' '}
+          {totalQuizzes} đề thi
+        </span>
+      </div>
 
       {/* 2-Pane Master-Detail Studio Workspace */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12 lg:items-start">
         {/* LEFT PANE (4 cols): Bird's-Eye Course Outline & Quick Module Creator */}
-        <aside className="border border-[var(--border-default)] bg-white lg:sticky lg:top-20 lg:col-span-4">
+        <aside className="border border-[var(--border-default)] bg-white lg:sticky lg:top-[calc(var(--portal-header-height)+12px)] lg:col-span-4">
           {/* Course General Settings Row */}
           <button
             type="button"
@@ -634,7 +631,10 @@ export default function CourseBuilderStudioPage() {
             }`}
           >
             <span className="flex min-w-0 items-center gap-2.5 text-xs sm:text-[13px]">
-              <Settings className="h-4 w-4 shrink-0 text-[var(--accent)]" strokeWidth={1.75} />
+              <Settings
+                className="h-4 w-4 shrink-0 text-[var(--accent)]"
+                strokeWidth={1.75}
+              />
               <span className="truncate">Thông tin chung khóa học</span>
             </span>
             <span className="shrink-0 font-mono text-[11px] text-[var(--text-muted)]">
@@ -871,7 +871,7 @@ export default function CourseBuilderStudioPage() {
         <section className="min-w-0 border border-[var(--border-default)] bg-white lg:col-span-8">
           {/* 1. COURSE GENERAL SETTINGS WORKSPACE */}
           {activeView === 'SETTINGS' || !selectedModule ? (
-            <div className="p-6 space-y-5">
+            <div className="space-y-3 p-4">
               <div className="border-b border-[var(--border-default)] pb-3.5">
                 <h2 className="text-lg font-semibold text-[var(--text-primary)]">
                   Thông tin chung của khóa học
@@ -955,7 +955,8 @@ export default function CourseBuilderStudioPage() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-                      Học phần {String(selectedModule.moduleOrder).padStart(2, '0')}
+                      Học phần{' '}
+                      {String(selectedModule.moduleOrder).padStart(2, '0')}
                       {selectedModule.dayStart && selectedModule.dayEnd
                         ? ` · Ngày ${selectedModule.dayStart}–${selectedModule.dayEnd}`
                         : ''}
@@ -980,7 +981,7 @@ export default function CourseBuilderStudioPage() {
                 </div>
 
                 {/* Module Workspace Sub-Tabs */}
-                <div className="mt-4 flex flex-wrap gap-6">
+                <div className="mt-3 flex flex-wrap gap-3">
                   <button
                     type="button"
                     onClick={() => {
@@ -1037,7 +1038,7 @@ export default function CourseBuilderStudioPage() {
               </div>
 
               {/* Module Tab Body */}
-              <div className="p-6">
+              <div className="p-4">
                 {/* TAB 1: LESSONS LIST OR INLINE LESSON EDITOR */}
                 {moduleTab === 'LESSONS' &&
                   (lessonEditorOpen ? (
@@ -1048,7 +1049,10 @@ export default function CourseBuilderStudioPage() {
                           onClick={() => setLessonEditorOpen(false)}
                           className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent)] cursor-pointer"
                         >
-                          <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          <ArrowLeft
+                            className="h-3.5 w-3.5"
+                            strokeWidth={1.75}
+                          />
                           Danh sách bài giảng
                         </button>
                         <span className="text-xs font-semibold text-[var(--text-primary)]">
@@ -1097,7 +1101,10 @@ export default function CourseBuilderStudioPage() {
                                 [
                                   { key: 'VIDEO', label: 'Video (URL)' },
                                   { key: 'PDF', label: 'Tài liệu PDF' },
-                                  { key: 'MARKDOWN', label: 'Bài đọc Markdown' },
+                                  {
+                                    key: 'MARKDOWN',
+                                    label: 'Bài đọc Markdown',
+                                  },
                                 ] as const
                               ).map((opt) => (
                                 <button
@@ -1167,7 +1174,10 @@ export default function CourseBuilderStudioPage() {
 
                             {uploadedFile && (
                               <p className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-800">
-                                <Check className="h-3.5 w-3.5" strokeWidth={2} />
+                                <Check
+                                  className="h-3.5 w-3.5"
+                                  strokeWidth={2}
+                                />
                                 Đã gắn tệp: {uploadedFile.originalName} (
                                 {formatFileSize(uploadedFile.sizeBytes)})
                               </p>
@@ -1266,7 +1276,9 @@ export default function CourseBuilderStudioPage() {
                             <Button
                               size="sm"
                               className="rounded-[4px]"
-                              onClick={() => openNewLessonEditor(selectedModule)}
+                              onClick={() =>
+                                openNewLessonEditor(selectedModule)
+                              }
                               leftIcon={
                                 <Plus className="h-3.5 w-3.5" strokeWidth={2} />
                               }
@@ -1321,11 +1333,7 @@ export default function CourseBuilderStudioPage() {
                                   variant="ghost"
                                   disabled={lesIdx === 0}
                                   onClick={() =>
-                                    handleMoveLesson(
-                                      selectedModule,
-                                      lesIdx,
-                                      -1,
-                                    )
+                                    handleMoveLesson(selectedModule, lesIdx, -1)
                                   }
                                   title="Chuyển lên"
                                 >
@@ -1338,8 +1346,7 @@ export default function CourseBuilderStudioPage() {
                                   size="sm"
                                   variant="ghost"
                                   disabled={
-                                    lesIdx ===
-                                    selectedModule.lessons.length - 1
+                                    lesIdx === selectedModule.lessons.length - 1
                                   }
                                   onClick={() =>
                                     handleMoveLesson(selectedModule, lesIdx, 1)
