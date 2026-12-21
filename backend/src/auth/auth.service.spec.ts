@@ -260,10 +260,13 @@ describe('Auth & RBAC (WP3)', () => {
     it('nên tăng tokenVersion, xóa cache Redis và tuyệt đối không trả về password khi cập nhật hoặc xóa mềm user', async () => {
       const { UsersService } = await import('../users/users.service.js');
       const usersPrismaMock = {
+        $transaction: (write: (client: unknown) => unknown): unknown => write(usersPrismaMock),
+        userAuditLog: { create: jest.fn() },
         user: {
           findFirst: jest.fn().mockResolvedValue({
             id: 'u-target',
             email: 'target@novatech.com',
+            role: { code: RoleCode.EMPLOYEE },
             roleId: 1,
           } as never),
           update: jest.fn().mockImplementation((async (args: {
@@ -321,6 +324,8 @@ describe('Auth & RBAC (WP3)', () => {
     it('nên chặn hạ quyền hoặc khóa ADMIN hoạt động cuối cùng và phân trang đúng cho findAll()', async () => {
       const { UsersService } = await import('../users/users.service.js');
       const usersPrismaMock = {
+        $transaction: (write: (client: unknown) => unknown): unknown => write(usersPrismaMock),
+        userAuditLog: { create: jest.fn() },
         user: {
           findFirst: jest.fn().mockResolvedValue({
             id: 'u-admin-1',

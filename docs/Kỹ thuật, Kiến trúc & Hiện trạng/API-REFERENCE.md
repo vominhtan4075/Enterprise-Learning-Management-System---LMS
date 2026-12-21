@@ -45,12 +45,15 @@ Quyền trong bảng dưới đây theo controller và guard backend. `JWT — s
 |---|---|---|---|
 | POST | `/api/v1/users` | ADMIN | Tạo `User`; có thể sinh mật khẩu tạm và buộc đổi mật khẩu lần đầu. |
 | GET | `/api/v1/users` | ADMIN, HR, TRAINER | Tìm kiếm/lọc/phân trang. TRAINER chỉ thấy danh sách EMPLOYEE rút gọn. |
+| GET | `/api/v1/users/audit-logs` | ADMIN | Xem nhật ký quản trị tài khoản theo thời gian từ mới đến cũ. |
 | PUT | `/api/v1/users/:id` | ADMIN | Cập nhật thông tin người dùng. |
 | PATCH | `/api/v1/users/:id/role` | ADMIN | Thay đổi vai trò. |
 | PATCH | `/api/v1/users/:id/status` | ADMIN | Khóa/mở khóa tài khoản. |
 | DELETE | `/api/v1/users/:id` | ADMIN | Xóa mềm tài khoản. |
 
 Query danh sách: `page`, `limit`, `search`, `role`, `position`, `department`, `isActive`.
+
+Nhật ký hỗ trợ `page`, `limit` (mặc định 25, tối đa 100), `search` (tên, email, mã nhân viên hoặc ID), `action` (`CREATE`, `PROFILE_UPDATE`, `ROLE_CHANGE`, `LOCK`, `UNLOCK`, `DELETE`), `from` và `to` (YYYY-MM-DD, bao gồm cả hai ngày theo giờ Việt Nam). Mỗi thay đổi thành công được ghi trong cùng giao dịch với thao tác cập nhật tài khoản. Với thay đổi hồ sơ, nhật ký chỉ liệt kê tên trường đã sửa và không lưu mật khẩu hoặc mã băm.
 
 ### 2.3 Khóa học, học phần, bài học và file
 
@@ -174,10 +177,10 @@ Body nộp bài: `{ answers: [{ questionId, selectedOption }] }`. API từ chố
 
 | Method | Endpoint | Quyền | Chức năng / đối tượng |
 |---|---|---|---|
-| GET | `/api/v1/ai/status` | EMPLOYEE | Kiểm tra trạng thái sẵn sàng của dịch vụ AI Tutor (Gemini / index). |
-| POST | `/api/v1/ai/chat` | EMPLOYEE | Hỏi đáp AI Tutor dựa trên học liệu đã mở khóa (RAG + pgvector, giới hạn 15 câu/60s/userId qua Redis). |
+| GET | `/api/v1/ai/status` | EMPLOYEE | Kiểm tra trạng thái AI Tutor theo phạm vi học liệu được phép (`?courseId=&lessonId=`), trả `state` (`READY`, `NOT_CONFIGURED`, `NO_ACCESSIBLE_LESSONS`, `NO_INDEXED_CONTENT`, `RATE_LIMIT_UNAVAILABLE`, `STORAGE_UNAVAILABLE`) và `ready`. |
+| POST | `/api/v1/ai/chat` | EMPLOYEE | Hỏi đáp AI Tutor dựa trên học liệu đã mở khóa (RAG + `pgvector`, model chat mặc định `gemini-3.5-flash-lite`, giới hạn sliding-window 15 câu/60s/userId qua Redis Lua script; xác minh trích dẫn `[Nguồn X]` & quyền lịch sử `citations`; cô lập phạm vi phiên). |
 | GET | `/api/v1/ai/sessions` | EMPLOYEE | Danh sách phiên hội thoại AI của chính học viên. |
-| GET | `/api/v1/ai/sessions/:id` | EMPLOYEE | Lịch sử tin nhắn chi tiết của một phiên hội thoại AI. |
+| GET | `/api/v1/ai/sessions/:id` | EMPLOYEE | Lịch sử tin nhắn chi tiết của một phiên hội thoại AI (có xác minh lại quyền truy cập mọi `lessonId` trong `citations`, trả `403 AUTH_FORBIDDEN` nếu học viên không còn quyền). |
 | DELETE | `/api/v1/ai/sessions/:id` | EMPLOYEE | Xóa một phiên hội thoại AI của chính học viên. |
 | POST | `/api/v1/ai/index/lesson/:lessonId` | TRAINER, ADMIN | Lập chỉ mục vector (embedding) lại cho một bài học cụ thể. |
 | POST | `/api/v1/ai/index/rebuild` | ADMIN | Quét và tái lập chỉ mục vector toàn bộ bài học đã xuất bản. |
@@ -232,6 +235,7 @@ Body nộp bài: `{ answers: [{ questionId, selectedOption }] }`. API từ chố
 | 422 | `PATH_IN_USE` | Lộ trình đang được học viên sử dụng và thao tác bị hạn chế. |
 | 422 | `PATH_STRUCTURE_INVALID` | Lộ trình chưa đạt validator. |
 | 429 | `AI_RATE_LIMIT_EXCEEDED` | Vượt quá giới hạn 15 câu hỏi / 60 giây / userId khi gọi `/api/v1/ai/chat`. |
+| 503 | `AI_SERVICE_UNAVAILABLE` | Trợ lý AI chưa cấu hình `GEMINI_API_KEY`, lỗi từ nhà cung cấp AI, hoặc Redis rate-limit tạm thời gián đoạn. |
 
 ## 5. Đối chiếu và điểm cần lưu ý
 

@@ -15,6 +15,7 @@ export interface NavItemConfig {
     | 'reports'
     | 'hrm'
     | 'users'
+    | 'audit-logs'
     | 'notifications'
     | 'profile';
   roles: RoleCode[];
@@ -86,6 +87,13 @@ export const NAV_ITEMS: NavItemConfig[] = [
     section: 'management',
   },
   {
+    label: 'Nhật ký quản trị',
+    href: '/audit-logs',
+    icon: 'audit-logs',
+    roles: ['ADMIN'],
+    section: 'management',
+  },
+  {
     label: 'Thông báo',
     href: '/notifications',
     icon: 'notifications',
@@ -110,7 +118,7 @@ export function getNavItemsForRole(role: RoleCode): NavItemConfig[] {
 }
 
 export function canAccessRoute(pathname: string, role: RoleCode): boolean {
-  if (pathname.startsWith('/users')) {
+  if (pathname.startsWith('/users') || pathname.startsWith('/audit-logs')) {
     return role === 'ADMIN';
   }
   if (pathname.startsWith('/hrm')) {

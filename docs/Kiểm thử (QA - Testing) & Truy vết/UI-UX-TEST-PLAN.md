@@ -1,9 +1,9 @@
 # KẾ HOẠCH KIỂM TRA UI/UX & CHECKLIST THEO ROUTE — CORPORATE LMS
 
 > **Dự án:** Corporate LMS — NovaTech Solutions  
-> **Ngày lập:** 17/12/2026 · **Cập nhật:** 18/12/2026  
-> **Baseline đối chiếu:** nhánh `develop` @ `7e653f3` (sau PR #74 cập nhật giao diện học viên; kế thừa từ mốc `3e91516`)  
-> **Phạm vi:** 19 routes Next.js App Router (`frontend/src/app`) + Layout dùng chung (`AppShell`, `PortalLayout`, `Overlays`, `DataTable`, `Toast`, `AiTutorDrawer`)
+> **Ngày lập:** 17/12/2026 · **Cập nhật:** 20/12/2026  
+> **Baseline đối chiếu:** nhánh `develop` @ `0fe9bc6` (sau PR #74–#83; kế thừa từ mốc `3e91516`)  
+> **Phạm vi:** 19 routes Next.js App Router (`frontend/src/app`) + Layout dùng chung (`AppShell`, `PortalLayout`, `Overlays`, `DataTable`, `Toast`, `AiTutorButton`, `AiTutorDrawer`)
 
 **Tài liệu liên quan:**
 - [TestCase_plan.md](./TestCase_plan.md) — Kế hoạch xây dựng test case tổng thể, phân công 4 thành viên và quy tắc UAT chéo.
@@ -164,7 +164,7 @@ Chuẩn hóa bộ kiểm tra **UI (Giao diện)** và **UX (Trải nghiệm ngư
 
 ---
 
-#### Route 07: `/courses/[id]` — Phòng học Classroom, Quiz Overview & AI Tutor (`app/(portal)/courses/[id]/page.tsx` + `ai-tutor-drawer.tsx`)
+#### Route 07: `/courses/[id]` — Phòng học Classroom, Quiz Overview & AI Tutor (`app/(portal)/courses/[id]/page.tsx` + `ai-tutor-button.tsx` + `ai-tutor-drawer.tsx`)
 > **Role:** Tất cả (Employee học & hỏi AI; Staff xem trước / mở Studio nếu là chủ sở hữu hoặc Admin) · **Ưu tiên:** P0 · **Phụ trách:** Trọng · **UAT chéo:** Trâm
 
 | Tick | Mã | Ưu tiên | Hạng mục kiểm tra UI/UX | Viewport / Role | Kết quả | Bug ID / Ghi chú |
@@ -176,7 +176,7 @@ Chuẩn hóa bộ kiểm tra **UI (Giao diện)** và **UX (Trải nghiệm ngư
 | [ ] | `UI-R07-05` | **P0** | **Khung Tổng quan Quiz trong Classroom:** Chọn mục Quiz bên trái → hiển thị 4 thẻ thông tin (`Số câu hỏi`, `Thời gian`, `Điểm chuẩn đạt`, `Số lượt làm`), nút CTA đúng trạng thái (`Bắt đầu làm bài` / `Tiếp tục làm bài` / `Làm lại bài` / `Xem đề kiểm tra` / badge đỏ `Đã hết lượt làm bài`). | `1440px`, `375px` · Employee/Staff | | |
 | [ ] | `UI-R07-06` | **P1** | **Gợi ý ôn tập & Bảng Lịch sử làm bài:** Khi thi chưa đạt, khung vàng `"Gợi ý bài giảng cần ôn tập trong học phần"` hiển thị đúng danh sách bài giảng và bấm `"Ôn lại →"` mở lại bài đó. Kiểm tra bảng `"Lịch sử làm bài"` trên `375px` xem 4 cột (`Lần làm`, `Thời gian nộp`, `Điểm số`, `Kết quả`) có bị ép chữ hoặc cắt mép do thiếu `overflow-x-auto` không. | `1440px`, `375px` · Employee | | |
 | [ ] | `UI-R07-07` | **P1** | **Khóa học bị khóa toàn phần (`LOCKED`):** Vào khóa học chưa mở khóa trong lộ trình → hiển thị `EmptyState` icon `Lock` cùng lý do khóa và ẩn thanh hành động đáy, ẩn nút AI Tutor. | `1440px` · Employee | | |
-| [ ] | `UI-R07-08` | **P1** | **AI Tutor Drawer — Mở/Đóng & Tránh chồng lấn (`ai-tutor-drawer.tsx`):** Cả 3 điểm mở (`Trợ lý học tập AI Tutor` ở cột trái, `Hỏi AI bài này` ở tiêu đề bài, nút nổi `Hỏi AI Tutor` góc dưới phải) đều mở slide-over `480px`. Kiểm tra trên `375px` nút nổi `Hỏi AI Tutor` (đã đẩy lên theo `--learner-nav`: `bottom-[calc(4rem+var(--learner-nav,0px))]`) và thanh hành động đáy (`bottom-[var(--learner-nav,0px)]`) không đè Bottom Navigation Bar, không che nút `"Bài tiếp theo"` và không chồng lên Toast. Đóng được bằng nút `X`, `Esc` và click backdrop. | `1440px`, `375px` · Employee | | |
+| [ ] | `UI-R07-08` | **P1** | **AI Tutor Button & Drawer — Mở/Đóng, Kéo-thả & Tránh chồng lấn (`ai-tutor-button.tsx`, `ai-tutor-drawer.tsx`):** Cả 3 điểm mở (`Trợ lý học tập AI Tutor` ở cột trái, `Hỏi AI bài này` ở tiêu đề bài, nút tròn nổi `AiTutorButton` biểu tượng chat AI) đều mở slide-over `480px`. Kiểm tra thao tác **kéo-thả** nút tròn nổi đổi góc trái/phải (và phím `ArrowLeft`/`ArrowRight` khi focus) hoạt động mượt mà không kích hoạt nhầm mở drawer. Kiểm tra trên `375px` nút nổi (đẩy vị trí theo `--learner-nav` và `data-controls` khi có thanh điều khiển bài học) và thanh hành động đáy (`bottom-[var(--learner-nav,0px)]`) không đè Bottom Navigation Bar, không che nút `"Bài tiếp theo"` và không chồng lên Toast. Đóng được bằng nút `X`, `Esc` và click backdrop. | `1440px`, `375px` · Employee | | |
 | [ ] | `UI-R07-09` | **P1** | **AI Tutor Drawer — Tương tác Chat, Scope & Trích dẫn:** Chuyển phạm vi `"Bài đang mở"` ↔ `"Toàn khóa học"`; bấm 1 gợi ý nhanh (`Quick Prompt`) hoặc gõ câu hỏi gửi đi → tự cuộn xuống cuối, render câu trả lời Markdown gọn đẹp, bấm thẻ trích dẫn (Citation) nhảy đúng sang bài học trích dẫn (trên `< 768px` tự đóng drawer); tab `"Lịch sử"` xem lại và xóa phiên chat (`Trash2`) mượt. | `1440px`, `375px` · Employee | | |
 | [ ] | `UI-R07-10` | **P1** | **Staff Preview:** `ADMIN` hoặc `TRAINER` chủ khóa thấy badge `Đã xuất bản`/`Bản nháp` và nút `"Mở Studio biên soạn"`; `HR` hoặc `TRAINER` khác không thấy nút `"Mở Studio biên soạn"` và không thấy nút `"Đánh dấu hoàn thành"`. | `1440px` · Staff | | |
 
@@ -350,7 +350,7 @@ Bảng dưới đây tổng hợp các điểm nhạy cảm phát hiện trực 
 | `UI-RISK-02` | `/users` | Nút `"Đã sao chép"` trên Modal mật khẩu tạm chỉ gọi `setCreatedTempPassword(null)`, không ghi vào clipboard. | Admin tưởng đã copy mật khẩu tạm để gửi nhân viên nhưng clipboard trống/cũ. | **Bug (Major)** |
 | `UI-RISK-03` | `/learning-paths` | Modal tạo/sửa lộ trình thoát im lặng (`if (!title.trim()) return;`) không hiển thị lỗi khi để trống tên. | Người dùng bấm nút không thấy phản hồi, tưởng nút bị hỏng. | **Bug (Minor)** |
 | `UI-RISK-04` | `/quizzes/[id]` | Trên viewport `< 1024px`, cột phải (Đồng hồ đếm ngược + Bảng câu hỏi + Nộp bài) rớt xuống dưới cùng sau toàn bộ câu hỏi; thoát phòng thi dùng `window.confirm`. | Học viên làm bài trên tablet/mobile không nhìn thấy đồng hồ đếm ngược khi đang trả lời câu trên cùng. | **UX Improvement / Major (Mobile)** |
-| `UI-RISK-05` | `/courses/[id]` | Bảng `"Lịch sử làm bài"` bọc `overflow-hidden` không có `overflow-x-auto`; nút nổi `"Hỏi AI Tutor"`, Sticky Bottom Bar và Toast đã được đẩy lên theo `--learner-nav` (PR #74) để tránh đè Bottom Nav trên mobile. | Kiểm chứng trên `375px` bảng lịch sử không bị ép chữ và nút nổi AI Tutor / Sticky Bar / Toast không chồng chéo nhau. | **Bug / UX Check (Mobile)** |
+| `UI-RISK-05` | `/courses/[id]` | Bảng `"Lịch sử làm bài"` bọc `overflow-hidden` không có `overflow-x-auto`; nút nổi AI Tutor đã tách thành nút tròn kéo-thả đổi góc trái/phải (`AiTutorButton`, PR #82) kết hợp `--learner-nav` và `data-controls` để tránh đè thanh hành động đáy và Bottom Nav trên mobile. | Kiểm chứng trên `375px` bảng lịch sử không bị ép chữ và nút tròn nổi `AiTutorButton` (cả góc trái/phải) / Sticky Bar / Toast không chồng chéo nhau. | **Bug / UX Check (Mobile)** |
 | `UI-RISK-06` | `/learning-paths/[id]`, `/hrm`, `/users` | Gỡ khóa khỏi lộ trình (`Trash2`), Đồng bộ HRM hàng loạt, đổi Role inline / Khóa tài khoản thực thi ngay không có `ConfirmDialog`. | Nguy cơ thao tác nhầm gây thay đổi dữ liệu diện rộng. | **Cần xác nhận (TBC)** |
 | `UI-RISK-07` | `/enrollments`, `/hrm` (Tab 3) | Tìm kiếm từ khóa chỉ lọc client-side trên 15 dòng của trang hiện tại, trong khi phân trang hiển thị tổng số của server. | Tìm nhân viên nằm ở trang 2 khi đang đứng ở trang 1 sẽ ra "Không có dữ liệu". | **Bug (Major)** |
 | `UI-RISK-08` | `/competency` | `"Xuất Excel (.xlsx)"` chỉ gửi filter server (`department`, `position`, `learningPathId`), bỏ qua `"Tìm tên nhân sự..."` và `"Chỉ nhân sự thiếu hụt"`. | Dữ liệu file Excel xuất ra khác với danh sách người dùng đang nhìn thấy trên bảng. | **Cần xác nhận (TBC)** |
@@ -407,7 +407,7 @@ Bảng dưới đây tổng hợp các điểm nhạy cảm phát hiện trực 
 | — | **TỔNG CỘNG** | **4 thành viên** | **100% chéo** | **110** | **33** | **5** | **0** | **34.5% (38/110)** |
 
 > **Cập nhật Automation UI Smoke (`e2e/` — 18/12/2026):**
-> - Đã đẩy nhánh `test/ui-ux-smoke-e2e`, bổ sung script `npm --prefix e2e run test:ui-smoke` (tách riêng nên không ảnh hưởng luồng CI `18/18` API hiện tại).
+> - Đã merge PR #78 (`test/ui-ux-smoke-e2e` vào `develop`), bổ sung script `npm --prefix e2e run test:ui-smoke` (tách riêng nên không ảnh hưởng luồng CI `18/18` API hiện tại).
 > - Kết quả chạy thực tế đạt **5/5 PASS**: `0` lỗi Console/Hydration và `0px` tràn ngang trên **16 routes** ở cả 2 viewport `1440×900` và `375×812`.
 
 ### 7.3 Biểu mẫu ghi nhận Defect UI/UX (`BUG-UI-##`)

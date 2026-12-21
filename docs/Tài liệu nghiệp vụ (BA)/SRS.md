@@ -5,10 +5,10 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản | 1.1 — bản cơ sở đồng bộ hiện trạng repository |
-| Ngày lập | 10/12/2026 (Cập nhật đồng bộ mã nguồn: 18/12/2026 @ `6c3b09c`, sau PR #64–#77) |
+| Ngày lập | 10/12/2026 (Cập nhật đồng bộ mã nguồn: 20/12/2026 @ `0fe9bc6`, sau PR #64–#83) |
 | Mã dự án | DT02 |
 | Trạng thái | Bản cập nhật theo mã nguồn hiện hành; các điểm mở tại Mục 9 cần PO xác nhận |
-| Căn cứ | Mã nguồn frontend/backend, Prisma schema (20 bảng), `backend/guideAPI.md`, CI/CD workflows, 188 unit tests và E2E Playwright |
+| Căn cứ | Mã nguồn frontend/backend, Prisma schema (20 bảng), `backend/guideAPI.md`, CI/CD workflows, 202 unit tests và E2E Playwright |
 
 ## 1. Giới thiệu
 
@@ -165,7 +165,7 @@ Mức ưu tiên: **Cao** = thiết yếu cho luồng LMS; **Trung bình** = hỗ
 
 | ID | Yêu cầu | Vai trò | Ưu tiên |
 |---|---|---|---|
-| FR-080 | *(PR #64–#66)* EMPLOYEE có thể kiểm tra trạng thái AI (`GET /ai/status`) và hỏi đáp trợ lý AI Tutor (`POST /ai/chat`, RAG + `pgvector` + Gemini) trong phạm vi học liệu đã được giao và mở khóa, kèm trích dẫn nguồn bài học và giới hạn tần suất (15 câu/60 giây/`userId`). | EMPLOYEE | Trung bình |
+| FR-080 | *(PR #64–#66, #82)* EMPLOYEE có thể kiểm tra trạng thái AI theo phạm vi (`GET /ai/status?courseId=&lessonId=` trả `state` & `ready`) và hỏi đáp trợ lý AI Tutor (`POST /ai/chat`, RAG + `pgvector` + Gemini mặc định `gemini-3.5-flash-lite`) trong phạm vi học liệu đã được giao và mở khóa, kèm xác minh trích dẫn `[Nguồn X]`, cô lập phạm vi phiên và giới hạn tần suất sliding-window trên Redis (15 câu/60 giây/`userId`). | EMPLOYEE | Trung bình |
 | FR-081 | *(PR #64–#66)* EMPLOYEE có thể xem danh sách, chi tiết lịch sử tin nhắn và xóa mềm các phiên hội thoại AI của chính mình (`GET/DELETE /ai/sessions`). | EMPLOYEE | Thấp |
 | FR-082 | *(PR #64–#66)* TRAINER (chủ khóa) và ADMIN có thể lập chỉ mục vector lại cho một bài học (`POST /ai/index/lesson/:lessonId`); ADMIN có thể tái lập chỉ mục toàn hệ thống (`POST /ai/index/rebuild`). | TRAINER, ADMIN | Thấp |
 
@@ -183,7 +183,7 @@ Mức ưu tiên: **Cao** = thiết yếu cho luồng LMS; **Trung bình** = hỗ
 | BR-08 | Nội dung học liệu hỗ trợ VIDEO, PDF và MARKDOWN; upload PDF giới hạn 20 MB và backend kiểm tra định dạng PDF. |
 | BR-09 | API dùng JWT và RBAC; backend áp dụng giới hạn tốc độ toàn cục cấu hình 200 yêu cầu mỗi 60 giây. |
 | BR-10 | Cấp bậc, vai trò và nguồn ghi danh được giới hạn bởi các enum tương ứng trong dữ liệu. |
-| BR-11 | *(AI Tutor RAG — PR #64–#66)* Chỉ `EMPLOYEE` được phép gọi `/ai/chat`, `/ai/status`, `/ai/sessions`; bắt buộc kiểm tra `NOT_ENROLLED` (`403`) và `BR02_LOCK_CONSTRAINT` (`422`) trước khi truy vấn `pgvector`; giới hạn 15 câu hỏi / 60 giây / `userId` (`429 AI_RATE_LIMIT_EXCEEDED`). |
+| BR-11 | *(AI Tutor RAG — PR #64–#66, #82)* Chỉ `EMPLOYEE` được phép gọi `/ai/chat`, `/ai/status`, `/ai/sessions`; bắt buộc kiểm tra `NOT_ENROLLED` (`403`) và `BR02_LOCK_CONSTRAINT` (`422`) trước khi truy vấn `pgvector`; xác minh lại quyền truy cập mọi `lessonId` trong lịch sử `citations` (`403 AUTH_FORBIDDEN` nếu không còn quyền) và xác minh trích dẫn `[Nguồn X]` trước khi trả lời; giới hạn 15 câu hỏi / 60 giây / `userId` qua Redis Lua script (`429 AI_RATE_LIMIT_EXCEEDED`, hoặc `503 AI_SERVICE_UNAVAILABLE` khi Redis gián đoạn). |
 
 ## 5. Yêu cầu giao diện và giao tiếp
 
@@ -193,8 +193,8 @@ Các khu vực chức năng hiện diện trong frontend (19 routes) gồm đăn
 
 Giao diện cần:
 
-- Ẩn/hiện điều hướng theo vai trò (Employee dùng Top Header trên desktop và Bottom Navigation Bar cố định dưới đáy trên mobile kèm biến `--learner-nav` cho Toast/Sticky Bar/AI Tutor từ PR #74 & #77; Staff dùng Sidebar thu gọn / Mobile Drawer) và chuyển người dùng chưa xác thực đến đăng nhập.
-- Dashboard học viên hiển thị Hero Card có vòng tiến độ SVG, thẻ Hạn sắp tới / Hạn cần xử lý và danh sách Khóa học của tôi (PR #74); phòng học Classroom có breadcrumbs, trình xem học liệu và thông tin quiz + gợi ý ôn tập tối ưu mobile (PR #77).
+- Ẩn/hiện điều hướng theo vai trò (Employee dùng Top Header trên desktop và Bottom Navigation Bar cố định dưới đáy trên mobile kèm biến `--learner-nav` cho Toast/Sticky Bar và nút tròn nổi kéo-thả đổi góc `AiTutorButton` từ PR #74, #77, #82; Staff dùng Sidebar thu gọn / Mobile Drawer) và chuyển người dùng chưa xác thực đến đăng nhập.
+- Dashboard học viên hiển thị Hero Card có vòng tiến độ SVG, thẻ Hạn sắp tới / Hạn cần xử lý và danh sách Khóa học của tôi kèm ảnh bìa tối ưu (PR #74, #81); phòng học Classroom có breadcrumbs, trình xem học liệu và thông tin quiz + gợi ý ôn tập tối ưu mobile (PR #77, #81).
 - Hiển thị trạng thái tải (`Skeleton`), lỗi (kèm banner mất kết nối Backend giữ nguyên phiên khi `502`/offline — PR #71), dữ liệu rỗng (`EmptyState`) và thông báo kết quả thao tác (`Toast`).
 - Không hiển thị đáp án đúng/lời giải quiz cho học viên trước khi nộp.
 - Phản ánh trạng thái khóa/mở khóa, hoàn thành, quá hạn và số lượt thi.
@@ -212,7 +212,7 @@ Giao diện cần:
 
 - Danh sách phân trang theo cấu trúc `{ data, total, page, limit, totalPages }`, trừ các ngoại lệ được mô tả trong API guide.
 - Lỗi API có `statusCode`, `message`, `errorCode`, `timestamp`, `path`, `method` và `requestId`; `details` có thể xuất hiện.
-- Mã lỗi quan trọng gồm `AUTH_UNAUTHORIZED`, `AUTH_MUST_CHANGE_PASSWORD`, `AUTH_FORBIDDEN`, `NOT_ENROLLED`, `BR02_LOCK_CONSTRAINT`, `QUIZ_MAX_ATTEMPTS_REACHED`, `PATH_IN_USE`, `PATH_STRUCTURE_INVALID` và `AI_RATE_LIMIT_EXCEEDED`.
+- Mã lỗi quan trọng gồm `AUTH_UNAUTHORIZED`, `AUTH_MUST_CHANGE_PASSWORD`, `AUTH_FORBIDDEN`, `NOT_ENROLLED`, `BR02_LOCK_CONSTRAINT`, `QUIZ_MAX_ATTEMPTS_REACHED`, `PATH_IN_USE`, `PATH_STRUCTURE_INVALID`, `AI_RATE_LIMIT_EXCEEDED` và `AI_SERVICE_UNAVAILABLE`.
 
 ## 6. Yêu cầu phi chức năng
 
@@ -226,7 +226,7 @@ Giao diện cần:
 | NFR-006 — Khả năng quan sát | Backend phải ghi log có request ID; healthcheck báo trạng thái kết nối PostgreSQL/Redis. |
 | NFR-007 — Khả năng tương thích API | API phải trả lỗi có cấu trúc và hỗ trợ phân trang/lọc cho các danh sách lớn theo hợp đồng hiện hành. |
 | NFR-008 — Giới hạn tải tệp | Tệp PDF tải lên không vượt quá 20 MB và phải được xác minh định dạng ở backend. |
-| NFR-009 — Kiểm thử | CI hiện chạy lint/build frontend, lint/build/unit test backend (**188/188 unit tests pass** trên 17 suites sau PR #70), migration/seed và E2E hồi quy Playwright (**18/18 pass**) với PostgreSQL/Redis. |
+| NFR-009 — Kiểm thử | CI hiện chạy lint/build frontend, lint/build/unit test backend (**202/202 unit tests pass** trên 17 suites sau PR #82), migration/seed và E2E hồi quy Playwright (**18/18 pass**) với PostgreSQL/Redis; ngoài ra có bộ Playwright UI/UX smoke test riêng (`npm --prefix e2e run test:ui-smoke`, **5/5 pass** trên 16 routes ở `1440×900` & `375×812` — PR #78). |
 | NFR-010 — Triển khai | Hệ thống chạy bằng Docker Compose; Staging định tuyến frontend/API qua Nginx reverse proxy và có luồng CD tự động triển khai lên Azure VM kèm kiểm tra HTTPS redirect, `/nginx-health` và Swagger (PR #68, #75, #76). |
 | NFR-011 — Hiệu năng và độ sẵn sàng | Tài liệu tổng quan yêu cầu hỗ trợ ít nhất **150 tài khoản truy cập đồng thời**. Chưa có ngưỡng thời gian phản hồi/tỷ lệ lỗi, workload kiểm thử, uptime, RPO/RTO hoặc chính sách backup được phê duyệt; chưa thấy load-test chứng minh mức 150 đồng thời. Đây là mục tiêu được ghi trong tài liệu, chưa phải năng lực đã xác nhận. |
 | NFR-012 — Khả năng sử dụng | Giao diện phải phân biệt khu vực học viên và vận hành, cung cấp trạng thái thao tác rõ ràng và điều hướng phù hợp quyền người dùng. |
