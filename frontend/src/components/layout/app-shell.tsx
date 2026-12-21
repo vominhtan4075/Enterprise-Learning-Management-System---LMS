@@ -14,6 +14,7 @@ import {
   ClipboardCheck,
   Compass,
   GraduationCap,
+  History,
   House,
   LayoutDashboard,
   LogOut,
@@ -69,6 +70,8 @@ function renderNavIcon(icon: NavItemConfig['icon']) {
       return <RefreshCw className={cls} strokeWidth={1.75} />;
     case 'users':
       return <Users className={cls} strokeWidth={1.75} />;
+    case 'audit-logs':
+      return <History className={cls} strokeWidth={1.75} />;
     case 'notifications':
       return <Bell className={cls} strokeWidth={1.75} />;
     case 'profile':

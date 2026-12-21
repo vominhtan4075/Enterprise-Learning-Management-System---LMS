@@ -129,7 +129,6 @@ export default function UsersAdminPage() {
           fullName: fullName.trim(),
           position,
           department: department.trim() || undefined,
-          employeeCode: employeeCode.trim() || undefined,
           jobTitle: jobTitle.trim() || undefined,
           ...(password.trim() ? { password: password.trim() } : {}),
         });
@@ -503,6 +502,7 @@ export default function UsersAdminPage() {
             />
             <Input
               label="Mã nhân viên"
+              disabled={!!editingUser}
               placeholder="VD: NV-1088"
               value={employeeCode}
               onChange={(e) => setEmployeeCode(e.target.value)}

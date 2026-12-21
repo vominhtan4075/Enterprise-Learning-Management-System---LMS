@@ -45,12 +45,15 @@ Quyền trong bảng dưới đây theo controller và guard backend. `JWT — s
 |---|---|---|---|
 | POST | `/api/v1/users` | ADMIN | Tạo `User`; có thể sinh mật khẩu tạm và buộc đổi mật khẩu lần đầu. |
 | GET | `/api/v1/users` | ADMIN, HR, TRAINER | Tìm kiếm/lọc/phân trang. TRAINER chỉ thấy danh sách EMPLOYEE rút gọn. |
+| GET | `/api/v1/users/audit-logs` | ADMIN | Xem nhật ký quản trị tài khoản theo thời gian từ mới đến cũ. |
 | PUT | `/api/v1/users/:id` | ADMIN | Cập nhật thông tin người dùng. |
 | PATCH | `/api/v1/users/:id/role` | ADMIN | Thay đổi vai trò. |
 | PATCH | `/api/v1/users/:id/status` | ADMIN | Khóa/mở khóa tài khoản. |
 | DELETE | `/api/v1/users/:id` | ADMIN | Xóa mềm tài khoản. |
 
 Query danh sách: `page`, `limit`, `search`, `role`, `position`, `department`, `isActive`.
+
+Nhật ký hỗ trợ `page`, `limit` (mặc định 25, tối đa 100), `search` (tên, email, mã nhân viên hoặc ID), `action` (`CREATE`, `PROFILE_UPDATE`, `ROLE_CHANGE`, `LOCK`, `UNLOCK`, `DELETE`), `from` và `to` (YYYY-MM-DD, bao gồm cả hai ngày theo giờ Việt Nam). Mỗi thay đổi thành công được ghi trong cùng giao dịch với thao tác cập nhật tài khoản. Với thay đổi hồ sơ, nhật ký chỉ liệt kê tên trường đã sửa và không lưu mật khẩu hoặc mã băm.
 
 ### 2.3 Khóa học, học phần, bài học và file
 
