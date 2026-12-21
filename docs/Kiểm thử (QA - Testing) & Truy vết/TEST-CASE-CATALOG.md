@@ -2,7 +2,7 @@
 
 ## 1. Mục đích và quy ước
 
-Danh mục này chuyển các yêu cầu chức năng trong [SRS](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/SRS.md), 14 Use Case
+Danh mục này chuyển các yêu cầu chức năng trong [SRS](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/SRS.md), 15 Use Case
 trong [USE-CASES](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/USE-CASES.md) và tiêu chí trong
 [ACCEPTANCE-CRITERIA](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/ACCEPTANCE-CRITERIA.md) thành các kịch bản có thể chạy
 hoặc kiểm thử UAT. Mã `LMS-TC-xx` trong tài liệu này độc lập với mã `TC01–TC18`
@@ -462,6 +462,7 @@ hoặc kiểm thử UAT. Mã `LMS-TC-xx` trong tài liệu này độc lập v�
 | Frontend build/typecheck | `cd frontend && npm run build`; `npm run typecheck` | **Pass.** Đã xóa riêng route types sinh tự động cũ trong `.next/dev/types` (timestamp 19/11/2026), sau đó build tạo đủ 20 routes và typecheck thành công. |
 | Frontend lint | `cd frontend && npm run lint` | **Pass có cảnh báo:** 0 lỗi, 3 cảnh báo unused variables có sẵn. |
 | Playwright E2E | `cd e2e && npm run test:e2e -- --workers=1` | **Pass:** 18/18. TC05 không còn gọi đăng nhập sai trùng lặp; unit test vẫn kiểm tra sai mật khẩu. |
+| Playwright UI/UX Smoke | `cd e2e && npm run test:ui-smoke` | **Pass:** 5/5 (PR #78): 0 lỗi console/asset và 0px tràn ngang trên 16 routes (`1440×900` & `375×812`), xác minh bảo vệ Admin `/users`, màn `403` và banner `502` (`MT-044`). |
 
 Không đánh dấu yêu cầu đạt chỉ vì test đã tồn tại; chỉ ghi **Pass** khi test chạy
 thành công trên môi trường và dữ liệu được xác định.

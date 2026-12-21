@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản | 1.1 — đồng bộ hiện trạng repository (15 Use Cases) |
-| Ngày cập nhật | 18/12/2026 (`develop` @ `6c3b09c`, sau PR #64–#77) |
+| Ngày cập nhật | 20/12/2026 (`develop` @ `0fe9bc6`, sau PR #64–#83) |
 | Mã dự án | DT02 — Corporate LMS (NovaTech Solutions) |
 
 ## 1. Mục đích và phạm vi
@@ -477,23 +477,23 @@ flowchart LR
 
 **Luồng thay thế:** Nếu một phụ thuộc không sẵn sàng, kết quả healthcheck phản ánh trạng thái lỗi để Docker/giám sát phát hiện.
 
-### UC-15 — Hỏi đáp trợ lý AI Tutor (RAG) *(Bổ sung PR #64–#66)*
+### UC-15 — Hỏi đáp trợ lý AI Tutor (RAG) *(Bổ sung PR #64–#66, nâng cấp PR #82)*
 
 | Thuộc tính | Mô tả |
 |---|---|
 | Tác nhân chính | EMPLOYEE |
 | Tác nhân phụ | TRAINER / ADMIN (chỉ cho thao tác tái lập chỉ mục vector) |
-| Tiền điều kiện | EMPLOYEE đã đăng nhập, có khóa học/bài học đã được giao và mở khóa; hệ thống có cấu hình `GEMINI_API_KEY` |
-| Hậu điều kiện | Phiên hội thoại (`AiChatSession`) và tin nhắn (`AiChatMessage`) kèm nguồn trích dẫn được lưu |
-| API liên quan | `GET /api/v1/ai/status`, `POST /api/v1/ai/chat`, `GET /api/v1/ai/sessions`, `GET /api/v1/ai/sessions/:id`, `DELETE /api/v1/ai/sessions/:id`, `POST /api/v1/ai/index/lesson/:lessonId`, `POST /api/v1/ai/index/rebuild` |
+| Tiền điều kiện | EMPLOYEE đã đăng nhập, có khóa học/bài học đã được giao và mở khóa; hệ thống có cấu hình `GEMINI_API_KEY` và Redis sẵn sàng |
+| Hậu điều kiện | Phiên hội thoại (`AiChatSession`) và tin nhắn (`AiChatMessage`) kèm nguồn trích dẫn đã xác minh được lưu |
+| API liên quan | `GET /api/v1/ai/status` (nhận `?courseId=&lessonId=`), `POST /api/v1/ai/chat`, `GET /api/v1/ai/sessions`, `GET /api/v1/ai/sessions/:id`, `DELETE /api/v1/ai/sessions/:id`, `POST /api/v1/ai/index/lesson/:lessonId`, `POST /api/v1/ai/index/rebuild` |
 
-**Luồng chính:** Học viên mở ngăn kéo AI Tutor (`ai-tutor-drawer.tsx`, nút nổi tự đẩy theo `--learner-nav` trên mobile từ PR #74) trong phòng học, chọn phạm vi `"Bài đang mở"` hoặc `"Toàn khóa học"` và đặt câu hỏi. Backend kiểm tra quyền ghi danh (`NOT_ENROLLED`) và trạng thái mở khóa (`BR02_LOCK_CONSTRAINT`), truy vấn các đoạn văn bản liên quan trong `DocumentChunk` (`pgvector(768)`), gọi Gemini sinh câu trả lời kèm trích dẫn nguồn (`citations`) và lưu lịch sử vào `AiChatSession` / `AiChatMessage`.
+**Luồng chính:** Học viên mở ngăn kéo AI Tutor (`ai-tutor-drawer.tsx`) thông qua nút tròn nổi kéo-thả đổi góc trái/phải (`ai-tutor-button.tsx`, hỗ trợ phím `ArrowLeft`/`ArrowRight` và tự đẩy theo `--learner-nav`/`data-controls` trên mobile từ PR #82) hoặc các nút trong phòng học, chọn phạm vi `"Bài đang mở"` hoặc `"Toàn khóa học"` và đặt câu hỏi. Hệ thống kiểm tra trạng thái sẵn sàng theo phạm vi qua `GET /ai/status` (`state`, `ready`), kiểm tra quyền ghi danh (`NOT_ENROLLED`) và mở khóa (`BR02_LOCK_CONSTRAINT`), xác minh quyền truy cập lịch sử `citations` (nếu tiếp tục phiên cũ cùng phạm vi; đổi phạm vi sẽ tự tách phiên mới), truy vấn `DocumentChunk` (`pgvector(768)`), gọi Gemini (`gemini-3.5-flash-lite`) sinh câu trả lời, xác minh trích dẫn `[Nguồn X]` và lưu vào `AiChatSession` / `AiChatMessage`.
 
 **Luồng thay thế / ngoại lệ:**
-- Chưa ghi danh khóa học: trả `403 NOT_ENROLLED`; bài học đang bị khóa theo `BR-02`: trả `422 BR02_LOCK_CONSTRAINT`.
-- Vượt quá 15 câu hỏi / 60 giây / `userId`: trả `429 AI_RATE_LIMIT_EXCEEDED`.
+- Chưa ghi danh khóa học: trả `403 NOT_ENROLLED`; bài học đang bị khóa theo `BR-02`: trả `422 BR02_LOCK_CONSTRAINT`; mất quyền xem học liệu đã trích dẫn trong lịch sử phiên cũ: trả `403 AUTH_FORBIDDEN`.
+- Vượt quá 15 câu hỏi / 60 giây / `userId` (sliding-window Lua script trên Redis): trả `429 AI_RATE_LIMIT_EXCEEDED`.
 - Vai trò `TRAINER`, `HR`, `ADMIN` gọi `/ai/chat`, `/ai/status` hoặc `/ai/sessions`: bị chặn (`403`) và không hiển thị giao diện chat trên không gian quản lý.
-- Dịch vụ AI chưa cấu hình `GEMINI_API_KEY` hoặc lỗi provider: trả `503`, không làm gián đoạn luồng học chính.
+- Dịch vụ AI chưa cấu hình `GEMINI_API_KEY`, lỗi provider hoặc Redis rate-limit gián đoạn: trả `503 AI_SERVICE_UNAVAILABLE`, không làm gián đoạn luồng học chính; nếu câu trả lời không xác minh được `[Nguồn X]` hợp lệ, hệ thống trả thông điệp fallback an toàn thay vì bịa nguồn.
 
 ## 6. Mô hình đối tượng nghiệp vụ
 

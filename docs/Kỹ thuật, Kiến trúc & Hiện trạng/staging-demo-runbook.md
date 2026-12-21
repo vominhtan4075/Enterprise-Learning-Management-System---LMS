@@ -36,6 +36,8 @@ Chỉ tiêu nghiệm thu sau khi seed:
 - Healthcheck Backend & DB: `http://localhost:8080/api/v1/health` (kỳ vọng `200`, `database.status = connected`)
 - Tài liệu API Swagger UI: `http://localhost:8080/api/docs`
 
+> **Triển khai tự động lên Azure VM Staging (CD — PR #75, #76):** Workflow [`.github/workflows/cd.yml`](../../.github/workflows/cd.yml) tự động deploy nhánh `develop` sau khi `Corporate LMS CI` pass, hỗ trợ chạy thủ công qua `workflow_dispatch` (kèm tùy chọn reset Master Seed Data), tự khởi động lại Nginx và kiểm tra HTTPS redirect (`curl -L`), `/nginx-health`, `/api/v1/health` và Swagger `/api/docs` (`HTTP 200`).
+
 ---
 
 ## 2. Danh Sách Tài Khoản Demo 4 Vai Trò
@@ -73,12 +75,15 @@ Mật khẩu chung cho toàn bộ tài khoản mẫu: **`Password123!`**
 ## 4. Lệnh Chạy Kiểm Chứng Tự Động Trước Khi Bàn Giao
 
 ```bash
-# 1. Kiểm tra Lint & 184+ Jest Unit Tests (tại backend/)
+# 1. Kiểm tra Lint & 202 Jest Unit Tests (17 suites, tại backend/)
 cd backend && npm run lint && npm test
 
-# 2. Chạy toàn bộ 18/18 kịch bản Playwright E2E (tại e2e/)
+# 2. Chạy toàn bộ 18/18 kịch bản Playwright API E2E (tại e2e/)
 cd ../e2e && BACKEND_URL=http://localhost:3000 npm run test:e2e
 
-# 3. Dừng môi trường Staging sau khi Demo xong
+# 3. Chạy bộ 5/5 Playwright UI/UX Smoke Test trên 16 routes (1440×900 & 375×812)
+npm run test:ui-smoke
+
+# 4. Dừng môi trường Staging sau khi Demo xong
 cd .. && docker compose -f docker-compose.staging.yml down
 ```

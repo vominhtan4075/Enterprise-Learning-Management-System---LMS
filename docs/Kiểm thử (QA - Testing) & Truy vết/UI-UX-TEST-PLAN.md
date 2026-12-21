@@ -1,9 +1,9 @@
 # KẾ HOẠCH KIỂM TRA UI/UX & CHECKLIST THEO ROUTE — CORPORATE LMS
 
 > **Dự án:** Corporate LMS — NovaTech Solutions  
-> **Ngày lập:** 17/12/2026 · **Cập nhật:** 18/12/2026  
-> **Baseline đối chiếu:** nhánh `develop` @ `7e653f3` (sau PR #74 cập nhật giao diện học viên; kế thừa từ mốc `3e91516`)  
-> **Phạm vi:** 19 routes Next.js App Router (`frontend/src/app`) + Layout dùng chung (`AppShell`, `PortalLayout`, `Overlays`, `DataTable`, `Toast`, `AiTutorDrawer`)
+> **Ngày lập:** 17/12/2026 · **Cập nhật:** 20/12/2026  
+> **Baseline đối chiếu:** nhánh `develop` @ `0fe9bc6` (sau PR #74–#83; kế thừa từ mốc `3e91516`)  
+> **Phạm vi:** 19 routes Next.js App Router (`frontend/src/app`) + Layout dùng chung (`AppShell`, `PortalLayout`, `Overlays`, `DataTable`, `Toast`, `AiTutorButton`, `AiTutorDrawer`)
 
 **Tài liệu liên quan:**
 - [TestCase_plan.md](./TestCase_plan.md) — Kế hoạch xây dựng test case tổng thể, phân công 4 thành viên và quy tắc UAT chéo.
@@ -407,7 +407,7 @@ Bảng dưới đây tổng hợp các điểm nhạy cảm phát hiện trực 
 | — | **TỔNG CỘNG** | **4 thành viên** | **100% chéo** | **110** | **33** | **5** | **0** | **34.5% (38/110)** |
 
 > **Cập nhật Automation UI Smoke (`e2e/` — 18/12/2026):**
-> - Đã đẩy nhánh `test/ui-ux-smoke-e2e`, bổ sung script `npm --prefix e2e run test:ui-smoke` (tách riêng nên không ảnh hưởng luồng CI `18/18` API hiện tại).
+> - Đã merge PR #78 (`test/ui-ux-smoke-e2e` vào `develop`), bổ sung script `npm --prefix e2e run test:ui-smoke` (tách riêng nên không ảnh hưởng luồng CI `18/18` API hiện tại).
 > - Kết quả chạy thực tế đạt **5/5 PASS**: `0` lỗi Console/Hydration và `0px` tràn ngang trên **16 routes** ở cả 2 viewport `1440×900` và `375×812`.
 
 ### 7.3 Biểu mẫu ghi nhận Defect UI/UX (`BUG-UI-##`)
