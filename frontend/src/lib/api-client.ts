@@ -1,9 +1,8 @@
-import type { BackendErrorPayload } from '@/types/api.types';
+import type { BackendErrorPayload, LoginResponse, LoginSession } from '@/types/api.types';
 
 const TOKEN_STORAGE_KEY = 'novatech_lms_access_token';
 const USER_STORAGE_KEY = 'novatech_lms_user';
 const EXPIRES_AT_STORAGE_KEY = 'novatech_lms_expires_at';
-const DEFAULT_SESSION_TTL_MS = 45 * 60 * 1000; // 45 phút
 
 export const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api/v1'
@@ -14,12 +13,7 @@ export class ApiError extends Error {
   readonly errorCode: string;
   readonly details?: unknown;
 
-  constructor(
-    message: string,
-    status: number,
-    errorCode = 'UNKNOWN_ERROR',
-    details?: unknown,
-  ) {
+  constructor(message: string, status: number, errorCode = 'UNKNOWN_ERROR', details?: unknown) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
@@ -54,51 +48,143 @@ function purgeLegacyLocalStorage(): void {
   }
 }
 
-export function getSessionExpiryMs(): number | null {
+// Only the non-secret session identifier and fixed deadline are shared across tabs.
+export const SESSION_KEY = 'novatech_lms_session';
+
+export function readSession(): LoginSession | null {
   if (typeof window === 'undefined') return null;
-  const raw = window.sessionStorage.getItem(EXPIRES_AT_STORAGE_KEY);
-  if (raw) {
-    const parsed = Number(raw);
-    if (Number.isFinite(parsed) && parsed > 0) {
-      return parsed;
-    }
+  try {
+    const data = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null') as LoginSession | null;
+    if (!data?.id || !Number.isFinite(data.expiresAt)) return null;
+    return data;
+  } catch {
+    return null;
   }
-  const token = window.sessionStorage.getItem(TOKEN_STORAGE_KEY);
+}
+
+export function getSessionExpiryMs(): number | null {
+  const session = readSession();
+  if (session) return session.expiresAt;
+  if (typeof window === 'undefined') return null;
+  const token = sessionStorage.getItem(TOKEN_STORAGE_KEY);
   return token ? decodeJwtExpiryMs(token) : null;
 }
 
-export function getAccessToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  purgeLegacyLocalStorage();
-  const token = window.sessionStorage.getItem(TOKEN_STORAGE_KEY);
-  if (!token) return null;
-
-  const expiresAt = getSessionExpiryMs();
-  if (expiresAt !== null && Date.now() >= expiresAt) {
-    clearAccessToken();
-    return null;
-  }
-  return token;
+export function hasSession(): boolean {
+  if (typeof window === 'undefined') return false;
+  const bound = sessionStorage.getItem(SESSION_KEY);
+  if (bound && readSession()?.id !== bound) return false;
+  const deadline = getSessionExpiryMs();
+  return (
+    (deadline === null || Date.now() < deadline) &&
+    !!(sessionStorage.getItem(TOKEN_STORAGE_KEY) || readSession())
+  );
 }
 
-export function setAccessToken(token: string): void {
-  if (typeof window === 'undefined') return;
-  purgeLegacyLocalStorage();
-  const jwtExp = decodeJwtExpiryMs(token);
-  const maxSessionExp = Date.now() + DEFAULT_SESSION_TTL_MS;
-  const effectiveExp =
-    jwtExp !== null ? Math.min(jwtExp, maxSessionExp) : maxSessionExp;
+function getAccessToken(): string | null {
+  if (!hasSession()) return null;
+  const token = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+  if (!token) return null;
+  const exp = decodeJwtExpiryMs(token);
+  return exp && exp <= Date.now() ? null : token;
+}
 
-  window.sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
-  window.sessionStorage.setItem(EXPIRES_AT_STORAGE_KEY, String(effectiveExp));
+export function setAccessToken(token: string, session: LoginSession): void {
+  purgeLegacyLocalStorage();
+  sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+  sessionStorage.setItem(SESSION_KEY, session.id);
+  sessionStorage.removeItem(EXPIRES_AT_STORAGE_KEY);
+  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
 }
 
 export function clearAccessToken(): void {
   if (typeof window === 'undefined') return;
   purgeLegacyLocalStorage();
-  window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
-  window.sessionStorage.removeItem(USER_STORAGE_KEY);
-  window.sessionStorage.removeItem(EXPIRES_AT_STORAGE_KEY);
+  const bound = sessionStorage.getItem(SESSION_KEY);
+  if (bound && bound === readSession()?.id) localStorage.removeItem(SESSION_KEY);
+  sessionStorage.removeItem(SESSION_KEY);
+  sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+  sessionStorage.removeItem(USER_STORAGE_KEY);
+  sessionStorage.removeItem(EXPIRES_AT_STORAGE_KEY);
+}
+
+let refreshing: { id: string; promise: Promise<string> } | undefined;
+
+function unauthorized(): never {
+  window.dispatchEvent(new Event('lms:unauthorized'));
+  throw new ApiError('Phiên đã hết hạn. Vui lòng đăng nhập lại.', 401, 'AUTH_UNAUTHORIZED');
+}
+
+async function renew(session: LoginSession): Promise<string> {
+  if (refreshing?.id === session.id) return refreshing.promise;
+  const rotate = async () => {
+    if (!hasSession() || readSession()?.id !== session.id)
+      throw new ApiError('Phiên đã thay đổi.', 401);
+    let res: Response;
+    try {
+      res = await fetch(buildUrl('/auth/refresh'), {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'X-LMS-Session': session.id },
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch {
+      throw new ApiError('Không thể gia hạn phiên. Hãy kiểm tra kết nối mạng.', 0, 'NETWORK_ERROR');
+    }
+    if (readSession()?.id !== session.id) throw new ApiError('Phiên đã thay đổi.', 401);
+    if (res.status === 401) return unauthorized();
+    if (!res.ok) throw await parseErrorResponse(res);
+    const result = (await res.json()) as LoginResponse;
+    const latest = readSession();
+    if (latest?.id !== session.id || result.session.id !== session.id)
+      throw new ApiError('Phiên đã thay đổi.', 401);
+    setAccessToken(result.accessToken, result.session);
+    return result.accessToken;
+  };
+  // One refresh at a time per tab and across tabs sharing the HttpOnly cookie.
+  const promise = navigator.locks
+    ? Promise.resolve(navigator.locks.request('lms-refresh-' + session.id, rotate))
+    : rotate();
+  refreshing = { id: session.id, promise };
+  try {
+    return await promise;
+  } finally {
+    if (refreshing?.promise === promise) refreshing = undefined;
+  }
+}
+
+async function authenticatedFetch(
+  url: string,
+  init: RequestInit,
+  skipAuth = false,
+): Promise<Response> {
+  const isAuth = url.startsWith(buildUrl('/auth/'));
+  const attempt = async (token: string | null) => {
+    const headers = new Headers(init.headers);
+    if (token) headers.set('Authorization', 'Bearer ' + token);
+    try {
+      return await fetch(url, { ...init, headers, credentials: isAuth ? 'include' : 'omit' });
+    } catch {
+      throw new ApiError(
+        'Không thể kết nối tới máy chủ. Vui lòng kiểm tra mạng.',
+        0,
+        'NETWORK_ERROR',
+      );
+    }
+  };
+  if (skipAuth) return attempt(null);
+  const session = readSession();
+  if (session && !hasSession()) return unauthorized();
+  const token = getAccessToken();
+  const expiry = token && decodeJwtExpiryMs(token);
+  const nearExpiry = expiry && expiry - Date.now() < 60000;
+  const refreshFirst = session && (!token || nearExpiry);
+  const used = refreshFirst ? await renew(session) : token;
+  const res = await attempt(used);
+  if (readSession()?.id !== session?.id) throw new ApiError('Phiên đã thay đổi.', 409);
+  if (res.status !== 401 || !session || refreshFirst) return res;
+  const latest = getAccessToken();
+  return attempt(latest && latest !== used ? latest : await renew(session));
 }
 
 export function getStoredUserRaw(): string | null {
@@ -113,10 +199,7 @@ export function setStoredUserRaw(json: string): void {
   window.sessionStorage.setItem(USER_STORAGE_KEY, json);
 }
 
-type QueryParams = Record<
-  string,
-  string | number | boolean | null | undefined
->;
+type QueryParams = Record<string, string | number | boolean | null | undefined>;
 
 function buildUrl(endpoint: string, params?: QueryParams): string {
   const cleanEndpoint = endpoint.startsWith('http')
@@ -161,10 +244,7 @@ function broadcastAuthException(err: ApiError, endpoint: string): void {
 
   if (err.status === 401 && !isLoginEndpoint && !isChangePasswordEndpoint) {
     window.dispatchEvent(new CustomEvent('lms:unauthorized'));
-  } else if (
-    err.status === 403 &&
-    err.errorCode === 'AUTH_MUST_CHANGE_PASSWORD'
-  ) {
+  } else if (err.status === 403 && err.errorCode === 'AUTH_MUST_CHANGE_PASSWORD') {
     window.dispatchEvent(new CustomEvent('lms:must-change-password'));
   }
 }
@@ -177,26 +257,10 @@ interface RequestOptions {
   skipAuth?: boolean;
 }
 
-async function request<T>(
-  endpoint: string,
-  options: RequestOptions = {},
-): Promise<T> {
-  const {
-    method = 'GET',
-    params,
-    body,
-    isFormData = false,
-    skipAuth = false,
-  } = options;
+async function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
+  const { method = 'GET', params, body, isFormData = false, skipAuth = false } = options;
 
   const headers: Record<string, string> = {};
-  if (!skipAuth) {
-    const token = getAccessToken();
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-  }
-
   let fetchBody: BodyInit | undefined;
   if (body !== undefined) {
     if (isFormData && body instanceof FormData) {
@@ -207,20 +271,11 @@ async function request<T>(
     }
   }
 
-  let res: Response;
-  try {
-    res = await fetch(buildUrl(endpoint, params), {
-      method,
-      headers,
-      body: fetchBody,
-    });
-  } catch {
-    throw new ApiError(
-      'Không thể kết nối tới máy chủ Backend. Vui lòng kiểm tra kết nối mạng hoặc dịch vụ API.',
-      0,
-      'NETWORK_ERROR',
-    );
-  }
+  const res = await authenticatedFetch(
+    buildUrl(endpoint, params),
+    { method, headers, body: fetchBody },
+    skipAuth || endpoint === '/auth/login',
+  );
 
   if (!res.ok) {
     const err = await parseErrorResponse(res);
@@ -268,29 +323,8 @@ export function apiUpload<T>(
   return request<T>(endpoint, { method, body: formData, isFormData: true });
 }
 
-export async function apiBlob(
-  endpoint: string,
-  params?: QueryParams,
-): Promise<Blob> {
-  const headers: Record<string, string> = {};
-  const token = getAccessToken();
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-
-  let res: Response;
-  try {
-    res = await fetch(buildUrl(endpoint, params), {
-      method: 'GET',
-      headers,
-    });
-  } catch {
-    throw new ApiError(
-      'Không thể tải tệp từ máy chủ Backend.',
-      0,
-      'NETWORK_ERROR',
-    );
-  }
+export async function apiBlob(endpoint: string, params?: QueryParams): Promise<Blob> {
+  const res = await authenticatedFetch(buildUrl(endpoint, params), { method: 'GET' });
 
   if (!res.ok) {
     const err = await parseErrorResponse(res);

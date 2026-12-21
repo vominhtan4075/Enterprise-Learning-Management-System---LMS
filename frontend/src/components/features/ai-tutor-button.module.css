@@ -21,6 +21,10 @@
   transition: left 320ms cubic-bezier(.2,.8,.25,1), top 320ms cubic-bezier(.2,.8,.25,1);
 }
 
+.button[hidden] {
+  display: none;
+}
+
 .button[data-side='left'] {
   left: max(var(--inset), env(safe-area-inset-left, 0px));
 }

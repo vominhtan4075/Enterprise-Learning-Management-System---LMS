@@ -1,0 +1,86 @@
+import { test, expect } from '@playwright/test';
+
+test.use({ channel: process.env.PW_CHANNEL || undefined });
+
+test('Giữ câu trả lời khi không thao tác và đăng xuất đúng 8 giờ từ lúc đăng nhập', async ({
+  page,
+}) => {
+  const minute = 60000;
+  const start = Date.now();
+  const user = {
+    id: 'student',
+    role: 'EMPLOYEE',
+    fullName: 'Học viên',
+    email: 'demo@example.test',
+  };
+  const session = {
+    id: 'test-session',
+    expiresAt: start + 480 * minute,
+  };
+  const fakeToken = (minutes: number) =>
+    'test.' +
+    Buffer.from(JSON.stringify({ exp: Math.floor((start + minutes * minute) / 1000) })).toString(
+      'base64url',
+    ) +
+    '.mock';
+  let refreshCount = 0;
+  let activityCount = 0;
+  await page.clock.install({ time: new Date(start) });
+  await page.addInitScript(
+    ({ user, session, token }) => {
+      sessionStorage.setItem('novatech_lms_user', JSON.stringify(user));
+      sessionStorage.setItem('novatech_lms_access_token', token);
+      sessionStorage.setItem('novatech_lms_session', session.id);
+      localStorage.setItem('novatech_lms_session', JSON.stringify(session));
+    },
+    { user, session, token: fakeToken(45) },
+  );
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname.split('/api/v1/')[1];
+    const send = (json: unknown) => route.fulfill({ json });
+    if (path === 'auth/me') return send(user);
+    if (path === 'auth/refresh') {
+      const now = await page.evaluate(() => Date.now());
+      await send({ accessToken: fakeToken((now - start) / minute + 45), user, session });
+      refreshCount++;
+      return;
+    }
+    if (path === 'auth/activity') {
+      activityCount++;
+      return route.fulfill({ status: 404 });
+    }
+    if (path === 'quizzes/demo')
+      return send({
+        id: 'demo',
+        title: 'Kiểm tra thử',
+        passingScore: 70,
+        module: { courseId: 'course' },
+        questions: [
+          {
+            id: 'q1',
+            questionText: 'Câu hỏi đầu tiên',
+            options: [
+              { key: 'A', text: 'Đáp án A' },
+              { key: 'B', text: 'Đáp án B' },
+            ],
+          },
+        ],
+      });
+    if (path === 'quizzes/demo/start')
+      return send({ startedAt: new Date(start).toISOString(), remainingSeconds: 9 * 3600 });
+    return send({ data: [], total: 0, unreadCount: 0 });
+  });
+  await page.goto('/quizzes/demo?start=1');
+  const radio = page.getByRole('radio').first();
+  await radio.check();
+  for (const [index, minutes] of [46, 61, 372].entries()) {
+    await page.clock.fastForward(minutes * minute);
+    await expect.poll(() => refreshCount).toBe(index + 1);
+    await expect(radio).toBeChecked();
+    await expect(page).toHaveURL(/quizzes\/demo/);
+    expect(activityCount).toBe(0);
+  }
+  await page.clock.fastForward(minute);
+  await expect(page).toHaveURL(/\/login/);
+  expect(refreshCount).toBe(3);
+});

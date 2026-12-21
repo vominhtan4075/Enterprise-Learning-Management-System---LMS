@@ -106,8 +106,8 @@ jobs:
       - name: Validate Staging Docker Compose Config
         run: docker compose -f docker-compose.staging.yml config --quiet
       
-      # 8. Cài đặt Playwright và chạy thật 18/18 kịch bản E2E hồi quy
-      - name: Install & Run Playwright E2E Tests (18/18 Full Regression)
+      # 8. Cài đặt Playwright và chạy toàn bộ kịch bản E2E hồi quy
+      - name: Install & Run Playwright E2E Tests (Full Regression)
         env:
           NODE_ENV: "development"
         run: |

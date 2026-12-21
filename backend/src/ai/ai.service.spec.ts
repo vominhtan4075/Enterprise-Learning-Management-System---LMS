@@ -597,6 +597,23 @@ describe('AI Tutor RAG Module (pgvector + Gemini + BR-02 Guardrails)', () => {
       expect(prismaMock.aiChatSession.create).not.toHaveBeenCalled();
     });
 
+    it('dùng tên NovaTech AI trong lời chào mới và cũ, giữ nguyên tin nhắn học viên', async () => {
+      const original = 'Chào bạn, tôi là **NovaTech AI Tutor**. [Nguồn 1]';
+      const expected = 'Chào bạn, tôi là **NovaTech AI**. [Nguồn 1]';
+      geminiMock.generateGroundedAnswer.mockResolvedValueOnce(original as never);
+      const reply = await aiService.ask(employeeActor, { question: 'IoC là gì?' });
+      expect(reply.answer).toBe(expected);
+      prismaMock.aiChatSession.findFirst.mockResolvedValueOnce({
+        id: 'old',
+        messages: [
+          { role: 'USER', content: original },
+          { role: 'ASSISTANT', content: original },
+        ],
+      });
+      const detail = await aiService.getSessionDetail('old', employeeActor);
+      expect(detail.messages.map((message) => message.content)).toEqual([original, expected]);
+    });
+
     it('không đọc hoặc gửi lại nội dung đã mất quyền truy cập', async () => {
       const messages = [{ citations: [{ lessonId: 'revoked' }] }];
       prismaMock.aiChatSession.findFirst.mockResolvedValue({

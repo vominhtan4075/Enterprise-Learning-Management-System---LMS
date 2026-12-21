@@ -500,21 +500,6 @@ function ClassroomInner() {
   const activeAttempt = quizDetail?.activeSession;
   const quizHref = `/quizzes/${selectedQuizId}?start=1${resolvedPathId ? `&pathId=${resolvedPathId}` : ''}`;
 
-  const quizStatus = !isEmployee
-    ? selectedQuizBrief?.isPublished
-      ? 'Đã xuất bản'
-      : 'Bản nháp'
-    : quizDetail?.activeSession
-      ? 'Đang làm'
-      : quizHasPassed
-        ? 'Đã đạt'
-        : quizAttemptsUsed > 0
-          ? 'Chưa đạt'
-          : quizDetail
-            ? 'Chưa làm'
-            : '';
-
-  // Generated titles repeat the module number already shown above the heading.
   const quizTitle = selectedQuizBrief?.title.replace(
     /^Bài kiểm tra học phần\s+\d+\s*:\s*(?=\S)/i,
     '',
@@ -901,26 +886,7 @@ function ClassroomInner() {
             <article className="mx-auto max-w-4xl pb-20">
               <header className="grid items-center gap-5 pb-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-8 sm:pb-4">
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                    <span className="font-medium text-[var(--text-secondary)]">
-                      Bài kiểm tra · Học phần {selectedQuizModule.moduleOrder}
-                    </span>
-                    {quizStatus && (
-                      <span
-                        className={`inline-flex items-center gap-2 font-medium ${
-                          activeAttempt || quizHasPassed
-                            ? 'text-[var(--accent)]'
-                            : quizAttemptsUsed
-                              ? 'text-amber-800'
-                              : 'text-[var(--text-secondary)]'
-                        }`}
-                      >
-                        <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-                        {quizStatus}
-                      </span>
-                    )}
-                  </div>
-                  <h2 className="mt-2 text-xl font-semibold leading-snug tracking-tight [overflow-wrap:anywhere] sm:text-2xl">
+                  <h2 className="text-xl font-semibold leading-snug tracking-tight [overflow-wrap:anywhere] sm:text-2xl">
                     {quizTitle}
                   </h2>
                   <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm tabular-nums text-[var(--text-secondary)]">
@@ -1318,18 +1284,13 @@ function ClassroomInner() {
           />
 
           <AiTutorDrawer
+            key={course.id}
             open={aiDrawerOpen}
             onClose={() => setAiDrawerOpen(false)}
             courseId={course.id}
             courseTitle={course.title}
-            lessonId={
-              !selectedQuizId && !lessonError ? selectedLessonId : null
-            }
-            lessonTitle={
-              !selectedQuizId && !lessonError
-                ? (lessonDetail?.title ?? null)
-                : null
-            }
+            lessonId={!selectedQuizId && !lessonError ? selectedLessonId : null}
+            lessons={allLessons}
             onSelectLesson={selectLesson}
           />
         </>

@@ -69,8 +69,14 @@ export interface AuthUser {
   createdAt?: string;
 }
 
+export interface LoginSession {
+  id: string;
+  expiresAt: number;
+}
+
 export interface LoginResponse {
   accessToken: string;
+  session: LoginSession;
   tokenType?: string;
   expiresIn?: number | string;
   user: AuthUser;
@@ -1040,6 +1046,14 @@ export interface AskAiResponse {
 
 export interface AiStatusResponse {
   configured: boolean;
+  ready: boolean;
+  state:
+    | 'READY'
+    | 'NOT_CONFIGURED'
+    | 'NO_ACCESSIBLE_LESSONS'
+    | 'NO_INDEXED_CONTENT'
+    | 'STORAGE_UNAVAILABLE'
+    | 'RATE_LIMIT_UNAVAILABLE';
   chatModel: string;
   embeddingModel: string;
   dimensions: number;

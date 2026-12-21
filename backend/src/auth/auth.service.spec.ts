@@ -16,6 +16,7 @@ describe('Auth & RBAC (WP3)', () => {
   let authService: AuthService;
   let passwordService: PasswordService;
   let prismaMock: {
+    authSession: { create: ReturnType<typeof jest.fn> };
     user: {
       findFirst: ReturnType<typeof jest.fn>;
       findUnique: ReturnType<typeof jest.fn>;
@@ -41,6 +42,7 @@ describe('Auth & RBAC (WP3)', () => {
   beforeEach(() => {
     passwordService = new PasswordService();
     prismaMock = {
+      authSession: { create: jest.fn(async ({ data }: { data: unknown }) => data) },
       user: {
         findFirst: jest.fn(),
         findUnique: jest.fn(),
@@ -89,6 +91,7 @@ describe('Auth & RBAC (WP3)', () => {
       } as never);
       prismaMock.user.update.mockResolvedValue({} as never);
 
+      const beforeLogin = Date.now();
       const res = await authService.login({
         email: '  HUAN.NGUYEN@novatech.com ',
         password: 'Password123!',
@@ -98,6 +101,15 @@ describe('Auth & RBAC (WP3)', () => {
       expect(res.tokenType).toBe('Bearer');
       expect(res.user.role).toBe(RoleCode.EMPLOYEE);
       expect('password' in res.user).toBe(false);
+      expect(res.session.expiresAt).toBeGreaterThanOrEqual(beforeLogin + 8 * 3600_000);
+      expect(res.session.expiresAt).toBeLessThanOrEqual(Date.now() + 8 * 3600_000);
+      expect(res.session).not.toHaveProperty('idleExpiresAt');
+      expect(prismaMock.authSession.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          userId: 'u-1',
+          refreshHash: expect.not.stringMatching(res.refreshToken),
+        }),
+      });
     });
 
     it('nên từ chối với mã 401 AUTH_UNAUTHORIZED khi sai mật khẩu hoặc tài khoản bị khóa', async () => {
@@ -162,27 +174,17 @@ describe('Auth & RBAC (WP3)', () => {
       // Kiểm tra JwtStrategy từ chối token cũ có tokenVersion = 0 khi DB đã lên 1
       const strategy = new JwtStrategy(
         prismaMock as unknown as PrismaService,
-        redisMock as unknown as RedisService,
         {
           getOrThrow: () => 'test-jwt-secret-at-least-32-characters-long',
         } as unknown as ConfigService,
       );
-      prismaMock.user.findUnique.mockResolvedValue({
-        id: 'u-1',
-        email: 'huan.nguyen@novatech.com',
-        fullName: 'Nguyễn Văn Huấn',
-        position: PositionLevel.FRESHER,
-        department: 'Software Engineering',
-        isActive: true,
-        deletedAt: null,
-        mustChangePassword: false,
-        tokenVersion: 1,
-        role: { id: 1, code: RoleCode.EMPLOYEE },
-      } as never);
+      prismaMock.user.findFirst.mockResolvedValueOnce(null as never);
 
       await expect(
         strategy.validate({
           sub: 'u-1',
+          sid: 'old-session',
+          jti: 'old-token',
           email: 'huan.nguyen@novatech.com',
           role: RoleCode.EMPLOYEE,
           position: PositionLevel.FRESHER,
@@ -191,6 +193,16 @@ describe('Auth & RBAC (WP3)', () => {
       ).rejects.toMatchObject({
         errorCode: 'AUTH_UNAUTHORIZED',
       });
+      expect(prismaMock.user.findFirst).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            tokenVersion: 0,
+            authSessions: {
+              some: expect.objectContaining({ id: 'old-session', tokenVersion: 0 }),
+            },
+          }),
+        }),
+      );
     });
   });
 
@@ -326,7 +338,9 @@ describe('Auth & RBAC (WP3)', () => {
           update: jest.fn(),
         },
         role: {
-          findUnique: jest.fn().mockResolvedValue({ id: 1, code: RoleCode.EMPLOYEE } as never),
+          findUnique: jest
+            .fn()
+            .mockResolvedValue({ id: 1, code: RoleCode.EMPLOYEE } as never),
         },
       };
 
@@ -439,4 +453,3 @@ describe('Auth & RBAC (WP3)', () => {
     });
   });
 });
-

@@ -133,10 +133,24 @@ model User {
   notifications          Notification[]
   filesUploaded          File[]              @relation("FileUploadedBy")
   aiChatSessions         AiChatSession[]
+  authSessions           AuthSession[]
 
   @@index([email])
   @@index([position, department])
   @@map("users")
+}
+
+model AuthSession {
+  id             String   @id
+  userId         String   @map("user_id")
+  tokenVersion   Int      @map("token_version")
+  refreshHash    String   @unique @map("refresh_hash")
+  expiresAt      DateTime @map("expires_at")
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("auth_sessions")
 }
 
 enum UserAuditAction {
