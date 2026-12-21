@@ -1,0 +1,125 @@
+import { expect, test, type Page } from '@playwright/test';
+
+test.use({ channel: process.env.PW_CHANNEL || undefined });
+
+async function setup(page: Page, role = 'ADMIN') {
+  const user = {
+    id: 'admin',
+    fullName: 'Nguyễn Minh Anh',
+    email: 'minhanh@example.test',
+    role,
+  };
+  const requests: URLSearchParams[] = [];
+  await page.addInitScript((profile) => {
+    sessionStorage.setItem('novatech_lms_user', JSON.stringify(profile));
+    sessionStorage.setItem('novatech_lms_access_token', 'mock');
+  }, user);
+  await page.route('**/api/v1/**', (route) => {
+    const url = new URL(route.request().url());
+    const path = url.pathname.split('/api/v1/')[1];
+    const send = (json: unknown) => route.fulfill({ json });
+    if (path === 'auth/me') return send(user);
+    if (path !== 'users/audit-logs')
+      return send({ data: [], total: 0, unreadCount: 0 });
+    const params = url.searchParams;
+    requests.push(params);
+    const current = Number(params.get('page'));
+    const limit = Number(params.get('limit'));
+    const total = params.has('search') ? 0 : 26;
+    const data = Array.from({ length: total }, (_, index) => ({
+      id: String(index),
+      createdAt: '2026-12-02T19:15:03.000Z',
+      actorId: user.id,
+      actorName: user.fullName,
+      actorEmail: user.email,
+      targetId: String(index),
+      targetName: 'Trần Hải Nam',
+      targetEmail: 'hainam@example.test',
+      employeeCode: 'NV' + (100 + index),
+      action: 'ROLE_CHANGE',
+      previousValue: 'EMPLOYEE',
+      newValue: 'TRAINER',
+      changedFields: [],
+    })).slice((current - 1) * limit, current * limit);
+    return send({
+      page: current,
+      total,
+      totalPages: Math.ceil(total / limit),
+      limit,
+      data,
+    });
+  });
+  return requests;
+}
+
+test('ADMIN mở nhật ký từ sidebar, phân trang và lọc trên màn hình nhỏ', async ({
+  page,
+}) => {
+  const requests = await setup(page);
+  await page.goto('/users');
+  await page
+    .getByRole('link', { name: 'Nhật ký quản trị', exact: true })
+    .click();
+  await expect(page.getByText('26 bản ghi')).toBeVisible();
+  await page.getByRole('button', { name: 'Trang sau' }).click();
+  const table = page.getByRole('table', { name: 'Nhật ký quản trị' });
+  await expect(table.getByText('NV125')).toBeVisible();
+  await expect(table.getByText('Giảng viên')).toBeVisible();
+  await expect(table.getByText('02:15:03')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('desktop.png') });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page
+    .getByLabel('Thao tác', { exact: true })
+    .selectOption('ROLE_CHANGE');
+  await page.getByLabel('Từ ngày').fill('2026-12-03');
+  await page.getByLabel('Đến ngày').fill('2026-12-05');
+  await expect.poll(() => requests.at(-1)?.get('to')).toBe('2026-12-05');
+  expect(Object.fromEntries(requests.at(-1)!)).toMatchObject({
+    page: '1',
+    action: 'ROLE_CHANGE',
+    from: '2026-12-03',
+  });
+  await expect(table.getByText('NV100')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('mobile.png') });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(375);
+  await page.locator('#audit-search').fill('missing');
+  await expect(page.getByText('Không có bản ghi phù hợp')).toBeVisible();
+  await page.getByRole('button', { name: 'Xóa bộ lọc' }).click();
+  await expect(page.getByText('26 bản ghi')).toBeVisible();
+  expect(requests.at(-1)?.has('action')).toBe(false);
+});
+
+test('ADMIN có thể thử lại khi tải nhật ký thất bại', async ({ page }) => {
+  await setup(page);
+  await page.route(
+    '**/users/audit-logs?*',
+    (route) =>
+      route.fulfill({
+        status: 500,
+        json: { message: 'Test failure' },
+      }),
+    { times: 1 },
+  );
+  await page.goto('/audit-logs');
+  await expect(
+    page.getByText('Không tải được nhật ký quản trị.'),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Thử lại' }).click();
+  await expect(page.getByText('26 bản ghi')).toBeVisible();
+});
+
+test('HR không thể mở trang nhật ký qua đường dẫn trực tiếp', async ({
+  page,
+}) => {
+  const requests = await setup(page, 'HR');
+  await page.goto('/audit-logs');
+  await expect(
+    page.getByText('Bạn không có quyền truy cập khu vực này'),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'Nhật ký quản trị' }),
+  ).toHaveCount(0);
+  expect(requests).toHaveLength(0);
+});

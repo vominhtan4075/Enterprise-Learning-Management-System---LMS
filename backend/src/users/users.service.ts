@@ -16,6 +16,7 @@ import {
   UpdateUserRoleDto,
   UpdateUserStatusDto,
 } from './dto/create-user.dto.js';
+import { QueryAuditDto } from './dto/query-audit.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
 
 /** Trường được phép trả ra cho ADMIN/HR – tuyệt đối không có `password`, `tokenVersion`. */
@@ -45,6 +46,12 @@ const USER_BRIEF_SELECT = {
   department: true,
 } as const;
 
+type Account = Prisma.UserGetPayload<{ select: typeof USER_SELECT }>;
+type AuditChange = Pick<
+  Prisma.UserAuditLogCreateInput,
+  'action' | 'previousValue' | 'newValue' | 'changedFields'
+>;
+
 @Injectable()
 export class UsersService {
   private readonly logger = new Logger(UsersService.name);
@@ -60,7 +67,106 @@ export class UsersService {
     return `Nv@${randomBytes(10).toString('base64url')}9!`;
   }
 
-  async create(createUserDto: CreateUserDto) {
+  async auditLogs({
+    page = 1,
+    limit = 25,
+    action,
+    search,
+    from,
+    to,
+  }: QueryAuditDto) {
+    if (from && to && from > to) {
+      throw new BusinessException(
+        ErrorCode.BAD_REQUEST,
+        'Ngày bắt đầu phải trước hoặc trùng ngày kết thúc.',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    const where: Prisma.UserAuditLogWhereInput = { action };
+    const keyword = search?.trim();
+    if (keyword) {
+      // Treat SQL wildcard characters in names and email addresses literally.
+      const match = {
+        contains: keyword.replace(/[\\%_]/g, (char) => '\\' + char),
+        mode: 'insensitive' as const,
+      };
+      where.OR = [
+        { actorName: match },
+        { actorEmail: match },
+        { targetName: match },
+        { targetEmail: match },
+        { employeeCode: match },
+        { actorId: keyword },
+        { targetId: keyword },
+      ];
+    }
+    if (from || to) {
+      where.createdAt = {
+        gte: from ? new Date(from + 'T00:00:00+07:00') : undefined,
+        lt: to
+          ? new Date(Date.parse(to + 'T00:00:00+07:00') + 86_400_000)
+          : undefined,
+      };
+    }
+    const [rows, total] = await this.prisma.$transaction(
+      [
+        this.prisma.userAuditLog.findMany({
+          where,
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+        this.prisma.userAuditLog.count({ where }),
+      ],
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+    return paginate(rows, total, page, limit);
+  }
+
+  private async auditedWrite(
+    actor: AuthenticatedUser,
+    write: (
+      tx: Prisma.TransactionClient,
+    ) => Promise<{ target: Account; change?: AuditChange }>,
+  ) {
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
+          const { target, change } = await write(tx);
+          if (change) {
+            await tx.userAuditLog.create({
+              data: {
+                actorId: actor.id,
+                actorName: actor.fullName,
+                actorEmail: actor.email,
+                targetId: target.id,
+                targetName: target.fullName,
+                targetEmail: target.email,
+                employeeCode: target.employeeCode,
+                ...change,
+              },
+            });
+          }
+          return target;
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2034'
+      ) {
+        throw new BusinessException(
+          ErrorCode.CONFLICT,
+          'Tài khoản vừa được cập nhật. Vui lòng tải lại trước khi thử lại.',
+          HttpStatus.CONFLICT,
+        );
+      }
+      throw error;
+    }
+  }
+
+  async create(createUserDto: CreateUserDto, actor: AuthenticatedUser) {
     let roleRecord = null;
     if (createUserDto.role) {
       roleRecord = await this.prisma.role.findUnique({
@@ -98,21 +204,28 @@ export class UsersService {
       : this.generateRandomPassword();
 
     const hashedPassword = await this.passwordService.hash(plainPassword);
-    const created = await this.prisma.user.create({
-      data: {
-        email: createUserDto.email.trim().toLowerCase(),
-        fullName: createUserDto.fullName.trim(),
-        password: hashedPassword,
-        roleId: roleRecord.id,
-        position: createUserDto.position,
-        department: createUserDto.department,
-        employeeCode: createUserDto.employeeCode,
-        jobTitle: createUserDto.jobTitle,
-        mustChangePassword: !hasProvidedPassword,
-      },
-      select: USER_SELECT,
-    });
+    const roleId = roleRecord.id;
+    const created = await this.auditedWrite(actor, async (tx) => {
+      const target = await tx.user.create({
+        data: {
+          email: createUserDto.email.trim().toLowerCase(),
+          fullName: createUserDto.fullName.trim(),
+          password: hashedPassword,
+          roleId,
+          position: createUserDto.position,
+          department: createUserDto.department,
+          employeeCode: createUserDto.employeeCode,
+          jobTitle: createUserDto.jobTitle,
+          mustChangePassword: !hasProvidedPassword,
+        },
+        select: USER_SELECT,
+      });
 
+      return {
+        target,
+        change: { action: 'CREATE', newValue: target.role.code },
+      };
+    });
     await this.invalidateUserAndReportCaches();
     this.logger.log(
       `Created user id=${created.id} email=${created.email} mustChangePassword=${created.mustChangePassword}`,
@@ -123,10 +236,7 @@ export class UsersService {
     };
   }
 
-  async findAll(
-    actor: AuthenticatedUser,
-    query: QueryUsersDto = {},
-  ) {
+  async findAll(actor: AuthenticatedUser, query: QueryUsersDto = {}) {
     const hasExplicitPagination =
       query.page !== undefined ||
       query.limit !== undefined ||
@@ -219,10 +329,8 @@ export class UsersService {
   async update(
     id: string,
     updateUserDto: UpdateUserDto,
-    _actor: AuthenticatedUser,
+    actor: AuthenticatedUser,
   ) {
-    await this.findActiveOrThrow(id);
-
     const { password, ...rest } = updateUserDto;
     const data: Record<string, unknown> = { ...rest };
     if (rest.email) {
@@ -232,16 +340,28 @@ export class UsersService {
       data.password = await this.passwordService.hash(password);
     }
 
-    const updated = await this.prisma.user.update({
-      where: { id },
-      data: {
-        ...data,
-        // Mọi thay đổi hồ sơ/quyền → vô hiệu token cũ ngay (WP4 4.4)
-        tokenVersion: { increment: 1 },
-      },
-      select: USER_SELECT,
+    const updated = await this.auditedWrite(actor, async (tx) => {
+      const before = await this.findActiveOrThrow(tx, id);
+      // Capture only changed field names, never the DTO, password or hash.
+      const fields = [
+        'fullName',
+        'email',
+        'position',
+        'department',
+        'jobTitle',
+      ] as const;
+      const changedFields: string[] = fields.filter(
+        (k) => data[k] !== undefined && data[k] !== before[k],
+      );
+      if (password) changedFields.push('password');
+      if (!changedFields.length) return { target: before };
+      const target = await tx.user.update({
+        where: { id },
+        data: { ...data, tokenVersion: { increment: 1 } },
+        select: USER_SELECT,
+      });
+      return { target, change: { action: 'PROFILE_UPDATE', changedFields } };
     });
-
     await this.invalidateUserAndReportCaches(id);
     return updated;
   }
@@ -257,66 +377,43 @@ export class UsersService {
         'Không thể tự thay đổi vai trò của chính mình.',
       );
     }
-
-    const existing = await this.findActiveOrThrow(id);
-
-    let targetRoleId = dto.roleId;
-    let targetRoleCode = dto.role;
-
-    if (targetRoleCode && !targetRoleId) {
-      const roleRecord = await this.prisma.role.findUnique({
-        where: { code: targetRoleCode },
-      });
-      if (!roleRecord) {
+    const updated = await this.auditedWrite(actor, async (tx) => {
+      const existing = await this.findActiveOrThrow(tx, id);
+      if (!dto.role && !dto.roleId) {
         throw new BusinessException(
           ErrorCode.BAD_REQUEST,
-          `Vai trò ${targetRoleCode} không tồn tại.`,
+          'Cần cung cấp roleId hoặc role.',
           HttpStatus.BAD_REQUEST,
         );
       }
-      targetRoleId = roleRecord.id;
-    } else if (targetRoleId && !targetRoleCode) {
-      const roleRecord = await this.prisma.role.findUnique({
-        where: { id: targetRoleId },
+      const role = await tx.role.findUnique({
+        where: dto.role ? { code: dto.role } : { id: dto.roleId },
       });
-      if (!roleRecord) {
+      if (!role || (dto.roleId != null && role.id !== dto.roleId)) {
         throw new BusinessException(
           ErrorCode.BAD_REQUEST,
-          `Vai trò với ID ${targetRoleId} không tồn tại.`,
+          'Vai trò không hợp lệ.',
           HttpStatus.BAD_REQUEST,
         );
       }
-      targetRoleCode = roleRecord.code;
-    }
-
-    if (!targetRoleId) {
-      throw new BusinessException(
-        ErrorCode.BAD_REQUEST,
-        'Cần cung cấp roleId hoặc role.',
-        HttpStatus.BAD_REQUEST,
-      );
-    }
-
-    if (
-      existing.role?.code === RoleCode.ADMIN &&
-      targetRoleCode !== RoleCode.ADMIN
-    ) {
-      await this.ensureNotLastAdmin();
-    }
-
-    const updated = await this.prisma.user.update({
-      where: { id },
-      data: {
-        roleId: targetRoleId,
-        tokenVersion: { increment: 1 },
-      },
-      select: USER_SELECT,
+      if (existing.role.code === role.code) return { target: existing };
+      if (existing.role.code === RoleCode.ADMIN)
+        await this.ensureNotLastAdmin(tx);
+      const target = await tx.user.update({
+        where: { id },
+        data: { roleId: role.id, tokenVersion: { increment: 1 } },
+        select: USER_SELECT,
+      });
+      return {
+        target,
+        change: {
+          action: 'ROLE_CHANGE',
+          previousValue: existing.role.code,
+          newValue: role.code,
+        },
+      };
     });
-
     await this.invalidateUserAndReportCaches(id);
-    this.logger.log(
-      `Audit: actor=${actor.id} changed role of user=${id} to roleId=${targetRoleId}`,
-    );
     return updated;
   }
 
@@ -331,25 +428,26 @@ export class UsersService {
         'Không thể tự khóa tài khoản của chính mình.',
       );
     }
-
-    const existing = await this.findActiveOrThrow(id);
-    if (existing.role?.code === RoleCode.ADMIN && !dto.isActive) {
-      await this.ensureNotLastAdmin();
-    }
-
-    const updated = await this.prisma.user.update({
-      where: { id },
-      data: {
-        isActive: dto.isActive,
-        tokenVersion: { increment: 1 },
-      },
-      select: USER_SELECT,
+    const updated = await this.auditedWrite(actor, async (tx) => {
+      const existing = await this.findActiveOrThrow(tx, id);
+      if (existing.isActive === dto.isActive) return { target: existing };
+      if (existing.role.code === RoleCode.ADMIN && !dto.isActive)
+        await this.ensureNotLastAdmin(tx);
+      const target = await tx.user.update({
+        where: { id },
+        data: { isActive: dto.isActive, tokenVersion: { increment: 1 } },
+        select: USER_SELECT,
+      });
+      return {
+        target,
+        change: {
+          action: dto.isActive ? 'UNLOCK' : 'LOCK',
+          previousValue: existing.isActive ? 'ACTIVE' : 'LOCKED',
+          newValue: dto.isActive ? 'ACTIVE' : 'LOCKED',
+        },
+      };
     });
-
     await this.invalidateUserAndReportCaches(id);
-    this.logger.log(
-      `Audit: actor=${actor.id} changed status of user=${id} to isActive=${dto.isActive}`,
-    );
     return updated;
   }
 
@@ -360,24 +458,29 @@ export class UsersService {
         'Không thể tự xóa tài khoản của chính mình.',
       );
     }
-
-    const existing = await this.findActiveOrThrow(id);
-    if (existing.role?.code === RoleCode.ADMIN) {
-      await this.ensureNotLastAdmin();
-    }
-
-    const removed = await this.prisma.user.update({
-      where: { id },
-      data: {
-        deletedAt: new Date(),
-        isActive: false,
-        tokenVersion: { increment: 1 },
-      },
-      select: USER_SELECT,
+    const removed = await this.auditedWrite(actor, async (tx) => {
+      const existing = await this.findActiveOrThrow(tx, id);
+      if (existing.role.code === RoleCode.ADMIN)
+        await this.ensureNotLastAdmin(tx);
+      const target = await tx.user.update({
+        where: { id },
+        data: {
+          deletedAt: new Date(),
+          isActive: false,
+          tokenVersion: { increment: 1 },
+        },
+        select: USER_SELECT,
+      });
+      return {
+        target,
+        change: {
+          action: 'DELETE',
+          previousValue: existing.isActive ? 'ACTIVE' : 'LOCKED',
+          newValue: 'DELETED',
+        },
+      };
     });
-
     await this.invalidateUserAndReportCaches(id);
-    this.logger.log(`Audit: actor=${actor.id} soft-deleted user=${id}`);
     return removed;
   }
 
@@ -395,8 +498,10 @@ export class UsersService {
     await Promise.all(ops);
   }
 
-  private async ensureNotLastAdmin(): Promise<void> {
-    const activeAdminCount = await this.prisma.user.count({
+  private async ensureNotLastAdmin(
+    tx: Prisma.TransactionClient,
+  ): Promise<void> {
+    const activeAdminCount = await tx.user.count({
       where: {
         deletedAt: null,
         isActive: true,
@@ -411,8 +516,8 @@ export class UsersService {
     }
   }
 
-  private async findActiveOrThrow(id: string) {
-    const user = await this.prisma.user.findFirst({
+  private async findActiveOrThrow(tx: Prisma.TransactionClient, id: string) {
+    const user = await tx.user.findFirst({
       where: { id, deletedAt: null },
       select: USER_SELECT,
     });

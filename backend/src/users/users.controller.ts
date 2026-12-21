@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Header,
   Post,
   Put,
   Body,
@@ -25,6 +26,7 @@ import {
   UpdateUserRoleDto,
   UpdateUserStatusDto,
 } from './dto/create-user.dto.js';
+import { QueryAuditDto } from './dto/query-audit.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
@@ -47,8 +49,19 @@ export class UsersController {
     status: 409,
     description: 'Email hoặc mã nhân viên đã tồn tại',
   })
-  create(@Body() createUserDto: CreateUserDto) {
-    return this.usersService.create(createUserDto);
+  create(
+    @Body() createUserDto: CreateUserDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.usersService.create(createUserDto, actor);
+  }
+
+  @Get('audit-logs')
+  @Roles(RoleCode.ADMIN)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'Tra cứu nhật ký quản trị tài khoản (ADMIN)' })
+  auditLogs(@Query() query: QueryAuditDto) {
+    return this.usersService.auditLogs(query);
   }
 
   @Get()

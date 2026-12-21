@@ -9,6 +9,8 @@ import type { AuthenticatedUser } from '../common/decorators/current-user.decora
 describe('UsersService (WP4)', () => {
   let service: UsersService;
   let prismaMock: {
+    $transaction: (write: (client: unknown) => unknown) => unknown;
+    userAuditLog: { create: ReturnType<typeof jest.fn> };
     role: { findUnique: ReturnType<typeof jest.fn> };
     user: {
       findFirst: ReturnType<typeof jest.fn>;
@@ -50,6 +52,8 @@ describe('UsersService (WP4)', () => {
   beforeEach(() => {
     passwordService = new PasswordService();
     prismaMock = {
+      $transaction: (write) => write(prismaMock),
+      userAuditLog: { create: jest.fn() },
       role: { findUnique: jest.fn() },
       user: {
         findFirst: jest.fn(),
@@ -77,12 +81,15 @@ describe('UsersService (WP4)', () => {
       prismaMock.role.findUnique.mockResolvedValue(null as never);
 
       await expect(
-        service.create({
-          email: 'new@novatech.com',
-          fullName: 'New User',
-          roleId: 999,
-          position: PositionLevel.FRESHER,
-        }),
+        service.create(
+          {
+            email: 'new@novatech.com',
+            fullName: 'New User',
+            roleId: 999,
+            position: PositionLevel.FRESHER,
+          },
+          mockAdminActor,
+        ),
       ).rejects.toMatchObject({
         errorCode: 'BAD_REQUEST',
         status: 400,
@@ -99,17 +106,23 @@ describe('UsersService (WP4)', () => {
           id: 'u-created',
           email: args.data.email,
           fullName: args.data.fullName,
+          role: {
+            code: args.data.roleId === 2 ? RoleCode.TRAINER : RoleCode.EMPLOYEE,
+          },
           mustChangePassword: args.data.mustChangePassword,
         }),
       );
 
-      const result = await service.create({
-        email: '  test@novatech.com  ',
-        fullName: 'Test Employee',
-        roleId: 1,
-        position: PositionLevel.FRESHER,
-        password: 'CustomPassword123!',
-      });
+      const result = await service.create(
+        {
+          email: '  test@novatech.com  ',
+          fullName: 'Test Employee',
+          roleId: 1,
+          position: PositionLevel.FRESHER,
+          password: 'CustomPassword123!',
+        },
+        mockAdminActor,
+      );
 
       expect(result.email).toBe('test@novatech.com');
       expect(result.mustChangePassword).toBe(false);
@@ -126,20 +139,37 @@ describe('UsersService (WP4)', () => {
           id: 'u-created-auto',
           email: args.data.email,
           fullName: args.data.fullName,
+          role: {
+            code: args.data.roleId === 2 ? RoleCode.TRAINER : RoleCode.EMPLOYEE,
+          },
           mustChangePassword: args.data.mustChangePassword,
         }),
       );
 
-      const result = await service.create({
-        email: 'auto@novatech.com',
-        fullName: 'Auto Password Employee',
-        roleId: 1,
-        position: PositionLevel.INTERN,
-      });
+      const result = await service.create(
+        {
+          email: 'auto@novatech.com',
+          fullName: 'Auto Password Employee',
+          roleId: 1,
+          position: PositionLevel.INTERN,
+        },
+        mockAdminActor,
+      );
 
       expect(result.mustChangePassword).toBe(true);
+      const log = prismaMock.userAuditLog.create.mock.calls[0][0];
+      expect(log).toMatchObject({
+        data: {
+          action: 'CREATE',
+          actorId: mockAdminActor.id,
+          newValue: 'EMPLOYEE',
+        },
+      });
+      expect(JSON.stringify(log)).not.toContain(result.temporaryPassword);
       expect(result).toHaveProperty('temporaryPassword');
-      expect((result as any).temporaryPassword.length).toBeGreaterThanOrEqual(12);
+      expect((result as any).temporaryPassword.length).toBeGreaterThanOrEqual(
+        12,
+      );
     });
 
     it('hỗ trợ tạo người dùng bằng mã role dạng chữ (role: TRAINER) thay cho roleId', async () => {
@@ -152,23 +182,141 @@ describe('UsersService (WP4)', () => {
           id: 'u-trainer-new',
           email: args.data.email,
           fullName: args.data.fullName,
+          role: {
+            code: args.data.roleId === 2 ? RoleCode.TRAINER : RoleCode.EMPLOYEE,
+          },
           roleId: args.data.roleId,
           mustChangePassword: args.data.mustChangePassword,
         }),
       );
 
-      const result = await service.create({
-        email: 'trainer.new@novatech.com',
-        fullName: 'Giảng Viên Mới',
-        role: RoleCode.TRAINER,
-        position: PositionLevel.SENIOR,
-        password: 'CustomPassword123!',
-      });
+      const result = await service.create(
+        {
+          email: 'trainer.new@novatech.com',
+          fullName: 'Giảng Viên Mới',
+          role: RoleCode.TRAINER,
+          position: PositionLevel.SENIOR,
+          password: 'CustomPassword123!',
+        },
+        mockAdminActor,
+      );
 
       expect(prismaMock.role.findUnique).toHaveBeenCalledWith({
         where: { code: RoleCode.TRAINER },
       });
       expect((result as any).roleId).toBe(2);
+    });
+  });
+
+  describe('Nhật ký quản trị', () => {
+    const account = {
+      id: 'emp',
+      fullName: 'Demo',
+      email: 'user@example.test',
+      employeeCode: 'NV001',
+      role: { code: RoleCode.EMPLOYEE },
+      isActive: true,
+    };
+    beforeEach(() => {
+      prismaMock.user.findFirst.mockResolvedValue(account as never);
+      prismaMock.user.update.mockResolvedValue(account as never);
+    });
+    it('ghi tên trường thay đổi, không lưu mật khẩu hoặc bản băm', async () => {
+      await service.update(
+        'emp',
+        { fullName: 'Tên mới', password: 'NewPassword123!' },
+        mockAdminActor,
+      );
+      const log = prismaMock.userAuditLog.create.mock.calls[0][0];
+      expect(log).toMatchObject({
+        data: {
+          targetId: 'emp',
+          action: 'PROFILE_UPDATE',
+          changedFields: ['fullName', 'password'],
+        },
+      });
+      expect(JSON.stringify(log)).not.toContain('NewPassword123!');
+      expect(JSON.stringify(log)).not.toContain('$2b$');
+    });
+    it.each([true, false])(
+      'ghi trạng thái trước và sau khi isActive = %s',
+      async (isActive) => {
+        prismaMock.user.findFirst.mockResolvedValue({
+          ...account,
+          isActive: !isActive,
+        } as never);
+        await service.updateStatus('emp', { isActive }, mockAdminActor);
+        expect(prismaMock.userAuditLog.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            action: isActive ? 'UNLOCK' : 'LOCK',
+            previousValue: isActive ? 'LOCKED' : 'ACTIVE',
+            newValue: isActive ? 'ACTIVE' : 'LOCKED',
+          }),
+        });
+      },
+    );
+    it('bỏ qua thao tác không thay đổi hoặc không được phép', async () => {
+      await service.updateStatus('emp', { isActive: true }, mockAdminActor);
+      await service.update('emp', { fullName: 'Demo' }, mockAdminActor);
+      await expect(
+        service.remove(mockAdminActor.id, mockAdminActor),
+      ).rejects.toMatchObject({ status: 422 });
+      expect(prismaMock.userAuditLog.create).not.toHaveBeenCalled();
+    });
+    it('không báo thành công khi ghi nhật ký lỗi', async () => {
+      prismaMock.userAuditLog.create.mockRejectedValue(
+        new Error('audit failed') as never,
+      );
+      await expect(service.remove('emp', mockAdminActor)).rejects.toThrow(
+        'audit failed',
+      );
+      expect(redisMock.del).not.toHaveBeenCalled();
+    });
+    it('lưu định danh sau khi xóa mềm', async () => {
+      await service.remove('emp', mockAdminActor);
+      expect(prismaMock.userAuditLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          targetName: 'Demo',
+          employeeCode: 'NV001',
+          targetEmail: account.email,
+          action: 'DELETE',
+          newValue: 'DELETED',
+        }),
+      });
+    });
+    it('lọc theo ngày Việt Nam, có phân trang và sắp xếp ổn định', async () => {
+      const findMany = jest.fn(async (_query: unknown) => []);
+      const db = {
+        $transaction: (items: Promise<unknown>[]) => Promise.all(items),
+        userAuditLog: { findMany, count: async () => 26 },
+      };
+      const svc = new UsersService(
+        db as unknown as PrismaService,
+        redisMock as unknown as RedisService,
+        passwordService,
+      );
+      const page = await svc.auditLogs({
+        from: '2026-12-05',
+        to: '2026-12-05',
+        action: 'LOCK',
+        page: 2,
+      });
+      expect(page.totalPages).toBe(2);
+      expect(findMany).toHaveBeenCalledWith({
+        where: {
+          action: 'LOCK',
+          createdAt: {
+            gte: new Date('2026-12-04T17:00:00Z'),
+            lt: new Date('2026-12-05T17:00:00Z'),
+          },
+        },
+        skip: 25,
+        take: 25,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      });
+      await expect(
+        svc.auditLogs({ from: '2026-12-07', to: '2026-12-05' }),
+      ).rejects.toMatchObject({ status: 400 });
     });
   });
 
@@ -341,4 +489,3 @@ describe('UsersService (WP4)', () => {
     });
   });
 });
-
