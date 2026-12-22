@@ -2,8 +2,8 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.1 — đồng bộ hiện trạng repository (15 Use Cases) |
-| Ngày cập nhật | 20/12/2026 (`develop` @ `0fe9bc6`, sau PR #64–#83) |
+| Phiên bản | 1.2 — đồng bộ hiện trạng repository (15 Use Cases) |
+| Ngày cập nhật | 22/12/2026 (`develop` @ `ed81414`, sau PR #84–#88) |
 | Mã dự án | DT02 — Corporate LMS (NovaTech Solutions) |
 
 ## 1. Mục đích và phạm vi
@@ -160,15 +160,16 @@ flowchart LR
 | Mục tiêu | Tạo phiên truy cập hợp lệ, hoàn thành đổi mật khẩu bắt buộc và kết thúc phiên khi cần |
 | Điểm bắt đầu | Người dùng gửi email và mật khẩu đến chức năng đăng nhập |
 | Hậu điều kiện thành công | Người dùng nhận JWT và hồ sơ; nếu buộc đổi mật khẩu, phải đổi trước khi truy cập các chức năng được bảo vệ |
-| API liên quan | `POST /auth/login`, `GET /auth/me`, `POST /auth/change-password`, `POST /auth/logout` |
+| API liên quan | `POST /auth/login`, `POST /auth/refresh`, `GET /auth/me`, `POST /auth/change-password`, `POST /auth/logout` |
 
 **Luồng chính**
 
 1. Người dùng nhập email và mật khẩu (trang `/login` không tự điền sẵn mật khẩu demo — PR #71).
 2. Hệ thống xác minh tài khoản, mật khẩu và trạng thái hoạt động.
-3. Hệ thống trả JWT (`JWT_EXPIRES_IN=45m`, lưu `sessionStorage`) cùng vai trò và trạng thái `mustChangePassword`.
-4. Nếu không cần đổi mật khẩu, người dùng được chuyển vào `/dashboard`.
-5. Người dùng có thể đăng xuất; hệ thống tăng `tokenVersion` vô hiệu hóa phiên/token hiện tại.
+3. Hệ thống tạo bản ghi `auth_sessions` hạn cố định **8 giờ**, đặt cookie `lms_refresh` (`HttpOnly`, `Secure`, `SameSite=Strict`), và trả JWT Access Token (`JWT_EXPIRES_IN=45m`, lưu `sessionStorage`) cùng `session`, vai trò và `mustChangePassword`.
+4. Trong quá trình sử dụng (kể cả khi làm Quiz), khi Access Token gần hết hạn hoặc nhận `401`, hệ thống tự gọi `POST /auth/refresh` (xoay vòng refresh token) để giữ phiên liên tục tối đa 8 giờ từ lúc đăng nhập.
+5. Nếu không cần đổi mật khẩu, người dùng được chuyển vào `/dashboard`.
+6. Khi đăng xuất, hệ thống xóa riêng phiên trình duyệt hiện tại (`sid`) khỏi `auth_sessions` và xóa cookie `lms_refresh` (không ảnh hưởng phiên trên trình duyệt khác).
 
 **Luồng thay thế / lỗi**
 
@@ -197,16 +198,16 @@ flowchart LR
 |---|---|
 | Tác nhân chính | ADMIN |
 | Tiền điều kiện | ADMIN đã đăng nhập; tài khoản mục tiêu tồn tại khi sửa |
-| Hậu điều kiện | Tài khoản được tạo/cập nhật/khóa hoặc xóa mềm theo thao tác |
-| API liên quan | `/users` |
+| Hậu điều kiện | Tài khoản được tạo/cập nhật/khóa hoặc xóa mềm theo thao tác; mọi thay đổi thành công được ghi nhận bất biến vào `user_audit_logs` |
+| API liên quan | `/users`, `GET /users/audit-logs` |
 
 **Luồng chính**
 
-1. ADMIN mở danh sách `/users`; có thể tìm kiếm, lọc theo vai trò/cấp bậc/trạng thái, phân trang và đổi số dòng/trang (`10/15/25/50` — PR #71).
+1. ADMIN mở danh sách `/users`; có thể tìm kiếm, lọc theo vai trò/cấp bậc/trạng thái, phân trang và đổi số dòng/trang (`10/15/25/50`).
 2. ADMIN tạo tài khoản hoặc chọn tài khoản để cập nhật.
-3. ADMIN có thể đổi vai trò, khóa/mở khóa hoặc xóa mềm.
-4. Backend kiểm tra dữ liệu hợp lệ và các ràng buộc bảo vệ tài khoản quản trị.
-5. Hệ thống trả kết quả thao tác.
+3. ADMIN có thể đổi vai trò, khóa/mở khóa hoặc xóa mềm (mọi thao tác nhạy cảm đều qua `ConfirmDialog` xác nhận — PR #88).
+4. Backend kiểm tra dữ liệu hợp lệ, các ràng buộc bảo vệ tài khoản quản trị và ghi nhật ký `user_audit_logs` trong cùng transaction (PR #87).
+5. ADMIN có thể mở `/audit-logs` để tra cứu, lọc theo loại hành động (`CREATE`, `PROFILE_UPDATE`, `ROLE_CHANGE`, `LOCK`, `UNLOCK`, `DELETE`), từ khóa và khoảng ngày theo giờ Việt Nam.
 
 **Luồng thay thế / lỗi**
 
@@ -533,7 +534,7 @@ flowchart LR
 - `Lesson 1—N DocumentChunk`; `User 1—N AiChatSession 1—N AiChatMessage`.
 - Một Question có thể liên kết đến một Lesson để hỗ trợ gợi ý ôn tập.
 
-> Xem sơ đồ ERD trực quan đầy đủ (20 bảng, 9 Enum, khóa ngoại và liên kết logic) tại [ERD.md](./ERD.md). Trong Prisma schema, một số ID như `QuizAttempt.userId`, các trường tham chiếu trên `HrmSyncLog`, `DocumentChunk.courseId`/`moduleId` và `AiChatSession.courseId`/`lessonId` không khai báo quan hệ Prisma/FK cứng. Quan hệ tương ứng ở đây được mô tả ở mức nghiệp vụ, không khẳng định có foreign key trong database.
+> Xem sơ đồ ERD trực quan đầy đủ (22 bảng, 10 Enum, khóa ngoại và liên kết logic) tại [ERD.md](./ERD.md). Trong Prisma schema, một số ID như `QuizAttempt.userId`, các trường tham chiếu trên `HrmSyncLog`, `UserAuditLog`, `DocumentChunk.courseId`/`moduleId` và `AiChatSession.courseId`/`lessonId` không khai báo quan hệ Prisma/FK cứng. Quan hệ tương ứng ở đây được mô tả ở mức nghiệp vụ, không khẳng định có foreign key trong database.
 
 ## 7. Ma trận truy vết Use Case – API / chức năng
 

@@ -461,7 +461,7 @@ hoặc kiểm thử UAT. Mã `LMS-TC-xx` trong tài liệu này độc lập v�
 | Backend typecheck/lint | `cd backend && npm run typecheck`; `npm run lint` | **Pass.** |
 | Frontend build/typecheck | `cd frontend && npm run build`; `npm run typecheck` | **Pass.** Đã xóa riêng route types sinh tự động cũ trong `.next/dev/types` (timestamp 19/11/2026), sau đó build tạo đủ 20 routes và typecheck thành công. |
 | Frontend lint | `cd frontend && npm run lint` | **Pass có cảnh báo:** 0 lỗi, 3 cảnh báo unused variables có sẵn. |
-| Playwright E2E | `cd e2e && npm run test:e2e -- --workers=1` | **Pass:** 18/18. TC05 không còn gọi đăng nhập sai trùng lặp; unit test vẫn kiểm tra sai mật khẩu. |
+| Playwright E2E | `cd e2e && npm run test:e2e -- --workers=1` | **19/19 kịch bản API E2E** (`e2e/tests/`, gồm `auth-session.spec.ts`) + **5 bộ UI E2E** (`e2e/ui-tests/`). TC05 không còn gọi đăng nhập sai trùng lặp; unit test vẫn kiểm tra sai mật khẩu. |
 | Playwright UI/UX Smoke | `cd e2e && npm run test:ui-smoke` | **Pass:** 5/5 (PR #78): 0 lỗi console/asset và 0px tràn ngang trên 16 routes (`1440×900` & `375×812`), xác minh bảo vệ Admin `/users`, màn `403` và banner `502` (`MT-044`). |
 
 Không đánh dấu yêu cầu đạt chỉ vì test đã tồn tại; chỉ ghi **Pass** khi test chạy
