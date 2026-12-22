@@ -11,6 +11,7 @@ const FRONTEND_URL = (
   process.env.FRONTEND_URL || 'https://novatech-lms.duckdns.org'
 ).replace(/\/+$/, '');
 const DEMO_PASSWORD = process.env.SEED_DEMO_PASSWORD || 'Password123!';
+test.use({ channel: process.env.PW_CHANNEL || undefined });
 
 const VIEWPORTS = [
   { name: 'Desktop 1440x900', width: 1440, height: 900 },
@@ -89,7 +90,9 @@ async function loginViaApi(
   email: string,
   password: string,
 ): Promise<AuthSession> {
-  const api = await playwrightRequest.newContext({ baseURL: FRONTEND_URL });
+  const api = await playwrightRequest.newContext({
+    baseURL: process.env.BACKEND_URL || FRONTEND_URL,
+  });
   try {
     const res = await api.post('/api/v1/auth/login', {
       data: { email, password },
@@ -188,6 +191,264 @@ async function assertRouteCleanAndNoOverflow(
   ).toEqual([]);
 }
 
+test('Ghi danh theo chương trình giữ đúng đối tượng khi thêm học viên', async ({
+  browser,
+}) => {
+  const user = {
+    id: 'hr',
+    role: 'HR',
+    fullName: 'Nhân sự',
+    email: 'hr@example.test',
+  };
+  const learner = {
+    id: 'u1',
+    fullName: 'Lê An',
+    email: 'an@example.test',
+    position: 'JUNIOR',
+  };
+  const context = await createAuthenticatedContext(browser, {
+    user,
+    accessToken: 'mock',
+  });
+  const writes: { endpoint: string; body: Record<string, unknown> }[] = [];
+  try {
+    const page = await context.newPage();
+    const button = (name: string) =>
+      page.getByRole('button', { name, exact: true });
+    await page.route('**/api/v1/**', (route) => {
+      const request = route.request();
+      const { pathname, searchParams } = new URL(request.url());
+      const endpoint = pathname.split('/api/v1/')[1];
+      const reply = (json: unknown) => route.fulfill({ json });
+      const list = (data: unknown[]) =>
+        reply({ data, total: data.length, page: 1, totalPages: 1 });
+      if (endpoint === 'auth/me') return reply(user);
+      if (request.method() === 'POST') {
+        writes.push({ endpoint, body: request.postDataJSON() });
+        return reply({ createdCount: 1, skippedCount: 0 });
+      }
+      if (endpoint === 'users') return list([learner]);
+      if (endpoint === 'courses')
+        return list([
+          {
+            id: 'c1',
+            code: 'A',
+            title: 'Python',
+            isPublished: true,
+            _count: { courseEnrollments: 5 },
+          },
+          {
+            id: 'c2',
+            code: 'B',
+            title: 'Java',
+            isPublished: true,
+            _count: { courseEnrollments: 0 },
+          },
+        ]);
+      if (endpoint === 'learning-paths')
+        return reply([
+          {
+            id: 'p1',
+            code: 'LT1',
+            title: 'Hội nhập',
+            targetPosition: 'JUNIOR',
+          },
+        ]);
+      if (endpoint === 'enrollments') {
+        const id = searchParams.get('courseId') ?? searchParams.get('pathId');
+        const assigned = writes.some(
+          ({ body }) => id && (body.courseId === id || body.pathId === id),
+        );
+        return list(
+          assigned
+            ? [
+                {
+                  id: 'record',
+                  userId: learner.id,
+                  user: learner,
+                  type: searchParams.get('type'),
+                  status: 'IN_PROGRESS',
+                  progressPercentage: 0,
+                  assignedAt: '2026-01-01',
+                  deadline: '2099-12-31',
+                },
+              ]
+            : [],
+        );
+      }
+      return reply({ data: [], unreadCount: 0 });
+    });
+    await page.goto('/enrollments');
+    await expect(button('Khóa học')).toHaveAttribute('aria-pressed', 'true');
+    for (const [tab, title] of [
+      ['Khóa học', 'Java'],
+      ['Lộ trình', 'Hội nhập'],
+    ]) {
+      await button(tab).click();
+      await expect(button('Xem học viên của ' + title)).toHaveText('0');
+      await button(title).click();
+      await expect(page.getByText(/Chưa có học viên/)).toBeVisible();
+      await button('Thêm học viên').click();
+      await expect(
+        page.locator('form').getByText(title, { exact: true }),
+      ).toBeVisible();
+      await page.locator('form').getByRole('checkbox').check();
+      await button('Xác nhận giao bài (1 học viên)').click();
+      await expect(
+        page.getByRole('table', { name: 'Học viên của ' + title }),
+      ).toContainText('Lê An');
+      await button(tab).click();
+    }
+    expect(writes).toMatchObject([
+      { endpoint: 'enrollments', body: { courseId: 'c2', userId: 'u1' } },
+      { endpoint: 'assignments/path', body: { pathId: 'p1', userId: 'u1' } },
+    ]);
+  } finally {
+    await context.close();
+  }
+});
+
+for (const role of ['ADMIN', 'HR', 'TRAINER'] as const) {
+  test(`Khung quản trị chung và quyền thao tác của ${role}`, async ({
+    browser,
+  }) => {
+    const user = {
+      id: 'staff',
+      fullName: 'Nguyễn An',
+      email: 'staff@example.test',
+      role,
+    };
+    const context = await createAuthenticatedContext(browser, {
+      user,
+      accessToken: 'mock',
+    });
+    try {
+      const page = await context.newPage();
+      await page.route('**/api/v1/**', (route) => {
+        const { pathname } = new URL(route.request().url());
+        if (pathname.endsWith('/auth/me')) return route.fulfill({ json: user });
+        if (pathname.endsWith('/learning-paths'))
+          return route.fulfill({ json: [] });
+        if (pathname.endsWith('/reports/competency-matrix')) {
+          const employees = Array.from({ length: 18 }, (_, i) => ({
+            userId: String(i),
+            fullName: 'Nhân sự ' + i,
+            position: 'JUNIOR',
+            avgScore: 8,
+            competencies: [],
+          }));
+          return route.fulfill({
+            json: { data: { employees, skills: ['API', 'SQL', 'Git'] } },
+          });
+        }
+        return route.fulfill({
+          json: { data: [], total: 0, totalPages: 0, unreadCount: 0 },
+        });
+      });
+      await page.goto('/dashboard');
+      const shell = page.locator('[data-theme="staff"]');
+      const header = shell.locator('header').first();
+      const sidebar = shell.locator('aside:visible');
+      await expect(header.getByRole('heading', { level: 1 })).toContainText(
+        'Xin chào',
+      );
+      await expect(header).toHaveCSS('height', '48px');
+      await page.mouse.move(600, 300);
+      await expect(sidebar).toHaveCSS('width', '56px');
+      const main = shell.locator('main');
+      const left = await main.evaluate(
+        (node) => node.getBoundingClientRect().left,
+      );
+      await sidebar.hover();
+      await expect(sidebar).toHaveCSS('width', '212px');
+      await page.mouse.move(180, 250);
+      await expect(sidebar).toHaveCSS('width', '212px');
+      expect(
+        await main.evaluate((node) => node.getBoundingClientRect().left),
+      ).toBe(left);
+      await page.mouse.move(600, 300);
+      await expect(sidebar).toHaveCSS('width', '56px');
+      await sidebar
+        .getByRole('button', { name: 'Ghim thanh điều hướng', exact: true })
+        .click();
+      await page.mouse.move(600, 300);
+      await expect(sidebar).toHaveCSS('width', '212px');
+      await sidebar
+        .getByRole('button', { name: 'Bỏ ghim thanh điều hướng' })
+        .click();
+      await page.mouse.move(600, 300);
+      await expect(sidebar).toHaveCSS('width', '56px');
+      const permissions = {
+        '/users': role === 'ADMIN',
+        '/audit-logs': role === 'ADMIN',
+        '/hrm': role !== 'TRAINER',
+      };
+      await expect(shell.locator('main a h2')).toHaveCount(4);
+      for (const [path, allowed] of Object.entries(permissions)) {
+        const link = `a[href="${path}"]`;
+        await expect(sidebar.locator(link)).toHaveCount(allowed ? 1 : 0);
+        if (!allowed)
+          await expect(shell.locator('main ' + link)).toHaveCount(0);
+      }
+      // Expand first so the local Next.js indicator cannot cover the account button.
+      await sidebar.hover();
+      await expect(sidebar).toHaveCSS('width', '212px');
+      await sidebar.getByRole('button', { name: /Tài khoản của/ }).click();
+      await expect(
+        page.getByRole('link', { name: 'Hồ sơ cá nhân' }),
+      ).toBeVisible();
+      await page.keyboard.press('Escape');
+      await sidebar.locator('a[href="/courses"]').click();
+      await expect(header.getByRole('heading')).toContainText(/khóa học/i);
+      await expect(
+        page.getByRole('button', { name: 'Tạo khóa học mới' }),
+      ).toHaveCount(role === 'HR' ? 0 : 1);
+      await sidebar.locator('a[href="/learning-paths"]').click();
+      await expect(header.getByRole('heading')).toHaveText('Lộ trình đào tạo');
+      await expect(
+        page.getByRole('button', { name: 'Tạo lộ trình mới' }),
+      ).toHaveCount(role === 'TRAINER' ? 0 : 1);
+      await page.setViewportSize({ width: 375, height: 812 });
+      // The floating Next.js dev indicator can cover the button's center on localhost.
+      await header.getByRole('button', { name: 'Mở menu' }).click({
+        position: { x: 9, y: 12 },
+      });
+      await sidebar.locator('a[href="/competency"]').click();
+      await expect(header.getByRole('heading')).toHaveText('Ma trận năng lực');
+      await expect(
+        page.getByRole('button', { name: /Xuất Excel/ }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: 'Đồng bộ điểm' }),
+      ).toHaveCount(role === 'TRAINER' ? 0 : 1);
+      const matrix = page.getByRole('table', { name: 'Ma trận năng lực' });
+      const numbers = matrix.locator('td[data-column="stt"]');
+      await expect(matrix.locator('tbody tr')).toHaveCount(15);
+      await page.getByRole('button', { name: 'Trang sau' }).click();
+      await expect(matrix.locator('tbody tr')).toHaveCount(3);
+      await expect(numbers).toHaveText(['16', '17', '18']);
+      await page.getByRole('searchbox').fill('Nhân sự 17');
+      await expect(matrix.locator('tbody tr')).toHaveCount(1);
+      await expect(numbers).toHaveText(['1']);
+      await expect(matrix).toContainText('Nhân sự 17');
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+      for (const [path, allowed] of Object.entries(permissions)) {
+        if (allowed) continue;
+        await page.goto(path);
+        await expect(
+          page.getByText('Bạn không có quyền truy cập khu vực này'),
+        ).toBeVisible();
+      }
+    } finally {
+      await context.close();
+    }
+  });
+}
+
 test.describe('Corporate LMS UI/UX Smoke Suite (Đợt 1 P0 — Console, Overflow-X, Offline & RBAC)', () => {
   let adminSession: AuthSession;
   let employeeSession: AuthSession;
@@ -256,16 +517,15 @@ test.describe('Corporate LMS UI/UX Smoke Suite (Đợt 1 P0 — Console, Overflo
         .first();
       await expect(adminRow).toBeVisible();
 
-      const roleSelect = adminRow.locator('select');
-      await expect(roleSelect).toBeDisabled();
-
+      await expect(adminRow.locator('select')).toHaveCount(0);
       await expect(adminRow.locator('button[title="Sửa hồ sơ"]')).toBeVisible();
+      await adminRow.getByRole('button', { name: /^Thao tác với/ }).click();
+      const actions = adminRow.locator('[popover]');
+      await expect(actions).toBeVisible();
+      await expect(actions.getByRole('button')).toHaveCount(1);
       await expect(
-        adminRow.locator('button[title="Khóa tài khoản"], button[title="Mở khóa"]'),
-      ).toHaveCount(0);
-      await expect(
-        adminRow.locator('button[title="Xóa tài khoản"]'),
-      ).toHaveCount(0);
+        actions.getByRole('button', { name: 'Sửa hồ sơ' }),
+      ).toBeVisible();
     } finally {
       await context.close();
     }
@@ -305,7 +565,10 @@ test.describe('Corporate LMS UI/UX Smoke Suite (Đợt 1 P0 — Console, Overflo
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth - window.innerWidth,
         );
-        expect(overflow, `Overflow with 502 banner on ${vp.name}`).toBeLessThanOrEqual(0);
+        expect(
+          overflow,
+          `Overflow with 502 banner on ${vp.name}`,
+        ).toBeLessThanOrEqual(0);
 
         // Khôi phục Backend và bấm "Thử lại"
         await page.unroute('**/api/v1/auth/me');

@@ -1,7 +1,44 @@
 'use client';
 
 import React from 'react';
-import { Loader2 } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import {
+  Award,
+  BarChart3,
+  Bell,
+  BookOpen,
+  ClipboardCheck,
+  Compass,
+  GraduationCap,
+  History,
+  LayoutDashboard,
+  Loader2,
+  RefreshCw,
+  UserCircle2,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
+import type { NavItemConfig } from '@/lib/rbac';
+
+const navIcons: Record<NavItemConfig['icon'], LucideIcon> = {
+  dashboard: LayoutDashboard,
+  'my-learning': GraduationCap,
+  paths: Compass,
+  courses: BookOpen,
+  enrollments: ClipboardCheck,
+  competency: Award,
+  reports: BarChart3,
+  hrm: RefreshCw,
+  users: Users,
+  'audit-logs': History,
+  notifications: Bell,
+  profile: UserCircle2,
+};
+
+export function NavIcon({ icon }: Pick<NavItemConfig, 'icon'>) {
+  const Icon = navIcons[icon];
+  return <Icon className="size-4 shrink-0" strokeWidth={1.75} />;
+}
 
 // =============================================================================
 // BUTTON
@@ -40,12 +77,12 @@ export function Button({
       'bg-white text-[var(--text-primary)] border border-[var(--border-default)] hover:bg-[var(--bg-subtle)]',
     ghost:
       'bg-transparent text-[var(--text-secondary)] border border-transparent hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]',
-    danger:
-      'bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100',
+    danger: 'bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100',
   };
 
   return (
     <button
+      data-button-size={size}
       disabled={disabled || loading}
       className={`inline-flex items-center justify-center whitespace-nowrap rounded-md font-medium transition-colors disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer ${sizeStyles[size]} ${variantStyles[variant]} ${className}`}
       {...rest}
@@ -64,6 +101,12 @@ export function Button({
 // PAGE HEADER (28-32px title + short subtitle + max 1 primary CTA)
 // =============================================================================
 
+// Staff pages own their actions even when displayed in the sticky shell header.
+export const StaffHeaderContext = React.createContext<{
+  target: HTMLDivElement | null;
+  inlineActions: boolean;
+} | null>(null);
+
 export function PageHeader({
   title,
   description,
@@ -77,6 +120,40 @@ export function PageHeader({
   action?: React.ReactNode;
   secondaryAction?: React.ReactNode;
 }) {
+  const header = React.useContext(StaffHeaderContext);
+  const actions = (secondaryAction || action) && (
+    <div className="flex shrink-0 flex-wrap items-center gap-2">
+      {secondaryAction}
+      {action}
+    </div>
+  );
+
+  if (header?.target) {
+    return (
+      <>
+        {createPortal(
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <h1
+              className="truncate text-base font-semibold tracking-tight sm:text-[19px]"
+              title={title}
+            >
+              {title}
+            </h1>
+            {badge}
+            {!header.inlineActions && actions && (
+              <div className="ml-auto shrink-0">{actions}</div>
+            )}
+          </div>,
+          header.target,
+        )}
+        {description && (
+          <p className="text-sm text-[var(--text-secondary)]">{description}</p>
+        )}
+        {header.inlineActions && actions}
+      </>
+    );
+  }
+
   return (
     <div className="mb-1 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
@@ -92,12 +169,7 @@ export function PageHeader({
           </p>
         )}
       </div>
-      {(secondaryAction || action) && (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {secondaryAction}
-          {action}
-        </div>
-      )}
+      {actions}
     </div>
   );
 }
@@ -165,8 +237,10 @@ export function StatCard({
   tone?: 'default' | 'accent' | 'success' | 'warning' | 'danger';
 }) {
   const iconTone: Record<string, string> = {
-    default: 'bg-[var(--bg-subtle)] text-[var(--accent)] border-[var(--border-default)]',
-    accent: 'bg-[var(--accent-soft)] text-[var(--accent-text)] border-[var(--accent-border)]',
+    default:
+      'bg-[var(--bg-subtle)] text-[var(--accent)] border-[var(--border-default)]',
+    accent:
+      'bg-[var(--accent-soft)] text-[var(--accent-text)] border-[var(--accent-border)]',
     success: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     warning: 'bg-amber-50 text-amber-700 border-amber-200',
     danger: 'bg-rose-50 text-rose-700 border-rose-200',
@@ -192,7 +266,9 @@ export function StatCard({
         )}
       </div>
       {hint && (
-        <div className="mt-2.5 text-xs text-[var(--text-secondary)]">{hint}</div>
+        <div className="mt-2.5 text-xs text-[var(--text-secondary)]">
+          {hint}
+        </div>
       )}
     </div>
   );
@@ -227,6 +303,7 @@ export function Input({
       )}
       <input
         id={inputId}
+        data-field=""
         className={`h-9.5 w-full rounded-md border bg-white px-3 text-sm text-[var(--text-primary)] placeholder:text-slate-400 focus:border-[var(--accent)] focus:outline-none disabled:bg-slate-100 disabled:text-slate-500 ${
           error ? 'border-rose-400' : 'border-[var(--border-default)]'
         } ${className}`}
@@ -266,6 +343,7 @@ export function Select({
       )}
       <select
         id={selectId}
+        data-field=""
         className={`h-9.5 w-full rounded-md border bg-white px-3 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none disabled:bg-slate-100 ${
           error ? 'border-rose-400' : 'border-[var(--border-default)]'
         } ${className}`}
@@ -327,12 +405,7 @@ export function Textarea({
 // =============================================================================
 
 export type BadgeTone =
-  | 'success'
-  | 'info'
-  | 'warning'
-  | 'danger'
-  | 'neutral'
-  | 'accent';
+  'success' | 'info' | 'warning' | 'danger' | 'neutral' | 'accent';
 
 export function Badge({
   children,

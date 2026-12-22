@@ -94,7 +94,7 @@ export default function ProfileAndSecurityPage() {
   if (!user) return null;
 
   return (
-    <div className="space-y-6">
+    <div className="account-profile space-y-6">
       <PageHeader
         title="Hồ sơ cá nhân & Bảo mật"
         description="Quản lý thông tin định danh tài khoản nội bộ và thiết lập mật khẩu đăng nhập an toàn."
