@@ -4,11 +4,11 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.1 — bản cơ sở đồng bộ hiện trạng repository |
-| Ngày lập | 10/12/2026 (Cập nhật đồng bộ mã nguồn: 20/12/2026 @ `0fe9bc6`, sau PR #64–#83) |
+| Phiên bản | 1.2 — bản cơ sở đồng bộ hiện trạng repository |
+| Ngày lập | 10/12/2026 (Cập nhật đồng bộ mã nguồn: 22/12/2026 @ `ed81414`, sau PR #84–#88) |
 | Mã dự án | DT02 |
 | Trạng thái | Bản cập nhật theo mã nguồn hiện hành; các điểm mở tại Mục 9 cần PO xác nhận |
-| Căn cứ | Mã nguồn frontend/backend, Prisma schema (20 bảng), `backend/guideAPI.md`, CI/CD workflows, 202 unit tests và E2E Playwright |
+| Căn cứ | Mã nguồn frontend/backend, Prisma schema (22 bảng), `backend/guideAPI.md`, CI/CD workflows, 210 unit tests và E2E Playwright (19 API + 5 bộ UI) |
 
 ## 1. Giới thiệu
 
@@ -49,7 +49,7 @@ Các tài liệu đầu vào đặt mục tiêu dữ liệu MVP tối thiểu l�
 
 ### 2.1 Bối cảnh hệ thống
 
-Hệ thống là ứng dụng web gồm frontend Next.js (App Router, 19 routes), backend REST API NestJS, cơ sở dữ liệu PostgreSQL (kèm extension `pgvector`, 20 bảng — xem [ERD.md](./ERD.md)) và Redis. API được đặt dưới tiền tố `/api/v1`; tài liệu tương tác Swagger được cấu hình tại `/api/docs`. Docker Compose cung cấp môi trường chạy ứng dụng cục bộ, đồng thời luồng CD tự động triển khai Staging lên Azure VM qua Nginx reverse proxy có kiểm tra HTTPS redirect và Swagger (PR #75, #76).
+Hệ thống là ứng dụng web gồm frontend Next.js (App Router, 20 routes gồm `/audit-logs`), backend REST API NestJS (64 endpoints), cơ sở dữ liệu PostgreSQL (kèm extension `pgvector`, 22 bảng — xem [ERD.md](./ERD.md)) và Redis. API được đặt dưới tiền tố `/api/v1`; tài liệu tương tác Swagger được cấu hình tại `/api/docs`. Docker Compose cung cấp môi trường chạy ứng dụng cục bộ, đồng thời luồng CD tự động triển khai Staging lên Azure VM qua Nginx reverse proxy có kiểm tra HTTPS redirect và Swagger (PR #75, #76).
 
 ### 2.2 Nhóm người dùng
 
@@ -63,7 +63,7 @@ Hệ thống là ứng dụng web gồm frontend Next.js (App Router, 19 routes)
 ### 2.3 Môi trường và giới hạn
 
 - Frontend: Next.js, chạy trên trình duyệt web hiện đại (Desktop & Mobile responsive; lưu phiên JWT trong `sessionStorage`, giữ phiên kèm banner mất kết nối khi Backend `502`/offline — PR #71).
-- Backend: Node.js/NestJS; dữ liệu chính lưu ở PostgreSQL (`pgvector` 768 chiều cho AI Tutor); Redis được sử dụng cho cache; JWT hết hạn theo cấu hình `JWT_EXPIRES_IN=45m` (đồng bộ Local/Staging/CI — PR #68).
+- Backend: Node.js/NestJS; dữ liệu chính lưu ở PostgreSQL (`pgvector` 768 chiều cho AI Tutor, `auth_sessions` cho phiên 8 giờ, `user_audit_logs` cho nhật ký quản trị); Redis được sử dụng cho cache, khóa đăng nhập sai và giới hạn AI Tutor; JWT Access Token hết hạn theo `JWT_EXPIRES_IN=45m` và tự cấp lại qua HttpOnly cookie `lms_refresh` trong khung phiên cố định 8 giờ từ lúc đăng nhập (PR #84).
 - Nội dung bài học hỗ trợ VIDEO, PDF và MARKDOWN. PDF được stream qua API.
 - File PDF tải lên tối đa 20 MB.
 - Dịch vụ AI Tutor (RAG) phụ thuộc cấu hình `GEMINI_API_KEY`; khi chưa cấu hình hoặc gián đoạn, API trả `503` mà không làm ảnh hưởng luồng học chính.
@@ -85,12 +85,13 @@ Mức ưu tiên: **Cao** = thiết yếu cho luồng LMS; **Trung bình** = hỗ
 
 | ID | Yêu cầu | Vai trò | Ưu tiên |
 |---|---|---|---|
-| FR-001 | Hệ thống phải cho phép người dùng đăng nhập bằng email và mật khẩu, cấp JWT (`JWT_EXPIRES_IN=45m`) khi thông tin hợp lệ và cung cấp hồ sơ cùng vai trò hiện tại; không tự điền sẵn mật khẩu demo trên màn hình đăng nhập. | Tất cả | Cao |
-| FR-002 | Hệ thống phải cho phép người dùng xem/cập nhật tên hiển thị, đổi mật khẩu và đăng xuất. | Tất cả | Cao |
+| FR-001 | Hệ thống phải cho phép người dùng đăng nhập bằng email và mật khẩu, tạo phiên đăng nhập (`auth_sessions`) hạn cố định **8 giờ**, cấp JWT Access Token (`JWT_EXPIRES_IN=45m`) kèm HttpOnly/Secure/SameSite=Strict cookie `lms_refresh` để tự động làm mới token (`POST /api/v1/auth/refresh`, xoay vòng 1 lần) mà không gián đoạn thao tác; không tự điền sẵn mật khẩu demo trên màn hình đăng nhập. | Tất cả | Cao |
+| FR-002 | Hệ thống phải cho phép người dùng xem/cập nhật tên hiển thị, đổi mật khẩu (thu hồi toàn bộ phiên trên mọi trình duyệt) và đăng xuất (thu hồi riêng phiên trình duyệt hiện tại, không phụ thuộc Redis). | Tất cả | Cao |
 | FR-003 | Khi tài khoản yêu cầu đổi mật khẩu lần đầu, hệ thống phải giới hạn truy cập cho đến khi đổi mật khẩu thành công; trang `/change-password` bắt buộc có auth guard (chưa đăng nhập tự chuyển về `/login`). | Tất cả | Cao |
-| FR-004 | ADMIN phải có thể tạo, xem, cập nhật, phân vai, khóa/mở khóa và xóa mềm tài khoản. Hệ thống phải ngăn tự khóa/tự hạ quyền và thao tác làm mất ADMIN cuối cùng theo các ràng buộc hiện hành. | ADMIN | Cao |
+| FR-004 | ADMIN phải có thể tạo, xem, cập nhật, phân vai, khóa/mở khóa và xóa mềm tài khoản (có hộp thoại xác nhận cho thao tác đổi vai trò, khóa/mở khóa và xóa). Hệ thống phải ngăn tự khóa/tự hạ quyền và thao tác làm mất ADMIN cuối cùng theo các ràng buộc hiện hành. | ADMIN | Cao |
 | FR-005 | Danh sách người dùng phải hỗ trợ tìm kiếm, lọc, phân trang và chọn số dòng/trang (`10/15/25/50`); TRAINER chỉ được xem thông tin học viên rút gọn theo phạm vi API. | ADMIN, HR, TRAINER | Trung bình |
 | FR-006 | Hệ thống phải kiểm tra quyền ở backend cho từng thao tác; giao diện chỉ hiển thị các mục phù hợp nhưng không thay thế kiểm tra quyền phía server. | Tất cả | Cao |
+| FR-007 | Hệ thống phải tự động ghi nhận nhật ký quản trị tài khoản bất biến (`user_audit_logs`) trong cùng giao dịch cho mọi thao tác `CREATE`, `PROFILE_UPDATE`, `ROLE_CHANGE`, `LOCK`, `UNLOCK`, `DELETE` (không lưu mật khẩu/mã băm) và cung cấp màn hình `/audit-logs` (`GET /api/v1/users/audit-logs`) cho `ADMIN` tìm kiếm, lọc theo hành động và khoảng ngày theo giờ Việt Nam. | ADMIN | Cao |
 
 ### 3.2 Quản lý nội dung đào tạo
 
@@ -189,7 +190,7 @@ Mức ưu tiên: **Cao** = thiết yếu cho luồng LMS; **Trung bình** = hỗ
 
 ### 5.1 Giao diện người dùng
 
-Các khu vực chức năng hiện diện trong frontend (19 routes) gồm đăng nhập/đổi mật khẩu, dashboard, học tập của tôi, khóa học & AI Tutor Drawer, builder khóa học, quiz, lộ trình, ghi danh, tiến độ, thông báo, hồ sơ, báo cáo, ma trận năng lực, HRM và quản trị người dùng.
+Các khu vực chức năng hiện diện trong frontend (20 routes) gồm đăng nhập/đổi mật khẩu, dashboard, học tập của tôi, khóa học & AI Tutor Drawer, builder khóa học, quiz, lộ trình, ghi danh, tiến độ, thông báo, hồ sơ, báo cáo, ma trận năng lực, HRM, quản trị người dùng và nhật ký quản trị (`/audit-logs`).
 
 Giao diện cần:
 
@@ -226,7 +227,7 @@ Giao diện cần:
 | NFR-006 — Khả năng quan sát | Backend phải ghi log có request ID; healthcheck báo trạng thái kết nối PostgreSQL/Redis. |
 | NFR-007 — Khả năng tương thích API | API phải trả lỗi có cấu trúc và hỗ trợ phân trang/lọc cho các danh sách lớn theo hợp đồng hiện hành. |
 | NFR-008 — Giới hạn tải tệp | Tệp PDF tải lên không vượt quá 20 MB và phải được xác minh định dạng ở backend. |
-| NFR-009 — Kiểm thử | CI hiện chạy lint/build frontend, lint/build/unit test backend (**202/202 unit tests pass** trên 17 suites sau PR #82), migration/seed và E2E hồi quy Playwright (**18/18 pass**) với PostgreSQL/Redis; ngoài ra có bộ Playwright UI/UX smoke test riêng (`npm --prefix e2e run test:ui-smoke`, **5/5 pass** trên 16 routes ở `1440×900` & `375×812` — PR #78). |
+| NFR-009 — Kiểm thử | CI hiện chạy lint/build frontend, lint/build/unit test backend (**210/210 unit tests pass** trên 17 suites sau PR #87), migration/seed và E2E hồi quy Playwright (**19/19 API E2E**) với PostgreSQL/Redis; ngoài ra có bộ Playwright UI/UX E2E (`npm --prefix e2e run test:ui-smoke`, **5 file spec**: `ui-ux-smoke`, `admin-users`, `audit-logs`, `ai-tutor`, `session`). |
 | NFR-010 — Triển khai | Hệ thống chạy bằng Docker Compose; Staging định tuyến frontend/API qua Nginx reverse proxy và có luồng CD tự động triển khai lên Azure VM kèm kiểm tra HTTPS redirect, `/nginx-health` và Swagger (PR #68, #75, #76). |
 | NFR-011 — Hiệu năng và độ sẵn sàng | Tài liệu tổng quan yêu cầu hỗ trợ ít nhất **150 tài khoản truy cập đồng thời**. Chưa có ngưỡng thời gian phản hồi/tỷ lệ lỗi, workload kiểm thử, uptime, RPO/RTO hoặc chính sách backup được phê duyệt; chưa thấy load-test chứng minh mức 150 đồng thời. Đây là mục tiêu được ghi trong tài liệu, chưa phải năng lực đã xác nhận. |
 | NFR-012 — Khả năng sử dụng | Giao diện phải phân biệt khu vực học viên và vận hành, cung cấp trạng thái thao tác rõ ràng và điều hướng phù hợp quyền người dùng. |
@@ -276,7 +277,7 @@ Quyền cụ thể phải được quyết định bởi backend; bảng này l�
 
 ## 10. Tài liệu và dấu vết tham chiếu
 
-- [Sơ đồ Thực thể – Liên kết (`ERD.md`)](./ERD.md): mô hình dữ liệu 20 bảng, 9 Enum, khóa ngoại và ràng buộc theo `schema.prisma`.
+- [Sơ đồ Thực thể – Liên kết (`ERD.md`)](./ERD.md): mô hình dữ liệu 22 bảng, 10 Enum, khóa ngoại và ràng buộc theo `schema.prisma`.
 - [Trạng thái & Quyết định phân hệ Quiz (`QUIZ-STATUS-AND-DECISIONS.md`)](./QUIZ-STATUS-AND-DECISIONS.md): 5 quyết định đã chốt cho MVP v1.0 (`DEC-QUIZ-01..05`).
 - [Stakeholder & Role Matrix](./STAKEHOLDER-ROLE-MATRIX.md): stakeholder, trách nhiệm và quyền theo vai trò.
 - [Project Vision / Scope](./PROJECT-VISION-SCOPE.md): bối cảnh, tầm nhìn, ranh giới phạm vi và tiêu chí thành công đề xuất.

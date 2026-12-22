@@ -2,15 +2,15 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.1 — đồng bộ 100% theo `backend/prisma/schema.prisma` |
-| Ngày cập nhật | 18/12/2026 (`develop` @ `6c3b09c`, sau PR #64–#77) |
+| Phiên bản | 1.2 — đồng bộ 100% theo `backend/prisma/schema.prisma` |
+| Ngày cập nhật | 22/12/2026 (`develop` @ `ed81414`, sau PR #84–#88) |
 | Mã dự án | DT02 — Corporate LMS (NovaTech Solutions) |
 | Hệ quản trị CSDL | PostgreSQL + extension `pgvector` (`vector(768)`) |
-| Quy mô lược đồ | **20 bảng** (14 bảng lõi `[W2]` + 3 bảng mở rộng `[EXT-09..11]` + 3 bảng AI Tutor RAG `[EXT-17..18]`) và **9 Enum** |
+| Quy mô lược đồ | **22 bảng** (14 bảng lõi `[W2]` + 3 bảng mở rộng `[EXT-09..11]` + 3 bảng AI Tutor RAG `[EXT-17..18]` + 2 bảng Phiên đăng nhập & Nhật ký quản trị `auth_sessions`, `user_audit_logs`) và **10 Enum** |
 
 ---
 
-## 1. Sơ đồ ERD tổng thể (20 bảng)
+## 1. Sơ đồ ERD tổng thể (22 bảng)
 
 > **Quy ước ký hiệu Mermaid:** `||` = đúng 1; `o|` = 0 hoặc 1; `o{` = 0 hoặc nhiều.  
 > Các đường nét liền (`--`) thể hiện khóa ngoại (`FK`) có khai báo quan hệ trực tiếp trong `schema.prisma`. Các đường nét đứt (`..`) thể hiện **liên kết logic ở tầng nghiệp vụ** (không khai báo ràng buộc FK cứng trong DB — xem chi tiết Mục 4).
@@ -29,6 +29,7 @@ erDiagram
     USERS ||--o{ COMPETENCY_MATRICES : "đánh giá kỹ năng"
     USERS ||--o{ NOTIFICATIONS : "nhận thông báo"
     USERS ||--o{ AI_CHAT_SESSIONS : "tạo phiên AI"
+    USERS ||--o{ AUTH_SESSIONS : "duy trì phiên 8h"
 
     COURSES ||--o{ MODULES : "gồm học phần"
     COURSES ||--o{ COURSE_ENROLLMENTS : "được ghi danh"
@@ -52,6 +53,7 @@ erDiagram
 
     USERS ||..o{ QUIZ_ATTEMPTS : "user_id (logic)"
     USERS o|..o{ HRM_SYNC_LOGS : "user_id (logic)"
+    USERS o|..o{ USER_AUDIT_LOGS : "actor_id / target_id (snapshot)"
     LEARNING_PATHS o|..o{ HRM_SYNC_LOGS : "assigned_path_id (logic)"
 ```
 
@@ -114,9 +116,35 @@ erDiagram
         datetime created_at
     }
 
+    AUTH_SESSIONS {
+        string id PK "session UUID (sid)"
+        uuid user_id FK "Cascade"
+        int token_version
+        string refresh_hash UK "SHA-256"
+        datetime expires_at "login + 8h"
+    }
+
+    USER_AUDIT_LOGS {
+        uuid id PK
+        datetime created_at
+        UserAuditAction action "CREATE|PROFILE_UPDATE|ROLE_CHANGE|LOCK|UNLOCK|DELETE"
+        uuid actor_id "snapshot"
+        string actor_name
+        string actor_email
+        uuid target_id "snapshot"
+        string target_name
+        string target_email
+        string employee_code
+        string previous_value
+        string new_value
+        string[] changed_fields
+    }
+
     ROLES ||--o{ USERS : "role_id"
+    USERS ||--o{ AUTH_SESSIONS : "user_id"
     USERS ||--o{ NOTIFICATIONS : "user_id"
     USERS o|..o{ HRM_SYNC_LOGS : "user_id"
+    USERS o|..o{ USER_AUDIT_LOGS : "actor_id / target_id"
 ```
 
 ### 2.2 Phân hệ Khóa học, Học liệu, Lộ trình & Giao bài
@@ -342,7 +370,7 @@ erDiagram
 
 ---
 
-## 3. Danh mục 9 Enum trong cơ sở dữ liệu
+## 3. Danh mục 10 Enum trong cơ sở dữ liệu
 
 | Enum | Các giá trị hợp lệ | Bảng sử dụng |
 |---|---|---|
@@ -355,6 +383,7 @@ erDiagram
 | `NotificationType` | `WELCOME`, `ENROLLMENT_ASSIGNED`, `DEADLINE_REMINDER`, `ENROLLMENT_OVERDUE`, `FINAL_FAILED_ALERT`, `QUIZ_PASSED`, `QUIZ_FAILED` | `notifications.type` |
 | `HrmSyncStatus` | `INITIATED`, `SKIPPED`, `FAILED` | `hrm_sync_logs.status` |
 | `ChatRole` | `USER`, `ASSISTANT` | `ai_chat_messages.role` |
+| `UserAuditAction` | `CREATE`, `PROFILE_UPDATE`, `ROLE_CHANGE`, `LOCK`, `UNLOCK`, `DELETE` | `user_audit_logs.action` |
 
 ---
 
@@ -362,6 +391,8 @@ erDiagram
 
 ### 4.1 Ràng buộc duy nhất (Unique Constraints) & Chỉ mục chính
 - `users`: `email` (UK), `employee_code` (UK), index `(position, department)`.
+- `auth_sessions`: `refresh_hash` (UK), index `(user_id)`, `(expires_at)`.
+- `user_audit_logs`: index `(created_at, id)`, `(action, created_at, id)`.
 - `courses`: `code` (UK).
 - `learning_paths`: `code` (UK).
 - `quizzes`: `module_id` (UK — đảm bảo quan hệ **1–1** giữa `Module` và `Quiz`, tương ứng `BR-07`).
@@ -384,11 +415,12 @@ erDiagram
 4. `competency_matrices.skill_name` → lưu chuỗi tên kỹ năng trực tiếp (không có bảng `skills` riêng).
 5. `document_chunks.course_id` & `document_chunks.module_id` → denormalize để lọc nhanh phạm vi khóa học khi truy vấn `pgvector` (FK vật lý gắn qua `lesson_id` với `onDelete: Cascade`).
 6. `ai_chat_sessions.course_id` & `ai_chat_sessions.lesson_id` → lưu ngữ cảnh khởi tạo phiên chat (FK vật lý gắn qua `user_id` với `onDelete: Cascade`).
+7. `user_audit_logs.actor_id` & `user_audit_logs.target_id` → lưu snapshot định danh (`actor_name/email`, `target_name/email`, `employee_code`) không dùng FK cứng để nhật ký vẫn đọc được đầy đủ sau khi tài khoản đổi tên hoặc bị xóa mềm.
 
 ### 4.3 Chính sách xóa mềm (Soft Delete) & Cascade
 - **Soft delete (`deleted_at`):** `users`, `courses`, `modules`, `lessons`, `questions`, `ai_chat_sessions`.
 - **Lưu trữ (`archived_at`):** `learning_paths`.
-- **Delete Cascade:** `notifications` (theo `users`), `document_chunks` (theo `lessons`), `ai_chat_sessions` (theo `users`), `ai_chat_messages` (theo `ai_chat_sessions`).
+- **Delete Cascade:** `auth_sessions` (theo `users`), `notifications` (theo `users`), `document_chunks` (theo `lessons`), `ai_chat_sessions` (theo `users`), `ai_chat_messages` (theo `ai_chat_sessions`).
 
 ---
 

@@ -65,7 +65,7 @@ Ma trận quyền được tổng hợp từ controller/guard backend, API Refer
 
 ### 3.4 ADMIN — Quản trị viên
 
-- Tạo/sửa/xóa mềm user; thay đổi role; khóa/mở khóa tài khoản theo các ràng buộc bảo vệ ADMIN cuối cùng.
+- Tạo/sửa/xóa mềm user; thay đổi role; khóa/mở khóa tài khoản theo các ràng buộc bảo vệ ADMIN cuối cùng; tra cứu Nhật ký quản trị tài khoản (`/audit-logs`, `GET /api/v1/users/audit-logs`).
 - Quản trị mọi khóa học, học phần, bài học, file và quiz.
 - Quản trị mọi lộ trình và giao đào tạo; có quyền vượt qua một số giới hạn khóa nghiệp vụ được ghi trong service/API.
 - Xem báo cáo toàn hệ thống, ma trận năng lực và yêu cầu tính lại.
@@ -88,6 +88,7 @@ Ký hiệu:
 | Thông báo | Scope — của mình | Scope — của mình | Scope — của mình | Scope — của mình |
 | Xem danh sách người dùng | Không | Scope — EMPLOYEE rút gọn | Đọc theo API | Toàn quyền |
 | Tạo/sửa/xóa user, gán role, khóa tài khoản | Không | Không | Không | Toàn quyền |
+| Tra cứu Nhật ký quản trị tài khoản (`/audit-logs`) | Không | Không | Không | Toàn quyền |
 | Xem danh mục/chi tiết khóa học | Scope — khóa được giao | Scope — chỉ khóa mình tạo | Scope — chỉ khóa đã publish | Toàn quyền |
 | Tạo/sửa/xóa/publish khóa học | Không | Scope — khóa mình sở hữu | Không | Toàn quyền |
 | Soạn module, lesson, upload file | Không | Scope — khóa mình sở hữu | Không | Toàn quyền |
