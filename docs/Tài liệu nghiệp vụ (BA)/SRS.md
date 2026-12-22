@@ -49,7 +49,7 @@ Các tài liệu đầu vào đặt mục tiêu dữ liệu MVP tối thiểu l�
 
 ### 2.1 Bối cảnh hệ thống
 
-Hệ thống là ứng dụng web gồm frontend Next.js (App Router, 20 routes gồm `/audit-logs`), backend REST API NestJS (64 endpoints), cơ sở dữ liệu PostgreSQL (kèm extension `pgvector`, 22 bảng — xem [ERD.md](./ERD.md)) và Redis. API được đặt dưới tiền tố `/api/v1`; tài liệu tương tác Swagger được cấu hình tại `/api/docs`. Docker Compose cung cấp môi trường chạy ứng dụng cục bộ, đồng thời luồng CD tự động triển khai Staging lên Azure VM qua Nginx reverse proxy có kiểm tra HTTPS redirect và Swagger (PR #75, #76).
+Hệ thống là ứng dụng web gồm frontend Next.js (App Router, 20 routes gồm `/audit-logs`), backend REST API NestJS (82 endpoints / 16 controllers), cơ sở dữ liệu PostgreSQL (kèm extension `pgvector`, 22 bảng — xem [ERD.md](./ERD.md)) và Redis. API được đặt dưới tiền tố `/api/v1`; tài liệu tương tác Swagger được cấu hình tại `/api/docs`. Docker Compose cung cấp môi trường chạy ứng dụng cục bộ, đồng thời luồng CD tự động triển khai Staging lên Azure VM qua Nginx reverse proxy có kiểm tra HTTPS redirect và Swagger (PR #75, #76).
 
 ### 2.2 Nhóm người dùng
 
