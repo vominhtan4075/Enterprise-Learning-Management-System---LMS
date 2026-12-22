@@ -72,6 +72,7 @@ export default function UsersAdminPage() {
 
   const [roleTarget, setRoleTarget] = useState<UserSummary | null>(null);
   const [nextRole, setNextRole] = useState<RoleCode>('EMPLOYEE');
+  const [confirmingRole, setConfirmingRole] = useState(false);
   const [statusTarget, setStatusTarget] = useState<UserSummary | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [revision, refresh] = useReducer((n: number) => n + 1, 0);
@@ -190,11 +191,21 @@ export default function UsersAdminPage() {
     }
   };
 
-  const handleChangeRole = async (u: UserSummary, nextRole: RoleCode) => {
+  const handleChangeRole = async () => {
+    if (
+      !roleTarget ||
+      !confirmingRole ||
+      saving ||
+      nextRole === extractRoleCode(roleTarget)
+    )
+      return;
     try {
       setSaving(true);
-      await usersService.updateRole(u.id, nextRole);
-      success(`Đã chuyển vai trò ${u.fullName} sang ${ROLE_LABELS[nextRole]}.`);
+      await usersService.updateRole(roleTarget.id, nextRole);
+      success(
+        `Đã chuyển vai trò ${roleTarget.fullName} sang ${ROLE_LABELS[nextRole]}.`,
+      );
+      setConfirmingRole(false);
       setRoleTarget(null);
       refresh();
     } catch (err) {
@@ -502,29 +513,20 @@ export default function UsersAdminPage() {
       )}
 
       <Modal
-        open={!!roleTarget}
-        onClose={() => {
-          if (!saving) setRoleTarget(null);
-        }}
+        open={!!roleTarget && !confirmingRole}
+        onClose={() => setRoleTarget(null)}
         title="Đổi vai trò"
         maxWidth="max-w-md"
         footer={
           <>
-            <Button
-              variant="secondary"
-              disabled={saving}
-              onClick={() => setRoleTarget(null)}
-            >
+            <Button variant="secondary" onClick={() => setRoleTarget(null)}>
               Hủy
             </Button>
             <Button
-              loading={saving}
               disabled={!roleTarget || nextRole === extractRoleCode(roleTarget)}
-              onClick={() =>
-                roleTarget && handleChangeRole(roleTarget, nextRole)
-              }
+              onClick={() => setConfirmingRole(true)}
             >
-              Xác nhận đổi vai trò
+              Tiếp tục
             </Button>
           </>
         }
@@ -548,17 +550,24 @@ export default function UsersAdminPage() {
                 label: ROLE_LABELS[r],
               }))}
             />
-            <p className="text-xs text-[var(--text-secondary)]">
-              Sau khi đổi quyền, người dùng sẽ cần đăng nhập lại.
-            </p>
           </div>
         )}
       </Modal>
+      {roleTarget && (
+        <ConfirmDialog
+          open={confirmingRole}
+          onClose={() => setConfirmingRole(false)}
+          onConfirm={handleChangeRole}
+          loading={saving}
+          danger={nextRole === 'ADMIN'}
+          title="Xác nhận đổi vai trò"
+          description={`Đổi vai trò của ${roleTarget.fullName} (${roleTarget.email}) từ ${ROLE_LABELS[extractRoleCode(roleTarget)]} sang ${ROLE_LABELS[nextRole]}? Người dùng sẽ cần đăng nhập lại.`}
+          confirmLabel="Đổi vai trò"
+        />
+      )}
       <ConfirmDialog
         open={!!statusTarget}
-        onClose={() => {
-          if (!saving) setStatusTarget(null);
-        }}
+        onClose={() => setStatusTarget(null)}
         onConfirm={() => statusTarget && handleToggleStatus(statusTarget)}
         loading={saving}
         danger={statusTarget?.isActive !== false}

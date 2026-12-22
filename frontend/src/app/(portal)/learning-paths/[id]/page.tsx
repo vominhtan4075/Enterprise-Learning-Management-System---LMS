@@ -21,6 +21,7 @@ import { ApiError } from '@/lib/api-client';
 import { POSITION_LABELS, formatValidationIssue } from '@/lib/formatters';
 import { coursesService } from '@/services/courses.service';
 import { learningPathsService } from '@/services/learning-paths.service';
+import { ConfirmDialog } from '@/components/ui/overlays';
 import type {
   CourseSummary,
   LearningPathDetail,
@@ -45,6 +46,9 @@ export default function LearningPathDetailPage() {
   );
   const [availableCourses, setAvailableCourses] = useState<CourseSummary[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState('');
+  const [courseToRemove, setCourseToRemove] = useState<CourseSummary | null>(
+    null,
+  );
   const [expandedStepIds, setExpandedStepIds] = useState<
     Record<string, boolean>
   >({});
@@ -122,11 +126,12 @@ export default function LearningPathDetailPage() {
     }
   };
 
-  const handleRemoveCourse = async (courseId: string) => {
-    if (!path) return;
+  const handleRemoveCourse = async () => {
+    if (!path || !courseToRemove || mutating || !canEditStructure) return;
     setMutating(true);
     try {
-      await learningPathsService.removeCourse(path.id, courseId);
+      await learningPathsService.removeCourse(path.id, courseToRemove.id);
+      setCourseToRemove(null);
       success('Đã gỡ khóa học khỏi lộ trình.');
       await loadData();
     } catch (err) {
@@ -510,7 +515,7 @@ export default function LearningPathDetailPage() {
                               size="sm"
                               variant="ghost"
                               disabled={mutating}
-                              onClick={() => handleRemoveCourse(c.id)}
+                              onClick={() => setCourseToRemove(c)}
                               title="Gỡ khỏi lộ trình"
                             >
                               <Trash2
@@ -608,6 +613,15 @@ export default function LearningPathDetailPage() {
           )}
         </aside>
       </div>
+      <ConfirmDialog
+        open={!!courseToRemove}
+        onClose={() => setCourseToRemove(null)}
+        onConfirm={handleRemoveCourse}
+        loading={mutating}
+        title="Gỡ khóa học khỏi lộ trình?"
+        description={`Bạn muốn gỡ “${courseToRemove?.title}” khỏi lộ trình “${path.title}”? Khóa học vẫn được giữ trong kho học liệu.`}
+        confirmLabel="Gỡ khóa học"
+      />
     </div>
   );
 }

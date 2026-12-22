@@ -24,7 +24,7 @@ import type {
   PositionLevel,
 } from '@/types/api.types';
 import { PageHeader, Button, ProgressBar } from '@/components/ui/primitives';
-import { Drawer } from '@/components/ui/overlays';
+import { ConfirmDialog, Drawer } from '@/components/ui/overlays';
 import { DataTable, FilterBar, TableTabs } from '@/components/ui/data-table';
 
 type HrmTab = 'EMPLOYEES' | 'LOGS' | 'TRAINING_STATUS';
@@ -43,6 +43,7 @@ export default function HrmIntegrationPortalPage() {
   const [empDeptFilter, setEmpDeptFilter] = useState('');
   const [empKeyword, setEmpKeyword] = useState('');
   const [selectedCodes, setSelectedCodes] = useState<string[]>([]);
+  const [pendingSync, setPendingSync] = useState<HrmMockEmployee[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [lastSyncResult, setLastSyncResult] = useState<HrmSyncResponse | null>(
     null,
@@ -169,20 +170,27 @@ export default function HrmIntegrationPortalPage() {
     );
   };
 
+  const syncTargets = useMemo(() => {
+    if (!selectedCodes.length) return visibleMockEmployees;
+    const selected = new Set(selectedCodes);
+    return mockEmployees.filter((e) => selected.has(e.employeeCode));
+  }, [mockEmployees, selectedCodes, visibleMockEmployees]);
+  const syncScope = selectedCodes.length
+    ? `${pendingSync.length} nhân sự đã chọn`
+    : `toàn bộ ${pendingSync.length} nhân sự trong danh sách hiện tại`;
+  const resignedCount = pendingSync.filter(
+    (e) => e.employmentStatus === 'RESIGNED',
+  ).length;
+  const syncWarning = resignedCount
+    ? ` Có ${resignedCount} nhân sự đã nghỉ việc. Tài khoản của họ có thể bị vô hiệu hóa.`
+    : '';
+
   const handleSyncEmployees = async () => {
-    const targetList =
-      selectedCodes.length > 0
-        ? mockEmployees.filter((e) => selectedCodes.includes(e.employeeCode))
-        : visibleMockEmployees;
-
-    if (targetList.length === 0) {
-      showError('Không có nhân sự nào trong danh sách để đồng bộ.');
-      return;
-    }
-
+    if (!pendingSync.length || syncing) return;
     setSyncing(true);
     try {
-      const res = await hrmService.syncUsers({ employees: targetList });
+      const res = await hrmService.syncUsers({ employees: pendingSync });
+      setPendingSync([]);
       setLastSyncResult(res);
       const sum = res.data.summary;
       success(
@@ -232,12 +240,16 @@ export default function HrmIntegrationPortalPage() {
           tab === 'EMPLOYEES' && (
             <Button
               loading={syncing}
-              disabled={visibleMockEmployees.length === 0}
-              onClick={handleSyncEmployees}
+              disabled={
+                loadingMock ||
+                !visibleMockEmployees.length ||
+                !syncTargets.length
+              }
+              onClick={() => setPendingSync(syncTargets)}
               leftIcon={<RefreshCw className="h-4 w-4" strokeWidth={1.75} />}
             >
               {selectedCodes.length > 0
-                ? `Đồng bộ ${selectedCodes.length} người đã chọn`
+                ? `Đồng bộ ${syncTargets.length} người đã chọn`
                 : `Đồng bộ danh sách (${visibleMockEmployees.length})`}
             </Button>
           )
@@ -708,6 +720,17 @@ export default function HrmIntegrationPortalPage() {
           />
         </>
       )}
+
+      <ConfirmDialog
+        open={pendingSync.length > 0}
+        onClose={() => setPendingSync([])}
+        onConfirm={handleSyncEmployees}
+        loading={syncing}
+        danger={resignedCount > 0}
+        title="Đồng bộ nhân sự từ HRM?"
+        description={`Hệ thống sẽ đồng bộ ${syncScope} và tạo hoặc cập nhật tài khoản LMS tương ứng.${syncWarning}`}
+        confirmLabel="Đồng bộ"
+      />
 
       {/* Sync Log Payload Drawer */}
       <Drawer

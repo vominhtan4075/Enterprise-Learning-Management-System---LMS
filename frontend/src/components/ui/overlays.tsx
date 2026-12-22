@@ -14,7 +14,7 @@ export function Modal({
   maxWidth = 'max-w-lg',
 }: {
   open: boolean;
-  onClose: () => void;
+  onClose?: () => void;
   title: string;
   subtitle?: string;
   children: React.ReactNode;
@@ -22,7 +22,7 @@ export function Modal({
   maxWidth?: string;
 }) {
   useEffect(() => {
-    if (!open) return;
+    if (!open || !onClose) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -35,6 +35,9 @@ export function Modal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 p-4">
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
         className={`flex max-h-[90vh] w-full ${maxWidth} flex-col rounded-lg border border-[var(--border-default)] bg-white`}
       >
         <div className="flex items-start justify-between gap-3 border-b border-[var(--border-default)] px-5 py-4">
@@ -51,6 +54,7 @@ export function Modal({
           <button
             type="button"
             onClick={onClose}
+            disabled={!onClose}
             className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
             aria-label="Đóng hộp thoại"
           >
@@ -154,7 +158,7 @@ export function ConfirmDialog({
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={loading ? undefined : onClose}
       title={title}
       maxWidth="max-w-md"
       footer={
@@ -176,7 +180,7 @@ export function ConfirmDialog({
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-amber-200 bg-amber-50 text-amber-700">
           <AlertTriangle className="h-4 w-4" strokeWidth={1.75} />
         </div>
-        <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+        <p className="min-w-0 break-words text-sm text-[var(--text-secondary)] leading-relaxed">
           {description}
         </p>
       </div>
