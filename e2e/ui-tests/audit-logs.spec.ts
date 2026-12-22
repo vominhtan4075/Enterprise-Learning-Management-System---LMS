@@ -61,11 +61,23 @@ test('ADMIN mở nhật ký từ sidebar, phân trang và lọc trên màn hình
     .getByRole('link', { name: 'Nhật ký quản trị', exact: true })
     .click();
   await expect(page.getByText('26 bản ghi')).toBeVisible();
+  const pagination = page.locator('[data-pagination]');
+  const firstPageHeight = await pagination.evaluate(
+    (el) => getComputedStyle(el).height,
+  );
   await page.getByRole('button', { name: 'Trang sau' }).click();
   const table = page.getByRole('table', { name: 'Nhật ký quản trị' });
   await expect(table.getByText('NV125')).toBeVisible();
   await expect(table.getByText('Giảng viên')).toBeVisible();
   await expect(table.getByText('02:15:03')).toBeVisible();
+  await expect(pagination).toHaveCSS('height', firstPageHeight);
+  const spaceBelow = await pagination.evaluate((el) => {
+    const frame = el.closest('[data-table]')!;
+    return (
+      frame.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom
+    );
+  });
+  expect(spaceBelow).toBeLessThanOrEqual(1);
   await page.screenshot({ path: test.info().outputPath('desktop.png') });
   await page.setViewportSize({ width: 375, height: 812 });
   await page
@@ -89,6 +101,9 @@ test('ADMIN mở nhật ký từ sidebar, phân trang và lọc trên màn hình
   await page.getByRole('button', { name: 'Xóa bộ lọc' }).click();
   await expect(page.getByText('26 bản ghi')).toBeVisible();
   expect(requests.at(-1)?.has('action')).toBe(false);
+  await page.getByLabel('Số dòng mỗi trang').selectOption('10');
+  await expect(table.locator('tbody tr')).toHaveCount(10);
+  await expect(pagination).toContainText('1–10 / 26');
 });
 
 test('ADMIN có thể thử lại khi tải nhật ký thất bại', async ({ page }) => {

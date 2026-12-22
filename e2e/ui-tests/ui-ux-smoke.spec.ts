@@ -191,6 +191,118 @@ async function assertRouteCleanAndNoOverflow(
   ).toEqual([]);
 }
 
+test('HR chỉ đồng bộ nhân sự và gỡ khóa học sau khi xác nhận đúng đối tượng', async ({
+  browser,
+}) => {
+  const user = {
+    id: 'hr',
+    role: 'HR',
+    fullName: 'Nhân sự',
+    email: 'hr@example.test',
+  };
+  const context = await createAuthenticatedContext(browser, {
+    user,
+    accessToken: 'mock',
+  });
+  const employees = ['An', 'Bình'].map((fullName, i) => ({
+    fullName,
+    employeeCode: 'NV' + i,
+    email: i + '@example.test',
+    employmentStatus: i ? 'ACTIVE' : 'RESIGNED',
+    position: 'JUNIOR',
+    department: 'Kỹ thuật',
+    startDate: '2026-01-01',
+  }));
+  const course = { id: 'c1', title: 'An toàn lao động', modules: [] };
+  const writes: unknown[] = [];
+  let finishSync!: () => void;
+  const pendingSync = new Promise<void>((resolve) => {
+    finishSync = resolve;
+  });
+  try {
+    const page = await context.newPage();
+    const button = (name: string) =>
+      page.getByRole('button', { name, exact: true });
+    const dialog = page.getByRole('dialog');
+    await page.route('**/api/v1/**', async (route) => {
+      const req = route.request();
+      const endpoint = new URL(req.url()).pathname.split('/api/v1/')[1];
+      const reply = (json: unknown) => route.fulfill({ json });
+      if (req.method() !== 'GET') {
+        writes.push([req.method(), endpoint, req.postDataJSON()]);
+        if (req.method() === 'DELETE') return reply({ removed: true });
+        await pendingSync;
+        return reply({
+          data: {
+            summary: {
+              totalProcessed: 1,
+              createdCount: 1,
+              updatedCount: 0,
+              positionChangedCount: 0,
+              deactivatedCount: 0,
+            },
+          },
+        });
+      }
+      if (endpoint === 'auth/me') return reply(user);
+      if (endpoint === 'hrm/employees')
+        return reply({ mockEmployees: employees });
+      if (endpoint === 'learning-paths/p1')
+        return reply({
+          id: 'p1',
+          title: 'Hội nhập',
+          targetPosition: 'JUNIOR',
+          estimatedDays: 7,
+          pathCourses:
+            writes.length > 1
+              ? []
+              : [{ id: 's1', course, courseId: course.id, stepOrder: 1 }],
+        });
+      if (endpoint.endsWith('/validation'))
+        return reply({ valid: true, issues: [] });
+      return reply({ data: [], unreadCount: 0 });
+    });
+    await page.goto('/hrm');
+    await button('Đồng bộ danh sách (2)').click();
+    await expect(dialog).toContainText('toàn bộ 2 nhân sự');
+    await expect(dialog).toContainText('1 nhân sự đã nghỉ việc');
+    await button('Hủy bỏ').click();
+    await page.getByLabel('Chọn Bình').check();
+    await button('Đồng bộ 1 người đã chọn').click();
+    await expect(dialog).toContainText('1 nhân sự đã chọn');
+    expect(writes).toEqual([]);
+    await button('Đồng bộ').click();
+    await expect(button('Đồng bộ')).toBeDisabled();
+    await expect(button('Đóng hộp thoại')).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    finishSync();
+    await expect(dialog).toBeHidden();
+    expect(writes).toEqual([
+      ['POST', 'hrm/sync-users', { employees: [employees[1]] }],
+    ]);
+
+    await page.goto('/learning-paths/p1');
+    const remove = page.getByTitle('Gỡ khỏi lộ trình');
+    await remove.click();
+    await expect(dialog).toContainText(course.title);
+    await expect(dialog).toContainText('Hội nhập');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await remove.click();
+    expect(writes).toHaveLength(1);
+    await button('Gỡ khóa học').click();
+    await expect(
+      page.getByText('Lộ trình chưa có khóa học nào.'),
+    ).toBeVisible();
+    expect(writes.slice(1)).toEqual([
+      ['DELETE', 'learning-paths/p1/courses/c1', null],
+    ]);
+  } finally {
+    await context.close();
+  }
+});
+
 test('Ghi danh theo chương trình giữ đúng đối tượng khi thêm học viên', async ({
   browser,
 }) => {
