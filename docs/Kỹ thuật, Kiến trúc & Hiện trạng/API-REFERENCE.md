@@ -33,11 +33,12 @@ Quyền trong bảng dưới đây theo controller và guard backend. `JWT — s
 | Method | Endpoint | Quyền | Chức năng / đối tượng trả về |
 |---|---|---|---|
 | GET | `/api/v1/health` | Public | Health, uptime và trạng thái PostgreSQL/Redis. |
-| POST | `/api/v1/auth/login` | Public | Nhận email/mật khẩu; trả JWT và hồ sơ người dùng. |
+| POST | `/api/v1/auth/login` | Public | Nhận email/mật khẩu (rate limit 10/phút; kiểm tra Origin); tạo `AuthSession` (hạn cố định 8 giờ), set HttpOnly/Secure/SameSite=Strict cookie `lms_refresh` và trả JWT Access Token (`45m`), `session` (`id`, `expiresAt`) cùng hồ sơ người dùng. |
+| POST | `/api/v1/auth/refresh` | Public (cookie `lms_refresh` + header `x-lms-session`) | Xoay vòng refresh token (compare-and-swap, rate limit 30/phút, kiểm tra Origin), cấp lại JWT Access Token mới và giữ nguyên mốc hết hạn phiên 8 giờ từ lúc đăng nhập. |
 | GET | `/api/v1/auth/me` | JWT | Hồ sơ người đang đăng nhập. |
 | PUT | `/api/v1/auth/me` | JWT | Cập nhật tên hiển thị (`fullName`). |
-| POST | `/api/v1/auth/change-password` | JWT | Đổi mật khẩu; yêu cầu mật khẩu hiện tại và mật khẩu mới đạt chính sách. |
-| POST | `/api/v1/auth/logout` | JWT | Kết thúc/thu hồi phiên hiện tại. |
+| POST | `/api/v1/auth/change-password` | JWT | Đổi mật khẩu; tăng `tokenVersion`, xóa toàn bộ `auth_sessions` của user và xóa cookie `lms_refresh`. |
+| POST | `/api/v1/auth/logout` | JWT | Xóa riêng phiên trình duyệt hiện tại (`sid`) khỏi `auth_sessions` và xóa cookie `lms_refresh` (cô lập phiên giữa các trình duyệt). |
 
 ### 2.2 Người dùng
 
@@ -190,7 +191,9 @@ Body nộp bài: `{ answers: [{ questionId, selectedOption }] }`. API từ chố
 | Đối tượng | Mô tả | Quan hệ chính |
 |---|---|---|
 | `Role` | Mã vai trò: EMPLOYEE, TRAINER, HR, ADMIN. | Một Role có nhiều User. |
-| `User` | Tài khoản, hồ sơ, vị trí, phòng ban, trạng thái và token version. | Tạo Course; ghi danh; tiến độ; năng lực; thông báo; upload file. |
+| `User` | Tài khoản, hồ sơ, vị trí, phòng ban, trạng thái và token version. | Tạo Course; ghi danh; tiến độ; năng lực; thông báo; upload file; có nhiều `AuthSession`. |
+| `AuthSession` | Phiên đăng nhập trình duyệt (hạn cố định 8 giờ), lưu `refreshHash` (SHA-256) và `tokenVersion`. | Thuộc `User` (`onDelete: Cascade`); tự động dọn phiên hết hạn theo cron mỗi giờ (`17 * * * *`). |
+| `UserAuditLog` | Nhật ký quản trị tài khoản lưu snapshot bất biến (actor, target, `action`, `previousValue`, `newValue`, `changedFields`). | Ghi trong cùng transaction khi ADMIN tạo/sửa/đổi vai trò/khóa/mở khóa/xóa mềm user; giữ nguyên lịch sử kể cả sau khi xóa mềm. |
 | `Course` | Khóa học, mã, trạng thái publish và kỹ năng liên quan. | Có nhiều Module; nối Path qua PathCourse. |
 | `Module` | Học phần có thứ tự trong Course. | Có Lesson và tối đa một Quiz. |
 | `Lesson` | Nội dung VIDEO/PDF/MARKDOWN. | Thuộc Module; có thể dùng File và được Question tham chiếu. |
@@ -220,6 +223,7 @@ Body nộp bài: `{ answers: [{ questionId, selectedOption }] }`. API từ chố
 - `EnrollmentSource`: `MANUAL | HRM | AUTO_ONBOARDING`.
 - `NotificationType`: `WELCOME | ENROLLMENT_ASSIGNED | DEADLINE_REMINDER | ENROLLMENT_OVERDUE | FINAL_FAILED_ALERT | QUIZ_PASSED | QUIZ_FAILED`.
 - `ChatRole`: `USER | ASSISTANT`.
+- `UserAuditAction`: `CREATE | PROFILE_UPDATE | ROLE_CHANGE | LOCK | UNLOCK | DELETE`.
 
 ## 4. Lỗi API thường gặp
 

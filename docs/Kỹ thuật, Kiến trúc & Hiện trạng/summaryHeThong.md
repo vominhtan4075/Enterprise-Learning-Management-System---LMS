@@ -1,14 +1,14 @@
 # BÁO CÁO TỔNG HỢP HIỆN TRẠNG TRIỂN KHAI HỆ THỐNG (SYSTEM IMPLEMENTATION SUMMARY)
 **Dự án:** Hệ thống Quản lý Đào tạo Nội bộ & Đánh giá Năng lực Nhân sự — **Corporate LMS NovaTech**  
 **Mục đích tài liệu:** Cung cấp hiện trạng nghiệp vụ và kỹ thuật **chính xác 100% theo mã nguồn thực tế** (Backend NestJS + Prisma PostgreSQL/pgvector + Redis & Frontend Next.js) để Business Analyst (BA) và QA đối chiếu thiết kế Test Case (API Testing & UI/E2E Testing).  
-**Ngày trích xuất mã nguồn:** 14/12/2026 (cập nhật đồng bộ tới 20/12/2026 — nhánh `develop` @ commit `3ffd00d`, PR #82)
+**Ngày trích xuất mã nguồn:** 14/12/2026 (cập nhật đồng bộ tới 22/12/2026 — nhánh `develop` @ commit `ed81414`, PR #84–#88)
 
 ---
 
 ## Thông tin nền tảng kỹ thuật cần biết khi kiểm thử
 - **Backend API:** Chạy mặc định tại `http://localhost:3000`, tiền tố toàn cục `/api/v1` (Swagger UI tại `/api/docs`).
 - **Frontend Web Portal:** Chạy tại `http://localhost:3001` (Next.js App Router).
-- **Cơ sở dữ liệu & Bộ nhớ đệm:** PostgreSQL 16 tích hợp `pgvector` (20 bảng dữ liệu: 17 bảng nghiệp vụ lõi + 3 bảng AI RAG `document_chunks`, `ai_chat_sessions`, `ai_chat_messages`) + Redis (dùng cho cache danh sách/dashboard, khóa đăng nhập sai, denylist JWT khi logout và giới hạn tần suất hỏi AI Tutor; tự động fallback an toàn nếu mất kết nối Redis ở một số luồng đọc).
+- **Cơ sở dữ liệu & Bộ nhớ đệm:** PostgreSQL 16 tích hợp `pgvector` (**22 bảng dữ liệu**: 19 bảng nghiệp vụ lõi gồm `auth_sessions` và `user_audit_logs` + 3 bảng AI RAG `document_chunks`, `ai_chat_sessions`, `ai_chat_messages`) + Redis (dùng cho cache danh sách/dashboard, khóa đăng nhập sai và giới hạn tần suất hỏi AI Tutor; xác thực phiên JWT/refresh kiểm tra trực tiếp trên PostgreSQL `auth_sessions` để Redis downtime không làm mất hiệu lực đăng xuất).
 - **Tài khoản Seed mặc định (mật khẩu chung `Password123!`):**
   - `admin@novatech.com` (`ADMIN` – cấp bậc `LEAD`)
   - `hr@novatech.com` (`HR` – cấp bậc `SENIOR`)
@@ -26,24 +26,24 @@
    - **`EMPLOYEE` (Học viên / Nhân viên):** Chỉ xem và học các khóa học, lộ trình đã xuất bản và được phân công cho mình; làm bài kiểm tra tính điểm chính thức; theo dõi tiến độ & năng lực cá nhân; hỏi đáp AI Tutor trên các bài học đã mở khóa.
    - **`TRAINER` (Giảng viên nội bộ):** Tạo và biên soạn khóa học, học phần, bài giảng, tệp PDF, đề kiểm tra Quiz **do chính mình tạo** (`createdById === user.id`); tự xuất bản/hủy xuất bản khóa học của mình; xem các khóa học đã xuất bản của hệ thống; giao khóa học lẻ của mình cho học viên và gia hạn các lượt giao đó; xem báo cáo trong phạm vi lớp mình phụ trách.
    - **`HR` (Quản trị Đào tạo & Nhân sự):** Thiết kế và quản lý Lộ trình học tập theo 5 cấp bậc vị trí (`LearningPath`); xem toàn bộ khóa học **đã xuất bản** (không xem/sửa được bản nháp riêng của Giảng viên); giao lộ trình và khóa học lẻ cho cá nhân/phòng ban/cấp bậc; gia hạn & hủy ghi danh; đồng bộ nhân sự từ HRM; xem và xuất báo cáo toàn công ty; kích hoạt quét nhắc hạn và tính lại Ma trận năng lực.
-   - **`ADMIN` (Quản trị viên hệ thống):** Toàn quyền trên mọi phân hệ; là vai trò duy nhất quản lý tài khoản người dùng (`/users`); có đặc quyền vượt qua (override) nhiều chốt chặn bảo vệ cấu trúc của `TRAINER` và `HR` (chi tiết ở Mục 4).
+   - **`ADMIN` (Quản trị viên hệ thống):** Toàn quyền trên mọi phân hệ; là vai trò duy nhất quản lý tài khoản người dùng (`/users`) và tra cứu Nhật ký quản trị tài khoản (`/audit-logs`); có đặc quyền vượt qua (override) nhiều chốt chặn bảo vệ cấu trúc của `TRAINER` và `HR` (chi tiết ở Mục 4).
 2. **Tác nhân tích hợp bên ngoài (`SYSTEM_HRM` qua `ApiKeyGuard`):**
    - Xác thực bằng header `x-api-key` khớp hằng thời gian (`timingSafeEqual`) với biến môi trường `HRM_API_KEY` trên 2 API: `GET /api/v1/hrm/employees` và `POST /api/v1/hrm/sync-users`.
    - *Lưu ý triển khai:* `ApiKeyGuard` cũng cho phép người dùng đăng nhập có JWT thuộc vai trò `ADMIN` hoặc `HR` gọi trực tiếp 2 API này từ giao diện Web mà không cần đính kèm header `x-api-key`.
 3. **5 Cấp bậc vị trí công việc (`enum PositionLevel` trên bảng `users`):**
    - `INTERN`, `FRESHER`, `JUNIOR`, `SENIOR`, `LEAD` — Không dùng để phân quyền tính năng hệ thống, nhưng quyết định **Lộ trình Onboarding tự động** và **Ngưỡng điểm chuẩn đạt yêu cầu** trên Ma trận năng lực.
 4. **Chuỗi 4 tầng Guard toàn cục tại Backend (`AppModule`):**
-   - Mọi request đi qua lần lượt: `ThrottlerGuard` (giới hạn request/phút) $\rightarrow$ `JwtAuthGuard` (kiểm tra JWT, `isActive`, `deletedAt`, `tokenVersion` và Redis denylist `jti`) $\rightarrow$ `MustChangePasswordGuard` (chặn toàn bộ API với mã `403 AUTH_MUST_CHANGE_PASSWORD` nếu `mustChangePassword = true`, ngoại trừ `/api/v1/auth/me`, `/api/v1/auth/change-password`, `/api/v1/auth/logout`, `/api/v1/health`) $\rightarrow$ `RolesGuard` (đối chiếu `@Roles(...)`).
+   - Mọi request đi qua lần lượt: `ThrottlerGuard` (giới hạn request/phút) $\rightarrow$ `JwtAuthGuard` (kiểm tra chữ ký HS256, `sub`, `sid`, `tokenVersion`, trạng thái `isActive`/`deletedAt` và bản ghi `auth_sessions` còn hạn trực tiếp trên PostgreSQL) $\rightarrow$ `MustChangePasswordGuard` (chặn toàn bộ API với mã `403 AUTH_MUST_CHANGE_PASSWORD` nếu `mustChangePassword = true`, ngoại trừ `/api/v1/auth/me`, `/api/v1/auth/change-password`, `/api/v1/auth/logout`, `/api/v1/auth/refresh`, `/api/v1/health`) $\rightarrow$ `RolesGuard` (đối chiếu `@Roles(...)`).
 
 ### 1.2. Bảng ma trận phân quyền chi tiết theo từng Module (Backend API thực tế)
 > **Lưu ý quan trọng cho BA:** Trong toàn bộ source code hiện tại **KHÔNG có luồng "Gửi duyệt / Phê duyệt (Approval)"** cho Khóa học hay Lộ trình. Khóa học chỉ có 2 trạng thái `Bản nháp (isPublished = false)` $\leftrightarrow$ `Đã xuất bản (isPublished = true)` do chính `TRAINER` sở hữu hoặc `ADMIN` bật/tắt trực tiếp.
 
 | Phân hệ / Module | Thao tác nghiệp vụ | `EMPLOYEE` | `TRAINER` | `HR` | `ADMIN` | Hệ thống HRM (`x-api-key`) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
-| **1. Xác thực & Hồ sơ (`Auth`)** | Đăng nhập (`POST /auth/login`), Đăng xuất (`POST /auth/logout`) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| **1. Xác thực & Hồ sơ (`Auth`)** | Đăng nhập (`POST /auth/login`), Cấp lại token (`POST /auth/refresh`), Đăng xuất (`POST /auth/logout`) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | | Xem hồ sơ (`GET /auth/me`), Đổi họ tên hiển thị (`PUT /auth/me`), Đổi mật khẩu (`POST /auth/change-password`) | ✅ (Chính mình) | ✅ (Chính mình) | ✅ (Chính mình) | ✅ (Chính mình) | ❌ |
 | **2. Người dùng (`Users`)** | Xem danh sách (`GET /users`) | ❌ (403) | ✅ *(Chỉ trả về `EMPLOYEE` đang active với 5 trường rút gọn để giao bài)* | ✅ *(Xem đầy đủ mọi user)* | ✅ *(Xem đầy đủ mọi user)* | ❌ |
-| | Tạo user (`POST /users`), Sửa hồ sơ (`PUT /users/:id`), Đổi Role (`PATCH /users/:id/role`), Khóa/Mở (`PATCH /users/:id/status`), Xóa mềm (`DELETE /users/:id`) | ❌ (403) | ❌ (403) | ❌ (403) | ✅ *(Chặn tự khóa/hạ quyền/xóa chính mình hoặc Admin cuối cùng)* | ❌ |
+| | Tạo user (`POST /users`), Sửa hồ sơ (`PUT /users/:id`), Đổi Role (`PATCH /users/:id/role`), Khóa/Mở (`PATCH /users/:id/status`), Xóa mềm (`DELETE /users/:id`), Tra cứu nhật ký quản trị (`GET /users/audit-logs`) | ❌ (403) | ❌ (403) | ❌ (403) | ✅ *(Chặn tự khóa/hạ quyền/xóa chính mình hoặc Admin cuối cùng; mọi thao tác ghi vết `user_audit_logs` trong cùng transaction)* | ❌ |
 | **3. Khóa học (`Courses`)** | Xem danh sách & chi tiết (`GET /courses`, `GET /courses/:id`) | ✅ *(Chỉ khóa đã xuất bản VÀ đã giao cho mình; ẩn `contentUrl/Text/fileId` ở cây khóa học)* | ✅ *(Chỉ các khóa học do chính mình tạo ra; khóa của GV khác trả 404)* | ✅ *(Chỉ khóa đã xuất bản; khóa nháp trả 404)* | ✅ *(Tất cả khóa học kể cả nháp)* | ❌ |
 | | Tạo khóa học nháp (`POST /courses`) | ❌ (403) | ✅ | ❌ (403) | ✅ | ❌ |
 | | Sửa khóa học (`PUT /courses/:id`) | ❌ (403) | ✅ *(Chỉ khóa mình tạo; chặn sửa `code` nếu đã có người học)* | ❌ (403) | ✅ *(Mọi khóa học, sửa được cả `code`)* | ❌ |
@@ -88,11 +88,11 @@ Frontend kiểm soát hiển thị Menu điều hướng (`NAV_ITEMS`) và quy�
 
 ## 2. DANH SÁCH CHỨC NĂNG ĐÃ TRIỂN KHAI (IMPLEMENTED FEATURES)
 
-### 2.1. Đăng nhập, Đổi mật khẩu bắt buộc & Quản lý phiên (`/login`, `/change-password`, `/profile`)
-- **Đăng nhập (`/login`):** Gọi `POST /api/v1/auth/login`, cấp JWT có thời hạn **45 phút (`45m`)** và lưu phiên vào `sessionStorage` (`novatech_lms_access_token`) — tự động xóa phiên ngay khi người dùng đóng tab/thoát trình duyệt và tự động thu hồi phiên khi chạm mốc 45 phút. Có hộp chọn nhanh **"Tài khoản dùng thử (Demo)"** điền sẵn 6 tài khoản mẫu thuộc 4 vai trò để đăng nhập 1 chạm.
-- **Đổi mật khẩu lần đầu (`/change-password`):** Tự động chuyển hướng cưỡng bức nếu `user.mustChangePassword === true` hoặc khi bất kỳ API nào trả lỗi `403 AUTH_MUST_CHANGE_PASSWORD`. Sau khi đổi mật khẩu thành công, Backend tăng `tokenVersion` (+1) để hủy toàn bộ token cũ, và Frontend tự động gọi lại `login()` bằng mật khẩu mới để cấp phiên mới mượt mà.
+### 2.1. Đăng nhập, Phiên 8 giờ, Đổi mật khẩu bắt buộc & Hồ sơ (`/login`, `/change-password`, `/profile`)
+- **Đăng nhập (`/login`) & Duy trì phiên 8 giờ (`auth_sessions`):** Gọi `POST /api/v1/auth/login` tạo bản ghi `AuthSession` có hạn cố định **8 giờ** từ lúc đăng nhập, đặt cookie `lms_refresh` (`HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/v1/auth`) và cấp JWT Access Token thời hạn **45 phút (`45m`)** lưu trong `sessionStorage`. Khi access token sắp hết hạn hoặc nhận `401`, `api-client.ts` tự gọi `POST /api/v1/auth/refresh` (kèm header `x-lms-session` và cookie `lms_refresh`) để xoay vòng refresh token an toàn và cấp Access Token mới mà không làm mất câu trả lời đang làm (kể cả trong phòng thi Quiz), đồng thời vẫn tự đăng xuất đúng mốc 8 giờ.
+- **Đổi mật khẩu lần đầu (`/change-password`):** Tự động chuyển hướng cưỡng bức nếu `user.mustChangePassword === true` hoặc khi bất kỳ API nào trả lỗi `403 AUTH_MUST_CHANGE_PASSWORD`. Sau khi đổi mật khẩu thành công, Backend tăng `tokenVersion` (+1), xóa toàn bộ `auth_sessions` của người dùng đó và xóa cookie `lms_refresh`, sau đó Frontend tự động đăng nhập lại bằng mật khẩu mới để cấp phiên mới mượt mà.
 - **Hồ sơ cá nhân (`/profile`):** Cho phép mọi vai trò sửa duy nhất trường **Họ và tên hiển thị** (`PUT /auth/me`) và đổi mật khẩu chủ động; các trường Email, Vai trò, Cấp bậc, Phòng ban, Mã nhân viên khóa `disabled` (chỉ đọc).
-- **Đăng xuất:** Đưa mã định danh token `jti` vào Redis denylist trong 45 phút (`lms:jwt:denylist:<jti>`) và xóa sạch `sessionStorage`.
+- **Đăng xuất:** Xóa riêng bản ghi `auth_sessions` theo `(userId, sid)` của trình duyệt hiện tại (cô lập phiên giữa các trình duyệt), xóa cookie `lms_refresh` và dọn sạch `sessionStorage`. Các phiên quá hạn được cron `@Cron('17 * * * *')` tự động dọn mỗi giờ.
 
 ### 2.2. Trang chủ Tổng quan theo hai giao diện tách biệt (`/dashboard`)
 - **Giao diện Học viên (`LearnerDashboardView` — chủ đề màu Xanh lá `#176552`, thanh tab ngang trên đỉnh):**
@@ -101,10 +101,11 @@ Frontend kiểm soát hiển thị Menu điều hướng (`NAV_ITEMS`) và quy�
 - **Giao diện Nhân sự quản trị (`StaffDashboardView` — chủ đề Xanh dương điều hành, thanh Sidebar dọc thu gọn được):**
   - Hiển thị thẻ tác vụ trọng tâm tùy theo vai trò (`TRAINER`: Biên soạn khóa học; `HR/ADMIN`: Giao bài đào tạo), dải cảnh báo đỏ số lượt ghi danh đang quá hạn (`overdueEnrollments` từ `GET /reports/dashboard`) và 4 ô lối tắt nghiệp vụ.
 
-### 2.3. Quản trị Người dùng & Phân quyền (`/users` — Chỉ `ADMIN`)
-- Danh sách người dùng phân trang, tìm kiếm theo họ tên/email/mã NV, lọc theo Vai trò, Cấp bậc, Trạng thái hoạt động.
+### 2.3. Quản trị Người dùng, Phân quyền & Nhật ký quản trị (`/users`, `/audit-logs` — Chỉ `ADMIN`)
+- Danh sách người dùng phân trang (`DataTable` kèm cột sticky và chọn số dòng/trang), tìm kiếm theo họ tên/email/mã NV, lọc theo Vai trò, Cấp bậc, Trạng thái hoạt động.
 - Tạo người dùng mới: Nếu Admin **để trống ô mật khẩu**, Backend tự sinh mật khẩu ngẫu nhiên dạng `Nv@<base64>9!` ($\ge 12$ ký tự), bật `mustChangePassword = true` và trả `temporaryPassword` để UI bật hộp thoại cho Admin sao chép gửi nhân viên.
-- Đổi trực tiếp Role trên dòng bảng, Khóa / Mở khóa tài khoản, Xóa mềm tài khoản: Mọi thao tác này đều tăng `tokenVersion` và xóa cache Redis `lms:user:<id>` để thu hồi phiên đăng nhập của người đó ngay lập tức.
+- Đổi Role, Khóa / Mở khóa tài khoản, Xóa mềm tài khoản: Có hộp thoại xác nhận (`ConfirmDialog`) trước khi thực thi (PR #88), tăng `tokenVersion`, xóa `auth_sessions`/cache để thu hồi phiên ngay lập tức và ghi vết bất biến vào bảng `user_audit_logs` trong cùng transaction (`CREATE`, `PROFILE_UPDATE`, `ROLE_CHANGE`, `LOCK`, `UNLOCK`, `DELETE`).
+- **Nhật ký quản trị (`/audit-logs` — PR #87):** Trang tra cứu lịch sử thao tác quản trị tài khoản (`GET /api/v1/users/audit-logs`, chỉ `ADMIN`), hỗ trợ tìm kiếm theo người thực hiện/đối tượng/mã NV, lọc theo loại hành động và khoảng ngày `from`–`to` theo giờ Việt Nam, phân trang `25` dòng/trang (tối đa `100`) và nút thử lại khi lỗi mạng.
 
 ### 2.4. Kho Khóa học & Studio Biên soạn Khóa học (`/courses`, `/courses/[id]/builder`)
 - **Danh sách khóa học (`/courses`):** Tìm kiếm theo tên/mã, lọc `Tất cả / Đã xuất bản / Bản nháp` (riêng `TRAINER` chỉ thấy các khóa học do chính mình biên soạn; `HR` chỉ thấy khóa học đã xuất bản), tạo khóa học mới rồi chuyển thẳng sang Studio.
