@@ -530,6 +530,20 @@ for (const role of ['ADMIN', 'HR', 'TRAINER'] as const) {
             requiredScore: 75,
           };
           const department = searchParams.get('department');
+          const selected = searchParams.get('position');
+          const positionSummary = [
+            'INTERN',
+            'FRESHER',
+            'JUNIOR',
+            'SENIOR',
+            'LEAD',
+          ].map((position) => ({
+            position,
+            requiredScore: 75,
+            avgProficiencyScore: 80,
+            passedRate: 75,
+            gapSkillCount: !selected || selected === position ? 1234 : 0,
+          }));
           const employees = Array.from({ length: 18 }, (_, i) => ({
             userId: String(i),
             fullName: 'Nhân sự ' + i,
@@ -543,7 +557,13 @@ for (const role of ['ADMIN', 'HR', 'TRAINER'] as const) {
             (employee) => !department || employee.department === department,
           );
           return route.fulfill({
-            json: { data: { employees, skills: ['API', 'SQL', 'Git'] } },
+            json: {
+              data: {
+                employees,
+                positionSummary,
+                skills: ['API', 'SQL', 'Git'],
+              },
+            },
           });
         }
         return route.fulfill({
@@ -629,11 +649,31 @@ for (const role of ['ADMIN', 'HR', 'TRAINER'] as const) {
       const matrix = page.getByRole('table', { name: 'Ma trận năng lực' });
       const numbers = matrix.locator('td[data-column="stt"]');
       await expect(matrix.locator('tbody tr')).toHaveCount(15);
-      await page.getByRole('button', { name: 'Trang sau' }).click();
+      const tabs = page.locator('.staff-summary > button');
+      const controls = page.locator(
+        '.staff-summary > button, .staff-toolbar input, .staff-toolbar button[aria-expanded]',
+      );
+      const controlSizes = () =>
+        controls.evaluateAll((items) =>
+          items.map((control) => {
+            const { x, width, height } = control.getBoundingClientRect();
+            return [x, width, height];
+          }),
+        );
+      await expect(tabs).toHaveCount(5);
+      const initialSizes = await controlSizes();
+      await tabs.first().click();
+      await expect(tabs.last()).toContainText('Thiếu 0');
+      expect(await controlSizes()).toEqual(initialSizes);
+      await tabs.first().click();
+      await expect(tabs.last()).toContainText('Thiếu 1234');
+      // Next.js can cover the next-page button in the bottom right on mobile.
+      await page.getByRole('button', { name: 'Trang sau' }).press('Enter');
       await expect(matrix.locator('tbody tr')).toHaveCount(3);
       await expect(numbers).toHaveText(['16', '17', '18']);
       await page.getByRole('searchbox').fill('Nhân sự 17');
       await expect(matrix.locator('tbody tr')).toHaveCount(1);
+      expect(await controlSizes()).toEqual(initialSizes);
       await expect(numbers).toHaveText(['1']);
       await expect(matrix).toContainText('Nhân sự 17');
       await page.getByRole('searchbox').clear();

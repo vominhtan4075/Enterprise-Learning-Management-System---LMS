@@ -235,6 +235,13 @@
   font-size: 12px;
   color: var(--text-secondary);
 }
+.staff-summary > button {
+  flex: 1 0 18.5em;
+  min-width: 0;
+  padding-inline: 10px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .staff-summary > * + * {
   border-left: 1px solid var(--border-default);
 }

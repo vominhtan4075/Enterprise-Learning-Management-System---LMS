@@ -707,7 +707,7 @@ export class ReportsService {
           comp.score === null ||
           comp.score === undefined;
         rowData[`skill_${idx}`] = isUnassessed
-          ? 'Chưa đánh giá (NOT_ASSESSED)'
+          ? 'Chưa đánh giá'
           : `${comp.score}% (${comp.status})`;
       });
 

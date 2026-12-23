@@ -276,9 +276,10 @@ export default function CompetencyMatrixPage() {
                 {POSITION_LABELS[r.position] ?? r.position}
               </span>{' '}
               · Chuẩn ≥{r.requiredScore}
-              <span className="mt-1 block">
-                TB {formatScore(r.avgProficiencyScore)} · Đạt{' '}
-                {formatPercent(r.passedRate)} · Thiếu {r.gapSkillCount}
+              <span className="mt-1 grid grid-cols-[26%_35%_1fr]">
+                <span>TB {formatScore(r.avgProficiencyScore)}</span>
+                <span>Đạt {formatPercent(r.passedRate)}</span>
+                <span>Thiếu {r.gapSkillCount}</span>
               </span>
             </button>
           ))}

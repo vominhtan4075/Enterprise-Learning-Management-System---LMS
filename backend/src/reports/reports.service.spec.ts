@@ -360,11 +360,11 @@ describe('WP11 – ReportsService (Dashboard, Competency Matrix, Completion, Qui
 
     const row2 = sheet!.getRow(2);
     expect(row2.getCell(5).value).toBe('87.5% (PASSED)');
-    expect(row2.getCell(6).value).toBe('Chưa đánh giá (NOT_ASSESSED)');
+    expect(row2.getCell(6).value).toBe('Chưa đánh giá');
 
     const row3 = sheet!.getRow(3);
-    expect(row3.getCell(5).value).toBe('Chưa đánh giá (NOT_ASSESSED)');
-    expect(row3.getCell(6).value).toBe('Chưa đánh giá (NOT_ASSESSED)');
+    expect(row3.getCell(5).value).toBe('Chưa đánh giá');
+    expect(row3.getCell(6).value).toBe('Chưa đánh giá');
   });
 
   it('Excel lọc từng nhân sự theo trạng thái và từ khóa, tính lại tổng hợp trên cùng tập dữ liệu', async () => {
