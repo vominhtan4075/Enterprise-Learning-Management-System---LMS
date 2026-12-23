@@ -369,7 +369,10 @@ export class HrmService {
         : {}),
     };
 
-    const [users, total] = await Promise.all([
+    // Include all department choices on the first unfiltered page only.
+    const includeDepartments =
+      page === 1 && !trimmedDepartment && !trimmedCode && !trimmedEmail;
+    const [users, total, groups] = await Promise.all([
       this.prisma.user.findMany({
         where,
         skip,
@@ -435,6 +438,9 @@ export class HrmService {
         },
       }),
       this.prisma.user.count({ where }),
+      includeDepartments
+        ? this.prisma.user.groupBy({ by: ['department'], where })
+        : undefined,
     ]);
 
     const items = users.map((user) => {
@@ -518,7 +524,12 @@ export class HrmService {
       };
     });
 
-    return paginate(items, total, page, limit);
+    return {
+      ...paginate(items, total, page, limit),
+      departments: groups?.flatMap(({ department }) =>
+        department ? [department] : [],
+      ),
+    };
   }
 
   private resolvePositionLevel(position: string): PositionLevel {

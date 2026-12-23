@@ -25,7 +25,12 @@ import type {
 } from '@/types/api.types';
 import { PageHeader, Button, ProgressBar } from '@/components/ui/primitives';
 import { ConfirmDialog, Drawer } from '@/components/ui/overlays';
-import { DataTable, FilterBar, TableTabs } from '@/components/ui/data-table';
+import {
+  DataTable,
+  FilterBar,
+  TableTabs,
+  useDepartmentFilter,
+} from '@/components/ui/data-table';
 
 type HrmTab = 'EMPLOYEES' | 'LOGS' | 'TRAINING_STATUS';
 
@@ -40,7 +45,12 @@ export default function HrmIntegrationPortalPage() {
   const [empStatusFilter, setEmpStatusFilter] = useState<
     '' | 'ACTIVE' | 'RESIGNED'
   >('');
-  const [empDeptFilter, setEmpDeptFilter] = useState('');
+  const {
+    department: empDeptFilter,
+    setDepartment: setEmpDeptFilter,
+    departmentSelect: employeeDepartmentSelect,
+    updateDepartments: updateEmployeeDepartments,
+  } = useDepartmentFilter();
   const [empKeyword, setEmpKeyword] = useState('');
   const [selectedCodes, setSelectedCodes] = useState<string[]>([]);
   const [pendingSync, setPendingSync] = useState<HrmMockEmployee[]>([]);
@@ -66,26 +76,41 @@ export default function HrmIntegrationPortalPage() {
     useState<PaginatedResponse<HrmTrainingStatusItem> | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(false);
   const [statusPage, setStatusPage] = useState(1);
-  const [statusDept, setStatusDept] = useState('');
+  const {
+    department: statusDept,
+    setDepartment: setStatusDept,
+    departmentSelect: trainingDepartmentSelect,
+    updateDepartments: updateTrainingDepartments,
+  } = useDepartmentFilter(() => setStatusPage(1));
   const [statusKeyword, setStatusKeyword] = useState('');
 
-  const fetchMockEmployees = useCallback(async () => {
-    setLoadingMock(true);
-    try {
-      const list = await hrmService.getMockEmployees({
-        department: empDeptFilter.trim() || undefined,
-        status: empStatusFilter || undefined,
-      });
-      setMockEmployees(list);
-    } catch (err) {
-      showError(
-        'Không thể tải danh sách nguồn nhân sự HRM',
-        err instanceof ApiError ? err.message : undefined,
-      );
-    } finally {
-      setLoadingMock(false);
-    }
-  }, [empDeptFilter, empStatusFilter, showError]);
+  const fetchMockEmployees = useCallback(
+    async (signal: AbortSignal) => {
+      setLoadingMock(true);
+      try {
+        const list = await hrmService.getMockEmployees({
+          department: empDeptFilter || undefined,
+          status: empStatusFilter || undefined,
+        });
+        if (signal.aborted) return;
+        setMockEmployees(list);
+        updateEmployeeDepartments(
+          list,
+          Boolean(empDeptFilter || empStatusFilter),
+        );
+      } catch (err) {
+        if (signal.aborted) return;
+        setMockEmployees([]);
+        showError(
+          'Không thể tải danh sách nguồn nhân sự HRM',
+          err instanceof ApiError ? err.message : undefined,
+        );
+      } finally {
+        if (!signal.aborted) setLoadingMock(false);
+      }
+    },
+    [empDeptFilter, empStatusFilter, showError, updateEmployeeDepartments],
+  );
 
   const fetchLogs = useCallback(async () => {
     setLoadingLogs(true);
@@ -107,32 +132,47 @@ export default function HrmIntegrationPortalPage() {
     }
   }, [logSize, logPage, logStatus, logSearch, showError]);
 
-  const fetchTrainingStatus = useCallback(async () => {
-    setLoadingStatus(true);
-    try {
-      const res = await hrmService.getTrainingStatus({
-        page: statusPage,
-        limit: statusSize,
-        department: statusDept.trim() || undefined,
-      });
-      setTrainingStatus(res);
-    } catch (err) {
-      showError(
-        'Không thể tải trạng thái đào tạo hoàn trả HRM',
-        err instanceof ApiError ? err.message : undefined,
-      );
-    } finally {
-      setLoadingStatus(false);
-    }
-  }, [statusSize, statusPage, statusDept, showError]);
+  const fetchTrainingStatus = useCallback(
+    async (signal: AbortSignal) => {
+      setLoadingStatus(true);
+      try {
+        const res = await hrmService.getTrainingStatus({
+          page: statusPage,
+          limit: statusSize,
+          department: statusDept || undefined,
+        });
+        if (signal.aborted) return;
+        setTrainingStatus(res);
+        updateTrainingDepartments(
+          res.departments ?? res.data,
+          !res.departments,
+        );
+      } catch (err) {
+        if (signal.aborted) return;
+        setTrainingStatus(null);
+        showError(
+          'Không thể tải trạng thái đào tạo hoàn trả HRM',
+          err instanceof ApiError ? err.message : undefined,
+        );
+      } finally {
+        if (!signal.aborted) setLoadingStatus(false);
+      }
+    },
+    [statusSize, statusPage, statusDept, showError, updateTrainingDepartments],
+  );
 
   useEffect(() => {
+    const controller = new AbortController();
     const t = window.setTimeout(() => {
-      if (tab === 'EMPLOYEES') void fetchMockEmployees();
+      if (tab === 'EMPLOYEES') void fetchMockEmployees(controller.signal);
       if (tab === 'LOGS') void fetchLogs();
-      if (tab === 'TRAINING_STATUS') void fetchTrainingStatus();
+      if (tab === 'TRAINING_STATUS')
+        void fetchTrainingStatus(controller.signal);
     }, 0);
-    return () => window.clearTimeout(t);
+    return () => {
+      controller.abort();
+      window.clearTimeout(t);
+    };
   }, [tab, fetchMockEmployees, fetchLogs, fetchTrainingStatus]);
 
   const visibleMockEmployees = useMemo(() => {
@@ -324,12 +364,7 @@ export default function HrmIntegrationPortalPage() {
               setEmpStatusFilter('');
             }}
           >
-            <input
-              aria-label="Phòng ban"
-              placeholder="Phòng ban"
-              value={empDeptFilter}
-              onChange={(e) => setEmpDeptFilter(e.target.value)}
-            />
+            {employeeDepartmentSelect}
             <select
               aria-label="Trạng thái làm việc"
               value={empStatusFilter}
@@ -608,15 +643,7 @@ export default function HrmIntegrationPortalPage() {
               setStatusKeyword('');
             }}
           >
-            <input
-              placeholder="Phòng ban"
-              aria-label="Phòng ban"
-              value={statusDept}
-              onChange={(e) => {
-                setStatusPage(1);
-                setStatusDept(e.target.value);
-              }}
-            />
+            {trainingDepartmentSelect}
           </FilterBar>
           <DataTable
             label="Đối soát kết quả đào tạo"

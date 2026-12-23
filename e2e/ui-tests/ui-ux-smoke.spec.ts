@@ -210,7 +210,7 @@ test('HR chỉ đồng bộ nhân sự và gỡ khóa học sau khi xác nhận 
     email: i + '@example.test',
     employmentStatus: i ? 'ACTIVE' : 'RESIGNED',
     position: 'JUNIOR',
-    department: 'Kỹ thuật',
+    department: i ? 'Kỹ thuật' : 'Kinh doanh',
     startDate: '2026-01-01',
   }));
   const course = { id: 'c1', title: 'An toàn lao động', modules: [] };
@@ -245,8 +245,33 @@ test('HR chỉ đồng bộ nhân sự và gỡ khóa học sau khi xác nhận 
         });
       }
       if (endpoint === 'auth/me') return reply(user);
+      const params = new URL(req.url()).searchParams;
+      const department = params.get('department');
       if (endpoint === 'hrm/employees')
-        return reply({ mockEmployees: employees });
+        return reply({
+          mockEmployees: employees.filter(
+            (e) => !department || e.department === department,
+          ),
+        });
+      if (endpoint === 'hrm/training-status') {
+        const current = Number(params.get('page'));
+        const dept = department || (current === 1 ? 'QA' : 'Marketing');
+        return reply({
+          departments:
+            current === 1 && !department ? ['QA', 'Marketing'] : undefined,
+          page: current,
+          total: department ? 1 : 16,
+          totalPages: department ? 1 : 2,
+          data: [
+            {
+              ...employees[0],
+              userId: 'u1',
+              department: dept,
+              fullName: dept + ' ' + current,
+            },
+          ],
+        });
+      }
       if (endpoint === 'learning-paths/p1')
         return reply({
           id: 'p1',
@@ -267,6 +292,12 @@ test('HR chỉ đồng bộ nhân sự và gỡ khóa học sau khi xác nhận 
     await expect(dialog).toContainText('toàn bộ 2 nhân sự');
     await expect(dialog).toContainText('1 nhân sự đã nghỉ việc');
     await button('Hủy bỏ').click();
+    const department = page.getByRole('combobox', {
+      name: 'Lọc theo phòng ban',
+    });
+    await department.selectOption('Kinh doanh');
+    await expect(page.locator('tbody tr')).toHaveCount(1);
+    await department.selectOption('Kỹ thuật');
     await page.getByLabel('Chọn Bình').check();
     await button('Đồng bộ 1 người đã chọn').click();
     await expect(dialog).toContainText('1 nhân sự đã chọn');
@@ -281,6 +312,21 @@ test('HR chỉ đồng bộ nhân sự và gỡ khóa học sau khi xác nhận 
     expect(writes).toEqual([
       ['POST', 'hrm/sync-users', { employees: [employees[1]] }],
     ]);
+
+    await button('Đối soát kết quả đào tạo').click();
+    await expect(department.locator('option')).toHaveText([
+      'Tất cả phòng ban',
+      'Marketing',
+      'QA',
+    ]);
+    await button('Trang sau').click();
+    await expect(page.getByText('Marketing 2')).toBeVisible();
+    await department.selectOption('Marketing');
+    await expect(page.getByText('Marketing 1')).toBeVisible();
+    await button('Xóa bộ lọc').click();
+    await expect(page.getByText('QA 1')).toBeVisible();
+    await button('Nguồn nhân sự HRM').click();
+    await expect(department).toHaveValue('Kỹ thuật');
 
     await page.goto('/learning-paths/p1');
     const remove = page.getByTitle('Gỡ khỏi lộ trình');

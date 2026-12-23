@@ -240,6 +240,11 @@ describe('HrmService (Mock HRM Integration)', () => {
         );
       },
 
+      groupBy: ({ where }: { where: Parameters<typeof filterTrainingUsers>[1] }) => {
+        const departments = filterTrainingUsers(usersStore, where).map((u) => u.department);
+        return Promise.resolve([...new Set(departments)].map((department) => ({ department })));
+      },
+
       count: ({
         where,
       }: {
@@ -732,7 +737,12 @@ describe('HrmService (Mock HRM Integration)', () => {
     expect(allStatus.data[1].overallProgressPercentage).toBe(40);
     expect(allStatus.data[1].avgCompetencyScore).toBe(0);
 
+    const firstPage = await service.getTrainingStatus({ page: 1, limit: 1 });
+    expect(firstPage.data).toHaveLength(1);
+    expect(firstPage.departments?.sort()).toEqual(['Backend', 'QA']);
+
     const byDept = await service.getTrainingStatus({ department: 'qa' });
+    expect(byDept.departments).toBeUndefined();
     expect(byDept.total).toBe(1);
     expect(byDept.data[0].employeeCode).toBe('NV-TR-02');
   });

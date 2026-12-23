@@ -45,10 +45,9 @@ export const hrmService = {
     employeeCode?: string;
     email?: string;
     department?: string;
-  }): Promise<PaginatedResponse<HrmTrainingStatusItem>> {
-    return apiGet<PaginatedResponse<HrmTrainingStatusItem>>(
-      '/hrm/training-status',
-      params,
-    );
+  }): Promise<
+    PaginatedResponse<HrmTrainingStatusItem> & { departments?: string[] }
+  > {
+    return apiGet('/hrm/training-status', params);
   },
 };
