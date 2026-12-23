@@ -664,6 +664,18 @@ for (const role of ['ADMIN', 'HR', 'TRAINER'] as const) {
       await expect(matrix.locator('tbody tr')).toHaveCount(9);
       await department.selectOption('Kinh doanh');
       await expect(matrix.locator('tbody tr')).toHaveCount(8);
+      await status.selectOption('PASSED');
+      await page.getByRole('searchbox').fill('Nhân sự 1');
+      const exportRequest = page.waitForRequest(
+        '**/reports/competency-matrix/export?*',
+      );
+      await page.getByRole('button', { name: /Xuất Excel/ }).click();
+      const exportParams = new URL((await exportRequest).url()).searchParams;
+      expect(Object.fromEntries(exportParams)).toMatchObject({
+        department: 'Kinh doanh',
+        status: 'PASSED',
+        search: 'Nhân sự 1',
+      });
       await page.getByRole('button', { name: 'Xóa bộ lọc' }).click();
       await expect(department).toHaveValue('');
       await expect(page.getByText('18 nhân sự', { exact: true })).toBeVisible();

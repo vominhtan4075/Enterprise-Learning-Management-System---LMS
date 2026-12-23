@@ -1,5 +1,6 @@
 import { apiBlob, apiGet, apiPost } from '@/lib/api-client';
 import type {
+  CompetencyEmployeeSkill,
   CompetencyMatrixResponse,
   CompletionReportResponse,
   DashboardResponse,
@@ -36,6 +37,8 @@ export const reportsService = {
     department?: string;
     learningPathId?: string;
     position?: PositionLevel | '';
+    status?: CompetencyEmployeeSkill['status'];
+    search?: string;
   }): Promise<Blob> {
     return apiBlob('/reports/competency-matrix/export', params);
   },

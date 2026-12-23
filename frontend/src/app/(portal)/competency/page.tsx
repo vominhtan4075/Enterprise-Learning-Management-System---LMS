@@ -112,6 +112,8 @@ export default function CompetencyMatrixPage() {
         department: department || undefined,
         position: position || undefined,
         learningPathId: learningPathId || undefined,
+        status: status || undefined,
+        search: empKeyword.trim() || undefined,
       });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');

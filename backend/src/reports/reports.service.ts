@@ -5,7 +5,10 @@ import { ErrorCode } from '../common/constants/error-codes.js';
 import { BusinessException } from '../common/exceptions/business.exception.js';
 import { PrismaService } from '../prisma.service.js';
 import { RedisService } from '../common/redis/redis.service.js';
-import { CompetencyService } from '../competency/competency.service.js';
+import {
+  CompetencyService,
+  type EmployeeSkillItem,
+} from '../competency/competency.service.js';
 import {
   evaluateCompetency,
   normalizeSkillName,
@@ -20,7 +23,11 @@ import {
   Prisma,
   RoleCode,
 } from '../generated/prisma/client.js';
-import { QueryDashboardDto, QueryReportsDto } from './dto/report.dto.js';
+import {
+  ExportCompetencyMatrixDto,
+  QueryDashboardDto,
+  QueryReportsDto,
+} from './dto/report.dto.js';
 
 const DASHBOARD_CACHE_TTL = 60;
 
@@ -622,7 +629,7 @@ export class ReportsService {
    */
   async exportCompetencyMatrixExcel(
     actor: AuthenticatedUser,
-    query: QueryReportsDto,
+    query: ExportCompetencyMatrixDto,
   ): Promise<StreamableFile> {
     const matrixRes = await this.getCompetencyMatrix(actor, query);
     const data = matrixRes?.data ?? {
@@ -631,8 +638,33 @@ export class ReportsService {
       positionSummary: [],
     };
     const skills: string[] = data.skills ?? [];
-    const employees: any[] = data.employees ?? [];
-    const positionSummary: any[] = data.positionSummary ?? [];
+    const scopedEmployees: {
+      fullName: string;
+      department: string | null;
+      position: PositionEnum;
+      avgScore: number;
+      competencies: EmployeeSkillItem[];
+    }[] = data.employees ?? [];
+    const search = query.search?.trim().toLowerCase();
+    const employees = scopedEmployees.filter((employee) => {
+      if (query.status) {
+        const skills = employee.competencies ?? [];
+        const status = skills.some((skill) => skill.status === 'GAP')
+          ? 'GAP'
+          : skills.some((skill) => skill.status === 'PASSED')
+            ? 'PASSED'
+            : 'NOT_ASSESSED';
+        if (status !== query.status) return false;
+      }
+      return (
+        !search ||
+        employee.fullName.toLowerCase().includes(search) ||
+        (employee.department ?? '').toLowerCase().includes(search)
+      );
+    });
+    const positionSummary = query.status || search
+      ? this.competencyService.aggregateByFivePositions(employees)
+      : (data.positionSummary ?? []);
 
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'NovaTech Corporate LMS';
@@ -663,8 +695,8 @@ export class ReportsService {
         avgScore: emp.avgScore,
       };
 
-      const compMap = new Map<string, any>(
-        (emp.competencies ?? []).map((c: any) => [c.skillName, c]),
+      const compMap = new Map(
+        (emp.competencies ?? []).map((c) => [c.skillName, c]),
       );
 
       skills.forEach((skill, idx) => {
