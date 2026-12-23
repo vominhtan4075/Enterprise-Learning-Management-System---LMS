@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Download, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
 import { useToast } from '@/context/toast-context';
@@ -14,13 +14,28 @@ import {
 import { learningPathsService } from '@/services/learning-paths.service';
 import { reportsService } from '@/services/reports.service';
 import type {
+  CompetencyEmployeeSkill,
   CompetencyMatrixResponse,
   LearningPathSummary,
   PositionLevel,
 } from '@/types/api.types';
 import { PageHeader, Button } from '@/components/ui/primitives';
 
-import { DataTable, FilterBar } from '@/components/ui/data-table';
+import {
+  DataTable,
+  FilterBar,
+  useDepartmentFilter,
+} from '@/components/ui/data-table';
+
+type CompetencyStatus = CompetencyEmployeeSkill['status'];
+
+function employeeStatus(skills: CompetencyEmployeeSkill[]): CompetencyStatus {
+  if (skills.some((skill) => skill.status === 'GAP')) return 'GAP';
+  return skills.some((skill) => skill.status === 'PASSED')
+    ? 'PASSED'
+    : 'NOT_ASSESSED';
+}
+
 export default function CompetencyMatrixPage() {
   const { user } = useAuth();
   const { success, error: showError } = useToast();
@@ -32,40 +47,56 @@ export default function CompetencyMatrixPage() {
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [recalculating, setRecalculating] = useState(false);
+  const [revision, setRevision] = useState(0);
 
-  const [department, setDepartment] = useState('');
+  const { department, setDepartment, updateDepartments, departmentSelect } =
+    useDepartmentFilter();
   const [position, setPosition] = useState<PositionLevel | ''>('');
   const [learningPathId, setLearningPathId] = useState('');
   const [empKeyword, setEmpKeyword] = useState('');
-  const [onlyGap, setOnlyGap] = useState(false);
+  const [status, setStatus] = useState<CompetencyStatus | ''>('');
 
   const canRecalculate = user?.role === 'ADMIN' || user?.role === 'HR';
 
-  const fetchMatrix = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await reportsService.getCompetencyMatrix({
-        department: department.trim() || undefined,
-        position: position || undefined,
-        learningPathId: learningPathId || undefined,
-      });
-      setMatrixData(res.data);
-    } catch (err) {
-      showError(
-        'Không thể tải Ma trận năng lực',
-        err instanceof ApiError ? err.message : undefined,
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [department, position, learningPathId, showError]);
-
   useEffect(() => {
-    const t = window.setTimeout(() => {
-      void fetchMatrix();
-    }, 0);
-    return () => window.clearTimeout(t);
-  }, [fetchMatrix]);
+    let cancelled = false;
+    const fetchMatrix = async () => {
+      setLoading(true);
+      try {
+        const res = await reportsService.getCompetencyMatrix({
+          department: department || undefined,
+          position: position || undefined,
+          learningPathId: learningPathId || undefined,
+        });
+        if (cancelled) return;
+        setMatrixData(res.data);
+        updateDepartments(
+          res.data.employees ?? [],
+          Boolean(department || position || learningPathId),
+        );
+      } catch (err) {
+        if (cancelled) return;
+        showError(
+          'Không thể tải Ma trận năng lực',
+          err instanceof ApiError ? err.message : undefined,
+        );
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    const t = window.setTimeout(fetchMatrix, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+    };
+  }, [
+    department,
+    position,
+    learningPathId,
+    revision,
+    showError,
+    updateDepartments,
+  ]);
 
   useEffect(() => {
     learningPathsService
@@ -78,7 +109,7 @@ export default function CompetencyMatrixPage() {
     setExporting(true);
     try {
       const blob = await reportsService.exportCompetencyExcel({
-        department: department.trim() || undefined,
+        department: department || undefined,
         position: position || undefined,
         learningPathId: learningPathId || undefined,
       });
@@ -111,7 +142,7 @@ export default function CompetencyMatrixPage() {
         'Đã đồng bộ điểm Ma trận năng lực',
         `Xử lý ${res.processedUsers} nhân sự · cập nhật ${res.updatedRecords} bản ghi kỹ năng.`,
       );
-      await fetchMatrix();
+      setRevision((value) => value + 1);
     } catch (err) {
       showError(
         'Không thể tính toán lại năng lực',
@@ -130,10 +161,7 @@ export default function CompetencyMatrixPage() {
     const q = empKeyword.trim().toLowerCase();
     return raw
       .filter((emp) => {
-        if (onlyGap) {
-          const hasGap = emp.competencies.some((c) => c.status === 'GAP');
-          if (!hasGap) return false;
-        }
+        if (status && employeeStatus(emp.competencies) !== status) return false;
         if (!q) return true;
         return (
           emp.fullName.toLowerCase().includes(q) ||
@@ -144,7 +172,7 @@ export default function CompetencyMatrixPage() {
         ...emp,
         bySkill: new Map(emp.competencies.map((c) => [c.skillName, c])),
       }));
-  }, [matrixData?.employees, empKeyword, onlyGap]);
+  }, [matrixData?.employees, empKeyword, status]);
 
   return (
     <div className="staff-directory">
@@ -182,22 +210,17 @@ export default function CompetencyMatrixPage() {
         onSearch={setEmpKeyword}
         placeholder="Tìm nhân sự"
         active={
-          [position, department, learningPathId, onlyGap].filter(Boolean).length
+          [position, department, learningPathId, status].filter(Boolean).length
         }
         onReset={() => {
           setEmpKeyword('');
           setDepartment('');
           setPosition('');
           setLearningPathId('');
-          setOnlyGap(false);
+          setStatus('');
         }}
       >
-        <input
-          placeholder="Phòng ban"
-          aria-label="Phòng ban"
-          value={department}
-          onChange={(e) => setDepartment(e.target.value)}
-        />
+        {departmentSelect}
         <select
           value={position}
           aria-label="Lọc cấp bậc"
@@ -222,14 +245,17 @@ export default function CompetencyMatrixPage() {
             </option>
           ))}
         </select>
-        <label>
-          <input
-            type="checkbox"
-            checked={onlyGap}
-            onChange={(e) => setOnlyGap(e.target.checked)}
-          />
-          Chỉ thiếu hụt
-        </label>
+        <select
+          value={status}
+          aria-label="Lọc theo trạng thái năng lực"
+          title="Nhân sự có kỹ năng thiếu hụt được xếp vào nhóm Thiếu hụt. Chỉ xét kỹ năng đã đánh giá."
+          onChange={(e) => setStatus(e.target.value as CompetencyStatus | '')}
+        >
+          <option value="">Mọi trạng thái</option>
+          <option value="PASSED">Đạt chuẩn</option>
+          <option value="GAP">Thiếu hụt</option>
+          <option value="NOT_ASSESSED">Chưa đánh giá</option>
+        </select>
       </FilterBar>
       {positionSummary.length > 0 && (
         <div className="staff-summary">
@@ -269,7 +295,7 @@ export default function CompetencyMatrixPage() {
           empKeyword,
           department,
           learningPathId,
-          onlyGap,
+          status,
         ])}
         label="Ma trận năng lực"
         loading={loading}

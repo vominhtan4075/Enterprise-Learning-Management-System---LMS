@@ -12,6 +12,45 @@ import {
 import { ActionMenu } from './action-menu';
 import { Button, EmptyState, Skeleton } from './primitives';
 
+export function departmentName(value: string) {
+  const name = value?.trim();
+  return name === 'Unassigned' ? '' : name;
+}
+
+export function useDepartmentFilter() {
+  const [department, setDepartment] = React.useState('');
+  const [options, setOptions] = React.useState<string[]>([]);
+  const updateDepartments = React.useCallback(
+    (rows: { department: string }[], filtered: boolean) => {
+      // A filtered response must not remove the other choices.
+      const names = rows
+        .map((row) => departmentName(row.department))
+        .filter(Boolean);
+      setOptions((previous) =>
+        [...new Set(filtered ? [...previous, ...names] : names)].sort((a, b) =>
+          a.localeCompare(b, 'vi'),
+        ),
+      );
+    },
+    [],
+  );
+  const departmentSelect = (
+    <select
+      value={department}
+      onChange={(e) => setDepartment(e.target.value)}
+      aria-label="Lọc theo phòng ban"
+    >
+      <option value="">Tất cả phòng ban</option>
+      {options.map((name) => (
+        <option key={name} value={name}>
+          {name}
+        </option>
+      ))}
+    </select>
+  );
+  return { department, setDepartment, updateDepartments, departmentSelect };
+}
+
 export function FilterBar({
   search,
   onSearch,

@@ -420,6 +420,75 @@ test('Ghi danh theo chương trình giữ đúng đối tượng khi thêm học
   }
 });
 
+test('Báo cáo chỉ xếp mỗi nhân viên vào một trạng thái học tập', async ({
+  browser,
+}) => {
+  const user = {
+    id: 'hr',
+    role: 'HR',
+    fullName: 'Nhân sự',
+    email: 'hr@example.test',
+  };
+  const context = await createAuthenticatedContext(browser, {
+    user,
+    accessToken: 'mock',
+  });
+  const byEmployee = [
+    { fullName: 'An', completed: 1, inProgress: 1, overdue: 1 },
+    { fullName: 'Bình', completed: 2, inProgress: 1, overdue: 0 },
+    { fullName: 'Chi', completed: 3, inProgress: 0, overdue: 0 },
+  ].map((row, i) => ({
+    ...row,
+    userId: String(i),
+    email: i + '@example.test',
+    position: 'JUNIOR',
+    totalEnrollments: 3,
+    completionRate: (row.completed / 3) * 100,
+    avgProgressPercentage: (row.completed / 3) * 100,
+  }));
+  try {
+    const page = await context.newPage();
+    await page.route('**/api/v1/**', (route) => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname.endsWith('/auth/me')) return route.fulfill({ json: user });
+      if (pathname.endsWith('/reports/completion'))
+        return route.fulfill({
+          json: {
+            summary: {
+              totalEnrollments: 9,
+              totalCompleted: 6,
+              totalOverdue: 1,
+              overallCompletionRate: 66.7,
+            },
+            byDepartment: [],
+            byEmployee,
+          },
+        });
+      return route.fulfill({ json: { data: [], unreadCount: 0 } });
+    });
+    await page.goto('/reports');
+    const status = page.getByRole('combobox', {
+      name: 'Lọc theo trạng thái học tập',
+    });
+    const rows = page.locator('tbody tr');
+    await expect(rows).toHaveCount(3);
+    for (const [value, name, result] of [
+      ['OVERDUE', 'An', 'Quá hạn (1/3)'],
+      ['COMPLETED', 'Chi', 'Đã hoàn thành (3/3)'],
+      ['IN_PROGRESS', 'Bình', 'Đang theo học (1/3)'],
+    ]) {
+      await status.selectOption(value);
+      await expect(rows).toHaveCount(1);
+      await expect(rows).toContainText(name);
+      await expect(rows.locator('[data-column="counts"]')).toHaveText(result);
+    }
+    await status.selectOption('');
+    await expect(rows).toHaveCount(3);
+  } finally {
+    await context.close();
+  }
+});
+
 for (const role of ['ADMIN', 'HR', 'TRAINER'] as const) {
   test(`Khung quản trị chung và quyền thao tác của ${role}`, async ({
     browser,
@@ -437,18 +506,42 @@ for (const role of ['ADMIN', 'HR', 'TRAINER'] as const) {
     try {
       const page = await context.newPage();
       await page.route('**/api/v1/**', (route) => {
-        const { pathname } = new URL(route.request().url());
+        const { pathname, searchParams } = new URL(route.request().url());
         if (pathname.endsWith('/auth/me')) return route.fulfill({ json: user });
         if (pathname.endsWith('/learning-paths'))
           return route.fulfill({ json: [] });
         if (pathname.endsWith('/reports/competency-matrix')) {
+          const passed = {
+            skillName: 'API',
+            status: 'PASSED',
+            score: 90,
+            requiredScore: 75,
+          };
+          const gap = {
+            skillName: 'SQL',
+            status: 'GAP',
+            score: 60,
+            requiredScore: 75,
+          };
+          const unrated = {
+            skillName: 'Git',
+            status: 'NOT_ASSESSED',
+            score: null,
+            requiredScore: 75,
+          };
+          const department = searchParams.get('department');
           const employees = Array.from({ length: 18 }, (_, i) => ({
             userId: String(i),
             fullName: 'Nhân sự ' + i,
+            department:
+              i === 17 ? 'Unassigned' : i % 2 ? 'Kinh doanh' : 'Kỹ thuật',
             position: 'JUNIOR',
-            avgScore: 8,
-            competencies: [],
-          }));
+            avgScore: i === 0 ? 75 : i === 1 ? 90 : 0,
+            competencies:
+              i === 0 ? [passed, gap] : i === 1 ? [passed, unrated] : [unrated],
+          })).filter(
+            (employee) => !department || employee.department === department,
+          );
           return route.fulfill({
             json: { data: { employees, skills: ['API', 'SQL', 'Git'] } },
           });
@@ -543,6 +636,37 @@ for (const role of ['ADMIN', 'HR', 'TRAINER'] as const) {
       await expect(matrix.locator('tbody tr')).toHaveCount(1);
       await expect(numbers).toHaveText(['1']);
       await expect(matrix).toContainText('Nhân sự 17');
+      await page.getByRole('searchbox').clear();
+      await page.getByRole('button', { name: 'Lọc', exact: true }).click();
+      const status = page.getByRole('combobox', {
+        name: 'Lọc theo trạng thái năng lực',
+      });
+      await status.selectOption('GAP');
+      await expect(matrix.locator('tbody tr')).toHaveCount(1);
+      await expect(matrix).toContainText('Nhân sự 0');
+      await status.selectOption('PASSED');
+      await expect(matrix.locator('tbody tr')).toHaveCount(1);
+      await expect(matrix).toContainText('Nhân sự 1');
+      await status.selectOption('NOT_ASSESSED');
+      await expect(page.getByText('16 nhân sự', { exact: true })).toBeVisible();
+      await page.getByRole('button', { name: 'Xóa bộ lọc' }).click();
+      await expect(status).toHaveValue('');
+      await expect(page.getByText('18 nhân sự', { exact: true })).toBeVisible();
+      const department = page.getByRole('combobox', {
+        name: 'Lọc theo phòng ban',
+      });
+      await expect(department.locator('option')).toHaveText([
+        'Tất cả phòng ban',
+        'Kinh doanh',
+        'Kỹ thuật',
+      ]);
+      await department.selectOption('Kỹ thuật');
+      await expect(matrix.locator('tbody tr')).toHaveCount(9);
+      await department.selectOption('Kinh doanh');
+      await expect(matrix.locator('tbody tr')).toHaveCount(8);
+      await page.getByRole('button', { name: 'Xóa bộ lọc' }).click();
+      await expect(department).toHaveValue('');
+      await expect(page.getByText('18 nhân sự', { exact: true })).toBeVisible();
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
