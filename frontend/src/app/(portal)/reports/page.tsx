@@ -6,6 +6,7 @@ import { useAuth } from '@/context/auth-context';
 import { useToast } from '@/context/toast-context';
 import { ApiError } from '@/lib/api-client';
 import {
+  ENROLLMENT_STATUS_LABELS,
   POSITION_LABELS,
   POSITION_LEVELS,
   formatPercent,
@@ -16,15 +17,26 @@ import { reportsService } from '@/services/reports.service';
 import type {
   CompletionReportResponse,
   CourseSummary,
+  EnrollmentStatus,
   PositionLevel,
   QuizScoresReportResponse,
 } from '@/types/api.types';
 import { PageHeader, ProgressBar } from '@/components/ui/primitives';
-import { DataTable, FilterBar, TableTabs } from '@/components/ui/data-table';
+import {
+  DataTable,
+  FilterBar,
+  TableTabs,
+  departmentName,
+  useDepartmentFilter,
+} from '@/components/ui/data-table';
 
-function departmentName(value: string) {
-  const name = value?.trim();
-  return name === 'Unassigned' ? '' : name;
+function employeeStatus(
+  row: CompletionReportResponse['byEmployee'][number],
+): EnrollmentStatus {
+  if (row.overdue > 0) return 'OVERDUE';
+  if (row.totalEnrollments > 0 && row.completed === row.totalEnrollments)
+    return 'COMPLETED';
+  return 'IN_PROGRESS';
 }
 
 export default function DetailedReportsPage() {
@@ -33,12 +45,12 @@ export default function DetailedReportsPage() {
 
   const [tab, setTab] = useState<'COMPLETION' | 'QUIZ_SCORES'>('COMPLETION');
   const [courses, setCourses] = useState<CourseSummary[]>([]);
-  const [departments, setDepartments] = useState<string[]>([]);
-  const [department, setDepartment] = useState('');
+  const { department, setDepartment, updateDepartments, departmentSelect } =
+    useDepartmentFilter();
   const [position, setPosition] = useState<PositionLevel | ''>('');
   const [courseId, setCourseId] = useState('');
   const [keyword, setKeyword] = useState('');
-  const [onlyOverdue, setOnlyOverdue] = useState(false);
+  const [status, setStatus] = useState<EnrollmentStatus | ''>('');
 
   const [completion, setCompletion] = useState<CompletionReportResponse | null>(
     null,
@@ -72,19 +84,10 @@ export default function DetailedReportsPage() {
           });
           if (cancelled) return;
           setCompletion(res);
-          // Filtered reports only contain the matching departments.
-          if (!department) {
-            const names = (res.byDepartment ?? [])
-              .map((row) => departmentName(row.department))
-              .filter(Boolean);
-            setDepartments((previous) => {
-              const options =
-                position || courseId ? [...previous, ...names] : names;
-              return [...new Set(options)].sort((a, b) =>
-                a.localeCompare(b, 'vi'),
-              );
-            });
-          }
+          updateDepartments(
+            res.byDepartment ?? [],
+            Boolean(department || position || courseId),
+          );
         } else {
           const res = await reportsService.getQuizScores({
             courseId: courseId || undefined,
@@ -107,13 +110,13 @@ export default function DetailedReportsPage() {
       cancelled = true;
       window.clearTimeout(t);
     };
-  }, [tab, department, position, courseId, showError]);
+  }, [tab, department, position, courseId, showError, updateDepartments]);
 
   const filteredEmployees = useMemo(() => {
     const list = completion?.byEmployee ?? [];
     const q = keyword.trim().toLowerCase();
     return list.filter((r) => {
-      if (onlyOverdue && r.overdue <= 0) return false;
+      if (status && employeeStatus(r) !== status) return false;
       if (!q) return true;
       return (
         r.fullName.toLowerCase().includes(q) ||
@@ -121,7 +124,7 @@ export default function DetailedReportsPage() {
         (r.department ?? '').toLowerCase().includes(q)
       );
     });
-  }, [completion?.byEmployee, keyword, onlyOverdue]);
+  }, [completion?.byEmployee, keyword, status]);
 
   const filteredQuizzes = useMemo(() => {
     const list = quizScores?.quizzes ?? [];
@@ -156,7 +159,7 @@ export default function DetailedReportsPage() {
         onSearch={setKeyword}
         active={
           (tab === 'COMPLETION'
-            ? [courseId, position, department, onlyOverdue]
+            ? [courseId, position, department, status]
             : [courseId]
           ).filter(Boolean).length
         }
@@ -165,7 +168,7 @@ export default function DetailedReportsPage() {
           setCourseId('');
           if (tab === 'COMPLETION') {
             setDepartment('');
-            setOnlyOverdue(false);
+            setStatus('');
             setPosition('');
           }
         }}
@@ -200,28 +203,25 @@ export default function DetailedReportsPage() {
               ))}
             </select>
 
-            <select
-              value={department}
-              onChange={(e) => setDepartment(e.target.value)}
-              aria-label="Lọc theo phòng ban"
-            >
-              <option value="">Tất cả phòng ban</option>
-              {departments.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
+            {departmentSelect}
 
-            <label>
-              <input
-                type="checkbox"
-                checked={onlyOverdue}
-                onChange={(e) => setOnlyOverdue(e.target.checked)}
-                className="accent-[var(--accent)]"
-              />
-              Có quá hạn
-            </label>
+            <select
+              value={status}
+              onChange={(e) =>
+                setStatus(e.target.value as EnrollmentStatus | '')
+              }
+              aria-label="Lọc theo trạng thái học tập"
+              title="Ưu tiên quá hạn. Chỉ tính đã hoàn thành khi hoàn tất tất cả lượt ghi danh."
+            >
+              <option value="">Mọi trạng thái</option>
+              {Object.entries(ENROLLMENT_STATUS_LABELS).map(
+                ([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ),
+              )}
+            </select>
           </>
         )}
       </FilterBar>
@@ -317,7 +317,7 @@ export default function DetailedReportsPage() {
               courseId,
               position,
               department,
-              onlyOverdue,
+              status,
               keyword,
             ])}
             label="Tiến độ hoàn thành"
@@ -362,19 +362,22 @@ export default function DetailedReportsPage() {
                 header: 'Kết quả ghi danh',
                 align: 'center',
                 className: 'whitespace-nowrap',
-                render: (r) => (
-                  <span className="text-xs tabular-nums">
-                    <strong className="font-semibold">
-                      {r.completed}/{r.totalEnrollments}
-                    </strong>{' '}
-                    hoàn thành
-                    {r.overdue > 0 ? (
-                      <span className="ml-1.5 font-medium text-rose-700">
-                        · {r.overdue} quá hạn
-                      </span>
-                    ) : null}
-                  </span>
-                ),
+                render: (r) => {
+                  const state = employeeStatus(r);
+                  const count = {
+                    OVERDUE: r.overdue,
+                    COMPLETED: r.completed,
+                    IN_PROGRESS: r.inProgress,
+                  }[state];
+                  return (
+                    <span
+                      className={`text-xs tabular-nums ${state === 'OVERDUE' ? 'font-medium text-rose-700' : ''}`}
+                    >
+                      {ENROLLMENT_STATUS_LABELS[state]} ({count}/
+                      {r.totalEnrollments})
+                    </span>
+                  );
+                },
               },
               {
                 key: 'avgProgress',
@@ -396,10 +399,10 @@ export default function DetailedReportsPage() {
                 render: (r) => (
                   <span
                     className={`text-xs font-semibold tabular-nums ${
-                      r.completionRate >= 80
-                        ? 'text-emerald-700'
-                        : r.overdue > 0
-                          ? 'text-rose-700'
+                      r.overdue > 0
+                        ? 'text-rose-700'
+                        : r.completionRate >= 80
+                          ? 'text-emerald-700'
                           : 'text-[var(--text-primary)]'
                     }`}
                   >

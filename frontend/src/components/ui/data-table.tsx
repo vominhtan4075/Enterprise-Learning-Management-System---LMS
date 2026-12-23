@@ -12,6 +12,50 @@ import {
 import { ActionMenu } from './action-menu';
 import { Button, EmptyState, Skeleton } from './primitives';
 
+export function departmentName(value: string | null) {
+  const name = value?.trim() ?? '';
+  return name === 'Unassigned' ? '' : name;
+}
+
+export function useDepartmentFilter(onChange?: () => void) {
+  const [department, setDepartment] = React.useState('');
+  const [options, setOptions] = React.useState<string[]>([]);
+  const updateDepartments = React.useCallback(
+    (rows: (string | { department: string | null })[], filtered: boolean) => {
+      // A filtered response must not remove the other choices.
+      const names = rows
+        .map((row) =>
+          departmentName(typeof row === 'string' ? row : row.department),
+        )
+        .filter(Boolean);
+      setOptions((previous) =>
+        [...new Set(filtered ? [...previous, ...names] : names)].sort((a, b) =>
+          a.localeCompare(b, 'vi'),
+        ),
+      );
+    },
+    [],
+  );
+  const departmentSelect = (
+    <select
+      value={department}
+      onChange={(e) => {
+        setDepartment(e.target.value);
+        onChange?.();
+      }}
+      aria-label="Lọc theo phòng ban"
+    >
+      <option value="">Tất cả phòng ban</option>
+      {options.map((name) => (
+        <option key={name} value={name}>
+          {name}
+        </option>
+      ))}
+    </select>
+  );
+  return { department, setDepartment, updateDepartments, departmentSelect };
+}
+
 export function FilterBar({
   search,
   onSearch,
@@ -55,7 +99,7 @@ export function FilterBar({
             aria-expanded={open}
             aria-controls={id}
             onClick={() => setOpen(!open)}
-            className="flex h-10 items-center gap-1.5 rounded border border-[var(--border-default)] bg-white px-3 text-[13px] md:hidden"
+            className="flex h-10 w-22 shrink-0 items-center justify-center gap-1.5 rounded border border-[var(--border-default)] bg-white text-[13px] whitespace-nowrap tabular-nums md:hidden"
           >
             <ListFilter className="size-4" /> Lọc{active ? ` (${active})` : ''}
           </button>
@@ -64,17 +108,16 @@ export function FilterBar({
           </div>
         </>
       )}
-      {(active > 0 || search) && (
-        <button
-          type="button"
-          onClick={onReset}
-          aria-label="Xóa bộ lọc"
-          title="Xóa bộ lọc"
-          className="grid size-10 shrink-0 place-items-center rounded border border-[var(--border-default)] bg-white text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] md:size-8"
-        >
-          <X className="size-4" />
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={onReset}
+        disabled={!active && !search}
+        aria-label="Xóa bộ lọc"
+        title="Xóa bộ lọc"
+        className="grid size-10 shrink-0 place-items-center rounded border border-[var(--border-default)] bg-white text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] disabled:invisible md:size-8"
+      >
+        <X className="size-4" />
+      </button>
     </div>
   );
 }

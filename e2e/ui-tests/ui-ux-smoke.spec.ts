@@ -210,7 +210,7 @@ test('HR chỉ đồng bộ nhân sự và gỡ khóa học sau khi xác nhận 
     email: i + '@example.test',
     employmentStatus: i ? 'ACTIVE' : 'RESIGNED',
     position: 'JUNIOR',
-    department: 'Kỹ thuật',
+    department: i ? 'Kỹ thuật' : 'Kinh doanh',
     startDate: '2026-01-01',
   }));
   const course = { id: 'c1', title: 'An toàn lao động', modules: [] };
@@ -245,8 +245,33 @@ test('HR chỉ đồng bộ nhân sự và gỡ khóa học sau khi xác nhận 
         });
       }
       if (endpoint === 'auth/me') return reply(user);
+      const params = new URL(req.url()).searchParams;
+      const department = params.get('department');
       if (endpoint === 'hrm/employees')
-        return reply({ mockEmployees: employees });
+        return reply({
+          mockEmployees: employees.filter(
+            (e) => !department || e.department === department,
+          ),
+        });
+      if (endpoint === 'hrm/training-status') {
+        const current = Number(params.get('page'));
+        const dept = department || (current === 1 ? 'QA' : 'Marketing');
+        return reply({
+          departments:
+            current === 1 && !department ? ['QA', 'Marketing'] : undefined,
+          page: current,
+          total: department ? 1 : 16,
+          totalPages: department ? 1 : 2,
+          data: [
+            {
+              ...employees[0],
+              userId: 'u1',
+              department: dept,
+              fullName: dept + ' ' + current,
+            },
+          ],
+        });
+      }
       if (endpoint === 'learning-paths/p1')
         return reply({
           id: 'p1',
@@ -267,6 +292,12 @@ test('HR chỉ đồng bộ nhân sự và gỡ khóa học sau khi xác nhận 
     await expect(dialog).toContainText('toàn bộ 2 nhân sự');
     await expect(dialog).toContainText('1 nhân sự đã nghỉ việc');
     await button('Hủy bỏ').click();
+    const department = page.getByRole('combobox', {
+      name: 'Lọc theo phòng ban',
+    });
+    await department.selectOption('Kinh doanh');
+    await expect(page.locator('tbody tr')).toHaveCount(1);
+    await department.selectOption('Kỹ thuật');
     await page.getByLabel('Chọn Bình').check();
     await button('Đồng bộ 1 người đã chọn').click();
     await expect(dialog).toContainText('1 nhân sự đã chọn');
@@ -281,6 +312,21 @@ test('HR chỉ đồng bộ nhân sự và gỡ khóa học sau khi xác nhận 
     expect(writes).toEqual([
       ['POST', 'hrm/sync-users', { employees: [employees[1]] }],
     ]);
+
+    await button('Đối soát kết quả đào tạo').click();
+    await expect(department.locator('option')).toHaveText([
+      'Tất cả phòng ban',
+      'Marketing',
+      'QA',
+    ]);
+    await button('Trang sau').click();
+    await expect(page.getByText('Marketing 2')).toBeVisible();
+    await department.selectOption('Marketing');
+    await expect(page.getByText('Marketing 1')).toBeVisible();
+    await button('Xóa bộ lọc').click();
+    await expect(page.getByText('QA 1')).toBeVisible();
+    await button('Nguồn nhân sự HRM').click();
+    await expect(department).toHaveValue('Kỹ thuật');
 
     await page.goto('/learning-paths/p1');
     const remove = page.getByTitle('Gỡ khỏi lộ trình');
@@ -420,6 +466,75 @@ test('Ghi danh theo chương trình giữ đúng đối tượng khi thêm học
   }
 });
 
+test('Báo cáo chỉ xếp mỗi nhân viên vào một trạng thái học tập', async ({
+  browser,
+}) => {
+  const user = {
+    id: 'hr',
+    role: 'HR',
+    fullName: 'Nhân sự',
+    email: 'hr@example.test',
+  };
+  const context = await createAuthenticatedContext(browser, {
+    user,
+    accessToken: 'mock',
+  });
+  const byEmployee = [
+    { fullName: 'An', completed: 1, inProgress: 1, overdue: 1 },
+    { fullName: 'Bình', completed: 2, inProgress: 1, overdue: 0 },
+    { fullName: 'Chi', completed: 3, inProgress: 0, overdue: 0 },
+  ].map((row, i) => ({
+    ...row,
+    userId: String(i),
+    email: i + '@example.test',
+    position: 'JUNIOR',
+    totalEnrollments: 3,
+    completionRate: (row.completed / 3) * 100,
+    avgProgressPercentage: (row.completed / 3) * 100,
+  }));
+  try {
+    const page = await context.newPage();
+    await page.route('**/api/v1/**', (route) => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname.endsWith('/auth/me')) return route.fulfill({ json: user });
+      if (pathname.endsWith('/reports/completion'))
+        return route.fulfill({
+          json: {
+            summary: {
+              totalEnrollments: 9,
+              totalCompleted: 6,
+              totalOverdue: 1,
+              overallCompletionRate: 66.7,
+            },
+            byDepartment: [],
+            byEmployee,
+          },
+        });
+      return route.fulfill({ json: { data: [], unreadCount: 0 } });
+    });
+    await page.goto('/reports');
+    const status = page.getByRole('combobox', {
+      name: 'Lọc theo trạng thái học tập',
+    });
+    const rows = page.locator('tbody tr');
+    await expect(rows).toHaveCount(3);
+    for (const [value, name, result] of [
+      ['OVERDUE', 'An', 'Quá hạn (1/3)'],
+      ['COMPLETED', 'Chi', 'Đã hoàn thành (3/3)'],
+      ['IN_PROGRESS', 'Bình', 'Đang theo học (1/3)'],
+    ]) {
+      await status.selectOption(value);
+      await expect(rows).toHaveCount(1);
+      await expect(rows).toContainText(name);
+      await expect(rows.locator('[data-column="counts"]')).toHaveText(result);
+    }
+    await status.selectOption('');
+    await expect(rows).toHaveCount(3);
+  } finally {
+    await context.close();
+  }
+});
+
 for (const role of ['ADMIN', 'HR', 'TRAINER'] as const) {
   test(`Khung quản trị chung và quyền thao tác của ${role}`, async ({
     browser,
@@ -437,20 +552,64 @@ for (const role of ['ADMIN', 'HR', 'TRAINER'] as const) {
     try {
       const page = await context.newPage();
       await page.route('**/api/v1/**', (route) => {
-        const { pathname } = new URL(route.request().url());
+        const { pathname, searchParams } = new URL(route.request().url());
         if (pathname.endsWith('/auth/me')) return route.fulfill({ json: user });
         if (pathname.endsWith('/learning-paths'))
           return route.fulfill({ json: [] });
         if (pathname.endsWith('/reports/competency-matrix')) {
+          const passed = {
+            skillName: 'API',
+            status: 'PASSED',
+            score: 90,
+            requiredScore: 75,
+          };
+          const gap = {
+            skillName: 'SQL',
+            status: 'GAP',
+            score: 60,
+            requiredScore: 75,
+          };
+          const unrated = {
+            skillName: 'Git',
+            status: 'NOT_ASSESSED',
+            score: null,
+            requiredScore: 75,
+          };
+          const department = searchParams.get('department');
+          const selected = searchParams.get('position');
+          const positionSummary = [
+            'INTERN',
+            'FRESHER',
+            'JUNIOR',
+            'SENIOR',
+            'LEAD',
+          ].map((position) => ({
+            position,
+            requiredScore: 75,
+            avgProficiencyScore: 80,
+            passedRate: 75,
+            gapSkillCount: !selected || selected === position ? 1234 : 0,
+          }));
           const employees = Array.from({ length: 18 }, (_, i) => ({
             userId: String(i),
             fullName: 'Nhân sự ' + i,
+            department:
+              i === 17 ? 'Unassigned' : i % 2 ? 'Kinh doanh' : 'Kỹ thuật',
             position: 'JUNIOR',
-            avgScore: 8,
-            competencies: [],
-          }));
+            avgScore: i === 0 ? 75 : i === 1 ? 90 : 0,
+            competencies:
+              i === 0 ? [passed, gap] : i === 1 ? [passed, unrated] : [unrated],
+          })).filter(
+            (employee) => !department || employee.department === department,
+          );
           return route.fulfill({
-            json: { data: { employees, skills: ['API', 'SQL', 'Git'] } },
+            json: {
+              data: {
+                employees,
+                positionSummary,
+                skills: ['API', 'SQL', 'Git'],
+              },
+            },
           });
         }
         return route.fulfill({
@@ -536,13 +695,76 @@ for (const role of ['ADMIN', 'HR', 'TRAINER'] as const) {
       const matrix = page.getByRole('table', { name: 'Ma trận năng lực' });
       const numbers = matrix.locator('td[data-column="stt"]');
       await expect(matrix.locator('tbody tr')).toHaveCount(15);
-      await page.getByRole('button', { name: 'Trang sau' }).click();
+      const tabs = page.locator('.staff-summary > button');
+      const controls = page.locator(
+        '.staff-summary > button, .staff-toolbar input, .staff-toolbar button[aria-expanded]',
+      );
+      const controlSizes = () =>
+        controls.evaluateAll((items) =>
+          items.map((control) => {
+            const { x, width, height } = control.getBoundingClientRect();
+            return [x, width, height];
+          }),
+        );
+      await expect(tabs).toHaveCount(5);
+      const initialSizes = await controlSizes();
+      await tabs.first().click();
+      await expect(tabs.last()).toContainText('Thiếu 0');
+      expect(await controlSizes()).toEqual(initialSizes);
+      await tabs.first().click();
+      await expect(tabs.last()).toContainText('Thiếu 1234');
+      // Next.js can cover the next-page button in the bottom right on mobile.
+      await page.getByRole('button', { name: 'Trang sau' }).press('Enter');
       await expect(matrix.locator('tbody tr')).toHaveCount(3);
       await expect(numbers).toHaveText(['16', '17', '18']);
       await page.getByRole('searchbox').fill('Nhân sự 17');
       await expect(matrix.locator('tbody tr')).toHaveCount(1);
+      expect(await controlSizes()).toEqual(initialSizes);
       await expect(numbers).toHaveText(['1']);
       await expect(matrix).toContainText('Nhân sự 17');
+      await page.getByRole('searchbox').clear();
+      await page.getByRole('button', { name: 'Lọc', exact: true }).click();
+      const status = page.getByRole('combobox', {
+        name: 'Lọc theo trạng thái năng lực',
+      });
+      await status.selectOption('GAP');
+      await expect(matrix.locator('tbody tr')).toHaveCount(1);
+      await expect(matrix).toContainText('Nhân sự 0');
+      await status.selectOption('PASSED');
+      await expect(matrix.locator('tbody tr')).toHaveCount(1);
+      await expect(matrix).toContainText('Nhân sự 1');
+      await status.selectOption('NOT_ASSESSED');
+      await expect(page.getByText('16 nhân sự', { exact: true })).toBeVisible();
+      await page.getByRole('button', { name: 'Xóa bộ lọc' }).click();
+      await expect(status).toHaveValue('');
+      await expect(page.getByText('18 nhân sự', { exact: true })).toBeVisible();
+      const department = page.getByRole('combobox', {
+        name: 'Lọc theo phòng ban',
+      });
+      await expect(department.locator('option')).toHaveText([
+        'Tất cả phòng ban',
+        'Kinh doanh',
+        'Kỹ thuật',
+      ]);
+      await department.selectOption('Kỹ thuật');
+      await expect(matrix.locator('tbody tr')).toHaveCount(9);
+      await department.selectOption('Kinh doanh');
+      await expect(matrix.locator('tbody tr')).toHaveCount(8);
+      await status.selectOption('PASSED');
+      await page.getByRole('searchbox').fill('Nhân sự 1');
+      const exportRequest = page.waitForRequest(
+        '**/reports/competency-matrix/export?*',
+      );
+      await page.getByRole('button', { name: /Xuất Excel/ }).click();
+      const exportParams = new URL((await exportRequest).url()).searchParams;
+      expect(Object.fromEntries(exportParams)).toMatchObject({
+        department: 'Kinh doanh',
+        status: 'PASSED',
+        search: 'Nhân sự 1',
+      });
+      await page.getByRole('button', { name: 'Xóa bộ lọc' }).click();
+      await expect(department).toHaveValue('');
+      await expect(page.getByText('18 nhân sự', { exact: true })).toBeVisible();
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,

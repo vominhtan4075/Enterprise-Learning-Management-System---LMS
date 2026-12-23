@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsEnum, IsOptional, IsString } from 'class-validator';
+import { IsEnum, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import type { CompetencyStatus } from '../../competency/competency.constants.js';
 import { PositionLevel } from '../../generated/prisma/enums.js';
 
 export class QueryDashboardDto {
@@ -65,4 +66,19 @@ export class QueryReportsDto {
   )
   @IsEnum(PositionLevel)
   position?: PositionLevel;
+}
+
+const competencyStatuses: CompetencyStatus[] = ['PASSED', 'GAP', 'NOT_ASSESSED'];
+
+export class ExportCompetencyMatrixDto extends QueryReportsDto {
+  @ApiPropertyOptional({ enum: competencyStatuses, description: 'Trạng thái năng lực của nhân sự' })
+  @IsOptional()
+  @IsIn(competencyStatuses)
+  status?: CompetencyStatus;
+
+  @ApiPropertyOptional({ description: 'Tìm theo họ tên hoặc phòng ban' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  search?: string;
 }

@@ -13,7 +13,11 @@ import {
 } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { ReportsService } from './reports.service.js';
-import { QueryDashboardDto, QueryReportsDto } from './dto/report.dto.js';
+import {
+  ExportCompetencyMatrixDto,
+  QueryDashboardDto,
+  QueryReportsDto,
+} from './dto/report.dto.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
@@ -60,7 +64,7 @@ export class ReportsController {
   @ApiResponse({ status: 200, description: 'Luồng tệp Excel (.xlsx)' })
   async exportCompetencyMatrix(
     @CurrentUser() actor: AuthenticatedUser,
-    @Query() query: QueryReportsDto,
+    @Query() query: ExportCompetencyMatrixDto,
     @Res({ passthrough: true }) res: Response,
   ): Promise<StreamableFile> {
     const file = await this.reportsService.exportCompetencyMatrixExcel(
