@@ -165,6 +165,7 @@ export default function LoginPage() {
                       name="password"
                       type={showPassword ? 'text' : 'password'}
                       autoComplete="current-password"
+                      aria-describedby="password-reset-note"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Nhập mật khẩu"
@@ -183,6 +184,14 @@ export default function LoginPage() {
                       )}
                     </button>
                   </div>
+                  <p
+                    id="password-reset-note"
+                    className="mt-2 text-xs text-[#586760]"
+                  >
+                    Quên mật khẩu? Vui lòng liên hệ{' '}
+                    <span className="font-medium text-[#15221c]">phòng IT</span>{' '}
+                    để được hỗ trợ cấp lại.
+                  </p>
                 </div>
 
                 <Button

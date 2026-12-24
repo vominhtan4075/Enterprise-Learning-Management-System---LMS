@@ -1,18 +1,13 @@
 'use client';
 
-import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-} from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   ApiError,
   clearAccessToken,
-  getAccessToken,
+  hasSession,
+  readSession,
+  SESSION_KEY,
   getSessionExpiryMs,
   getStoredUserRaw,
   setAccessToken,
@@ -66,7 +61,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshProfile = useCallback(async (): Promise<AuthUser | null> => {
-    const token = getAccessToken();
+    const token = hasSession();
     if (!token) {
       setUser(null);
       setHasConnectionError(false);
@@ -88,7 +83,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      const token = getAccessToken();
+      const token = hasSession();
       if (!token) {
         setIsLoading(false);
         return;
@@ -137,50 +132,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [router]);
 
-  // Tự động thu hồi phiên ngay khi chạm mốc hết hạn 45 phút (kể cả khi tab đang treo hoặc máy vừa mở lại từ chế độ ngủ)
   useEffect(() => {
     if (!user) return;
+    const sid = readSession()?.id;
+    let timer: number;
 
-    const expireSession = () => {
-      clearAccessToken();
-      setUser(null);
-      router.replace('/login');
-    };
-
-    const expiresAt = getSessionExpiryMs();
-    let expiryTimer: number | undefined;
-
-    if (expiresAt !== null) {
-      const remainingMs = expiresAt - Date.now();
-      if (remainingMs <= 0) {
-        expireSession();
-        return;
+    function checkDeadline() {
+      window.clearTimeout(timer);
+      if (readSession()?.id !== sid || !hasSession()) {
+        window.dispatchEvent(new Event('lms:unauthorized'));
+        return false;
       }
-      expiryTimer = window.setTimeout(expireSession, remainingMs);
+      const expiry = getSessionExpiryMs();
+      if (expiry !== null)
+        timer = window.setTimeout(checkDeadline, Math.max(0, expiry - Date.now()));
+      return true;
     }
-
-    const handleVisibilityOrFocus = () => {
-      if (document.visibilityState === 'visible' && !getAccessToken()) {
-        expireSession();
-      }
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
-    window.addEventListener('focus', handleVisibilityOrFocus);
-
+    function onStorage(event: StorageEvent) {
+      if (event.key === SESSION_KEY) checkDeadline();
+    }
+    function onVisibility() {
+      if (document.visibilityState === 'visible') checkDeadline();
+    }
+    if (!checkDeadline()) return;
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('focus', checkDeadline);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      if (expiryTimer !== undefined) {
-        window.clearTimeout(expiryTimer);
-      }
-      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
-      window.removeEventListener('focus', handleVisibilityOrFocus);
+      window.clearTimeout(timer);
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('focus', checkDeadline);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [user, router]);
+  }, [user]);
 
   const login = useCallback(
     async (email: string, password: string): Promise<AuthUser> => {
       const res = await authService.login(email, password);
-      setAccessToken(res.accessToken);
+      setAccessToken(res.accessToken, res.session);
       persistUser(res.user);
       setHasConnectionError(false);
       return res.user;
@@ -190,7 +179,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(async () => {
     try {
-      if (getAccessToken()) {
+      if (hasSession()) {
         await authService.logout();
       }
     } catch {

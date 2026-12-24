@@ -1,0 +1,63 @@
+.button {
+  --size: 3rem;
+  --inset: 1rem;
+  --bottom: max(var(--learner-nav, 0px), env(safe-area-inset-bottom, 0px));
+  position: fixed;
+  z-index: 30;
+  left: calc(100% - var(--size) - max(var(--inset), env(safe-area-inset-right, 0px)));
+  top: calc(100dvh - var(--size) - var(--bottom) - var(--inset));
+  display: grid;
+  place-items: center;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: var(--accent);
+  color: white;
+  box-shadow: 0 3px 12px #10453533, 0 1px 3px #10453524;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+  transition: left 320ms cubic-bezier(.2,.8,.25,1), top 320ms cubic-bezier(.2,.8,.25,1);
+}
+
+.button[hidden] {
+  display: none;
+}
+
+.button[data-side='left'] {
+  left: max(var(--inset), env(safe-area-inset-left, 0px));
+}
+
+.button[data-controls='true'] {
+  top: calc(100dvh - var(--size) - var(--bottom) - 3.25rem);
+}
+
+/* On desktop the Next.js development badge occupies the bottom left corner. */
+@media (width >= 48rem) {
+  .button[data-dev][data-side='left'] {
+    top: calc(100dvh - var(--size) - 4.25rem);
+  }
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.button:hover {
+  background: var(--accent-hover);
+}
+
+.button[data-dragging='true'] {
+  z-index: 40;
+  cursor: grabbing;
+  box-shadow: 0 8px 20px #10453540;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
+}

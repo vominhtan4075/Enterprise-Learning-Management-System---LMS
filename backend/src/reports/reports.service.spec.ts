@@ -4,7 +4,7 @@ import ExcelJS from 'exceljs';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { ReportsService } from './reports.service.js';
-import { QueryReportsDto } from './dto/report.dto.js';
+import { ExportCompetencyMatrixDto, QueryReportsDto } from './dto/report.dto.js';
 import { PrismaService } from '../prisma.service.js';
 import { RedisService } from '../common/redis/redis.service.js';
 import { CompetencyService } from '../competency/competency.service.js';
@@ -24,7 +24,7 @@ describe('WP11 – ReportsService (Dashboard, Competency Matrix, Completion, Qui
   };
   let competencyServiceMock: {
     getCompetencyMatrix: ReturnType<typeof jest.fn>;
-    aggregateByFivePositions: ReturnType<typeof jest.fn>;
+    aggregateByFivePositions: jest.Mock<CompetencyService['aggregateByFivePositions']>;
   };
 
   const hrUser: AuthenticatedUser = {
@@ -216,7 +216,7 @@ describe('WP11 – ReportsService (Dashboard, Competency Matrix, Completion, Qui
           positionSummary: [],
         },
       } as never),
-      aggregateByFivePositions: jest.fn().mockReturnValue([]),
+      aggregateByFivePositions: jest.fn(CompetencyService.prototype.aggregateByFivePositions),
     };
 
     service = new ReportsService(
@@ -345,28 +345,74 @@ describe('WP11 – ReportsService (Dashboard, Competency Matrix, Completion, Qui
     expect(mixedQuizReport.overallAvgScore).toBe(80);
   });
 
-  it('exportCompetencyMatrixExcel: nên sinh luồng tệp Excel (.xlsx) hợp lệ và không xuất "null%" cho kỹ năng NOT_ASSESSED', async () => {
-    const file = await service.exportCompetencyMatrixExcel(hrUser, {});
+  async function exportWorkbook(actor: AuthenticatedUser, query: ExportCompetencyMatrixDto) {
+    const file = await service.exportCompetencyMatrixExcel(actor, query);
     expect(file).toBeInstanceOf(StreamableFile);
-
-    const chunks: Buffer[] = [];
-    for await (const chunk of file.getStream()) {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-    }
-    const buffer = Buffer.concat(chunks);
-
     const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.load(buffer as unknown as any);
+    await workbook.xlsx.read(file.getStream());
+    return workbook;
+  }
+
+  it('exportCompetencyMatrixExcel: nên sinh luồng tệp Excel (.xlsx) hợp lệ và không xuất "null%" cho kỹ năng NOT_ASSESSED', async () => {
+    const workbook = await exportWorkbook(hrUser, {});
     const sheet = workbook.getWorksheet('Competency Matrix');
     expect(sheet).toBeDefined();
 
     const row2 = sheet!.getRow(2);
     expect(row2.getCell(5).value).toBe('87.5% (PASSED)');
-    expect(row2.getCell(6).value).toBe('Chưa đánh giá (NOT_ASSESSED)');
+    expect(row2.getCell(6).value).toBe('Chưa đánh giá');
 
     const row3 = sheet!.getRow(3);
-    expect(row3.getCell(5).value).toBe('Chưa đánh giá (NOT_ASSESSED)');
-    expect(row3.getCell(6).value).toBe('Chưa đánh giá (NOT_ASSESSED)');
+    expect(row3.getCell(5).value).toBe('Chưa đánh giá');
+    expect(row3.getCell(6).value).toBe('Chưa đánh giá');
+  });
+
+  it('Excel lọc từng nhân sự theo trạng thái và từ khóa, tính lại tổng hợp trên cùng tập dữ liệu', async () => {
+    const passed = { skillName: 'API', status: 'PASSED', score: 90 };
+    const gap = { skillName: 'SQL', status: 'GAP', score: 50 };
+    const unrated = { skillName: 'SQL', status: 'NOT_ASSESSED', score: null };
+    const employees = [
+      { fullName: 'An', competencies: [passed, gap] },
+      { fullName: 'Bình', competencies: [passed, unrated] },
+      { fullName: 'Chi', competencies: [unrated] },
+      { fullName: 'Dũng', competencies: [gap] },
+    ].map((row) => ({ ...row, department: 'Kỹ thuật', position: 'FRESHER', avgScore: 70 }));
+    competencyServiceMock.getCompetencyMatrix.mockResolvedValue({
+      data: { skills: ['API', 'SQL'], employees, positionSummary: [] },
+    } as never);
+
+    const cases: [ExportCompetencyMatrixDto, string[]][] = [
+      [{ status: 'GAP' }, ['An', 'Dũng']],
+      [{ status: 'PASSED' }, ['Bình']],
+      [{ status: 'NOT_ASSESSED' }, ['Chi']],
+      [{ status: 'GAP', search: ' DŨNG ' }, ['Dũng']],
+      [{ search: 'kỹ THUẬT' }, ['An', 'Bình', 'Chi', 'Dũng']],
+      [{ status: 'GAP', search: 'Bình' }, []],
+    ];
+    for (const [filters, expected] of cases) {
+      const workbook = await exportWorkbook(hrUser, filters);
+      const matrix = workbook.getWorksheet('Competency Matrix')!;
+      expect(matrix.getColumn(1).values.slice(2)).toEqual(expected);
+      const summary = workbook.getWorksheet('Position Summary')!;
+      const totals = summary.getColumn(3).values.slice(2).map(Number);
+      expect(totals.reduce((sum, n) => sum + n, 0)).toBe(expected.length);
+    }
+  });
+
+  it('Excel giữ giới hạn lớp của giảng viên khi áp dụng bộ lọc', async () => {
+    prismaMock.courseEnrollment.findMany.mockResolvedValueOnce([{ userId: 'emp-1' }]);
+    const workbook = await exportWorkbook(trainerUser, { status: 'NOT_ASSESSED' });
+    expect(workbook.getWorksheet('Competency Matrix')!.rowCount).toBe(1);
+  });
+
+  it('API xuất ma trận chấp nhận các bộ lọc kết hợp và từ chối trạng thái lạ', async () => {
+    const dto = plainToInstance(ExportCompetencyMatrixDto, {
+      department: 'QA', position: 'junior', learningPathId: 'p1', status: 'GAP', search: 'An',
+    });
+    expect(await validate(dto, { whitelist: true, forbidNonWhitelisted: true })).toHaveLength(0);
+    expect(dto.position).toBe(PositionLevel.JUNIOR);
+    const invalid = plainToInstance(ExportCompetencyMatrixDto, { status: 'UNKNOWN' });
+    expect(await validate(invalid)).toHaveLength(1);
   });
 
   it('getDashboard: hỗ trợ lọc from/to, trả stats/scoreDistribution/courseCompletion/activities và chặn khoảng ngày không hợp lệ', async () => {

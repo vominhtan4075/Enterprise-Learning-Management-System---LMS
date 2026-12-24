@@ -4,6 +4,7 @@ import React, { useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { RefreshCw, ShieldAlert, WifiOff } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
+import { LearnerDataProvider } from '@/context/learner-data';
 import { canAccessRoute } from '@/lib/rbac';
 import { AppShell } from '@/components/layout/app-shell';
 import { Button, EmptyState } from '@/components/ui/primitives';
@@ -69,7 +70,9 @@ export default function PortalProtectedLayout({
         />
       )}
       {permitted ? (
-        children
+        <LearnerDataProvider key={`${user.id}:${user.role}`}>
+          {children}
+        </LearnerDataProvider>
       ) : (
         <EmptyState
           icon={<ShieldAlert className="h-5 w-5" strokeWidth={1.75} />}

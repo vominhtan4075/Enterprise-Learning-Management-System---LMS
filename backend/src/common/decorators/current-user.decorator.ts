@@ -11,6 +11,7 @@ export interface AuthenticatedUser {
   mustChangePassword: boolean;
   tokenVersion: number;
   jti?: string;
+  sid?: string;
 }
 
 export const CurrentUser = createParamDecorator(

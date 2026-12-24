@@ -1,0 +1,32 @@
+.path,
+.course {
+  background-size: cover;
+  overflow: hidden;
+}
+
+.path::before,
+.course::before {
+  content: '';
+  display: block;
+  height: 100%;
+}
+
+.path {
+  background-image: linear-gradient(115deg, #497f9f, #82b6ca 65%, #5f9ebf);
+}
+
+.path::before {
+  background-image:
+    repeating-linear-gradient(90deg, #154f790f 0 8px, #ffffff14 8px 16px, transparent 16px 24px),
+    repeating-linear-gradient(0deg, #ffffff17 0 8px, #16486e12 8px 16px, transparent 16px 24px);
+}
+
+.course {
+  background-image: linear-gradient(115deg, #267666, #71b59c 65%, #4a9980);
+}
+
+.course::before {
+  background-image:
+    repeating-linear-gradient(45deg, #143d300e 0 16px, #ffffff1f 16px 32px, transparent 32px 48px),
+    repeating-linear-gradient(-45deg, #ffffff1c 0 16px, #16483910 16px 32px, transparent 32px 48px);
+}

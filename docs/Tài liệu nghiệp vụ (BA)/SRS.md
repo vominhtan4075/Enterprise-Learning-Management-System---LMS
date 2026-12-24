@@ -4,11 +4,11 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.0 — bản cơ sở theo hiện trạng repository |
-| Ngày lập | 10/12/2026 (Cập nhật đồng bộ mã nguồn: 15/12/2026 @ `924c455`, PR #68) |
+| Phiên bản | 1.2 — bản cơ sở đồng bộ hiện trạng repository |
+| Ngày lập | 10/12/2026 (Cập nhật đồng bộ mã nguồn: 22/12/2026 @ `ed81414`, sau PR #84–#88) |
 | Mã dự án | DT02 |
-| Trạng thái | Bản nháp cần chủ sở hữu nghiệp vụ xác nhận các điểm mở |
-| Căn cứ | Mã nguồn frontend/backend, Prisma schema, API guide, README, E2E tests và tài liệu dự án trong `doc/` |
+| Trạng thái | Bản cập nhật theo mã nguồn hiện hành; các điểm mở tại Mục 9 cần PO xác nhận |
+| Căn cứ | Mã nguồn frontend/backend, Prisma schema (22 bảng), `backend/guideAPI.md`, CI/CD workflows, 210 unit tests và E2E Playwright (19 API + 5 bộ UI) |
 
 ## 1. Giới thiệu
 
@@ -24,9 +24,10 @@ Hệ thống cung cấp cổng web và REST API để:
 - Tạo khóa học, học phần, bài học và bài kiểm tra trắc nghiệm.
 - Tạo lộ trình học tập, giao khóa học/lộ trình và theo dõi tiến độ.
 - Chấm điểm bài kiểm tra, đề xuất bài học cần ôn tập và tổng hợp năng lực.
+- Hỗ trợ hỏi đáp học liệu qua trợ lý **AI Tutor (RAG + `pgvector` + Gemini)** dành cho học viên trong phạm vi nội dung đã mở khóa (PR #64–#66).
 - Cung cấp thông báo, báo cáo, dashboard và tích hợp HRM dạng mô phỏng.
 
-Phạm vi hiện tại không chứng minh có tích hợp với một HRM sản xuất thực tế, hệ thống thanh toán, lớp học trực tuyến đồng bộ hoặc ứng dụng di động riêng.
+Phạm vi hiện tại không chứng minh có tích hợp với một HRM sản xuất thực tế, hệ thống thanh toán, lớp học trực tuyến đồng bộ hoặc ứng dụng di động riêng (ứng dụng web hỗ trợ giao diện responsive mobile với Bottom Navigation Bar cho học viên từ PR #74 & #77).
 
 Các tài liệu đầu vào đặt mục tiêu dữ liệu MVP tối thiểu là 20 khóa học, 100 tài khoản, 200 câu hỏi và 5 lộ trình. Seed hiện kiểm tra 100 người dùng, 20 khóa học, 5 lộ trình và 230 câu hỏi; đây là tiêu chí dữ liệu seed, chưa phải bằng chứng về chất lượng nội dung triển khai hay năng lực tải. Về dạng câu hỏi, **MVP v1.0 đã chốt chỉ hỗ trợ trắc nghiệm 1 đáp án đúng (MCQ từ 2–6 lựa chọn A–F)**; câu tự luận ngắn chuyển sang Phase 2 (`DEC-QUIZ-01`).
 
@@ -42,12 +43,13 @@ Các tài liệu đầu vào đặt mục tiêu dữ liệu MVP tối thiểu l�
 | RBAC | Kiểm soát truy cập dựa trên vai trò |
 | HRM | Hệ thống quản lý nhân sự; trong repository hiện tại là nguồn dữ liệu mô phỏng |
 | Ma trận năng lực | Tổng hợp kết quả đánh giá kỹ năng theo nhân viên và cấp bậc |
+| AI Tutor (RAG) | Trợ lý hỏi đáp học liệu sử dụng tìm kiếm vector (`pgvector(768)` trên `document_chunks`) kết hợp Gemini AI, chỉ trả lời từ nội dung đã mở khóa kèm trích dẫn nguồn |
 
 ## 2. Mô tả tổng thể
 
 ### 2.1 Bối cảnh hệ thống
 
-Hệ thống là ứng dụng web gồm frontend Next.js, backend REST API NestJS, cơ sở dữ liệu PostgreSQL và Redis. API được đặt dưới tiền tố `/api/v1`; tài liệu tương tác Swagger được cấu hình tại `/api/docs`. Docker Compose cung cấp môi trường chạy ứng dụng và Nginx reverse proxy cho cấu hình staging.
+Hệ thống là ứng dụng web gồm frontend Next.js (App Router, 20 routes gồm `/audit-logs`), backend REST API NestJS (82 endpoints / 16 controllers), cơ sở dữ liệu PostgreSQL (kèm extension `pgvector`, 22 bảng — xem [ERD.md](./ERD.md)) và Redis. API được đặt dưới tiền tố `/api/v1`; tài liệu tương tác Swagger được cấu hình tại `/api/docs`. Docker Compose cung cấp môi trường chạy ứng dụng cục bộ, đồng thời luồng CD tự động triển khai Staging lên Azure VM qua Nginx reverse proxy có kiểm tra HTTPS redirect và Swagger (PR #75, #76).
 
 ### 2.2 Nhóm người dùng
 
@@ -60,11 +62,12 @@ Hệ thống là ứng dụng web gồm frontend Next.js, backend REST API NestJ
 
 ### 2.3 Môi trường và giới hạn
 
-- Frontend: Next.js, chạy trên trình duyệt web hiện đại.
-- Backend: Node.js/NestJS; dữ liệu chính lưu ở PostgreSQL; Redis được sử dụng cho cache.
+- Frontend: Next.js, chạy trên trình duyệt web hiện đại (Desktop & Mobile responsive; lưu phiên JWT trong `sessionStorage`, giữ phiên kèm banner mất kết nối khi Backend `502`/offline — PR #71).
+- Backend: Node.js/NestJS; dữ liệu chính lưu ở PostgreSQL (`pgvector` 768 chiều cho AI Tutor, `auth_sessions` cho phiên 8 giờ, `user_audit_logs` cho nhật ký quản trị); Redis được sử dụng cho cache, khóa đăng nhập sai và giới hạn AI Tutor; JWT Access Token hết hạn theo `JWT_EXPIRES_IN=45m` và tự cấp lại qua HttpOnly cookie `lms_refresh` trong khung phiên cố định 8 giờ từ lúc đăng nhập (PR #84).
 - Nội dung bài học hỗ trợ VIDEO, PDF và MARKDOWN. PDF được stream qua API.
 - File PDF tải lên tối đa 20 MB.
-- Bộ dữ liệu seed và tài khoản demo phục vụ phát triển/kiểm thử, không phải dữ liệu sản xuất.
+- Dịch vụ AI Tutor (RAG) phụ thuộc cấu hình `GEMINI_API_KEY`; khi chưa cấu hình hoặc gián đoạn, API trả `503` mà không làm ảnh hưởng luồng học chính.
+- Bộ dữ liệu seed và tài khoản demo phục vụ phát triển/kiểm thử, không phải dữ liệu sản xuất (trang `/login` không tự điền sẵn mật khẩu demo — PR #71).
 
 ### 2.4 Giả định và phụ thuộc
 
@@ -82,12 +85,13 @@ Mức ưu tiên: **Cao** = thiết yếu cho luồng LMS; **Trung bình** = hỗ
 
 | ID | Yêu cầu | Vai trò | Ưu tiên |
 |---|---|---|---|
-| FR-001 | Hệ thống phải cho phép người dùng đăng nhập bằng email và mật khẩu, cấp JWT khi thông tin hợp lệ và cung cấp hồ sơ cùng vai trò hiện tại. | Tất cả | Cao |
-| FR-002 | Hệ thống phải cho phép người dùng xem/cập nhật tên hiển thị, đổi mật khẩu và đăng xuất. | Tất cả | Cao |
-| FR-003 | Khi tài khoản yêu cầu đổi mật khẩu lần đầu, hệ thống phải giới hạn truy cập cho đến khi đổi mật khẩu thành công. | Tất cả | Cao |
-| FR-004 | ADMIN phải có thể tạo, xem, cập nhật, phân vai, khóa/mở khóa và xóa mềm tài khoản. Hệ thống phải ngăn tự khóa/tự hạ quyền và thao tác làm mất ADMIN cuối cùng theo các ràng buộc hiện hành. | ADMIN | Cao |
-| FR-005 | Danh sách người dùng phải hỗ trợ tìm kiếm, lọc và phân trang; TRAINER chỉ được xem thông tin học viên rút gọn theo phạm vi API. | ADMIN, HR, TRAINER | Trung bình |
+| FR-001 | Hệ thống phải cho phép người dùng đăng nhập bằng email và mật khẩu, tạo phiên đăng nhập (`auth_sessions`) hạn cố định **8 giờ**, cấp JWT Access Token (`JWT_EXPIRES_IN=45m`) kèm HttpOnly/Secure/SameSite=Strict cookie `lms_refresh` để tự động làm mới token (`POST /api/v1/auth/refresh`, xoay vòng 1 lần) mà không gián đoạn thao tác; không tự điền sẵn mật khẩu demo trên màn hình đăng nhập. | Tất cả | Cao |
+| FR-002 | Hệ thống phải cho phép người dùng xem/cập nhật tên hiển thị, đổi mật khẩu (thu hồi toàn bộ phiên trên mọi trình duyệt) và đăng xuất (thu hồi riêng phiên trình duyệt hiện tại, không phụ thuộc Redis). | Tất cả | Cao |
+| FR-003 | Khi tài khoản yêu cầu đổi mật khẩu lần đầu, hệ thống phải giới hạn truy cập cho đến khi đổi mật khẩu thành công; trang `/change-password` bắt buộc có auth guard (chưa đăng nhập tự chuyển về `/login`). | Tất cả | Cao |
+| FR-004 | ADMIN phải có thể tạo, xem, cập nhật, phân vai, khóa/mở khóa và xóa mềm tài khoản (có hộp thoại xác nhận cho thao tác đổi vai trò, khóa/mở khóa và xóa). Hệ thống phải ngăn tự khóa/tự hạ quyền và thao tác làm mất ADMIN cuối cùng theo các ràng buộc hiện hành. | ADMIN | Cao |
+| FR-005 | Danh sách người dùng phải hỗ trợ tìm kiếm, lọc, phân trang và chọn số dòng/trang (`10/15/25/50`); TRAINER chỉ được xem thông tin học viên rút gọn theo phạm vi API. | ADMIN, HR, TRAINER | Trung bình |
 | FR-006 | Hệ thống phải kiểm tra quyền ở backend cho từng thao tác; giao diện chỉ hiển thị các mục phù hợp nhưng không thay thế kiểm tra quyền phía server. | Tất cả | Cao |
+| FR-007 | Hệ thống phải tự động ghi nhận nhật ký quản trị tài khoản bất biến (`user_audit_logs`) trong cùng giao dịch cho mọi thao tác `CREATE`, `PROFILE_UPDATE`, `ROLE_CHANGE`, `LOCK`, `UNLOCK`, `DELETE` (không lưu mật khẩu/mã băm) và cung cấp màn hình `/audit-logs` (`GET /api/v1/users/audit-logs`) cho `ADMIN` tìm kiếm, lọc theo hành động và khoảng ngày theo giờ Việt Nam. | ADMIN | Cao |
 
 ### 3.2 Quản lý nội dung đào tạo
 
@@ -127,11 +131,11 @@ Mức ưu tiên: **Cao** = thiết yếu cho luồng LMS; **Trung bình** = hỗ
 | ID | Yêu cầu | Vai trò | Ưu tiên |
 |---|---|---|---|
 | FR-040 | TRAINER (trong phạm vi khóa sở hữu) và ADMIN phải tạo/cấu hình quiz gắn với học phần, đặt điểm đạt, thời gian làm bài, số lượt tối đa và trạng thái xuất bản. | TRAINER, ADMIN | Cao |
-| FR-041 | Người biên soạn phải quản lý câu hỏi trắc nghiệm 1 đáp án đúng (MCQ) gồm nội dung, 2–6 phương án (`A–F`), đáp án đúng và giải thích (nhãn kỹ năng đánh giá kế thừa từ `Course.skillName`); hỗ trợ nhập câu hỏi từ Excel theo mẫu (`append`/`replace`). | TRAINER, ADMIN | Cao |
+| FR-041 | Người biên soạn phải quản lý câu hỏi trắc nghiệm 1 đáp án đúng (MCQ) gồm nội dung, 2–6 phương án (`A–F`), đáp án đúng và giải thích (nhãn kỹ năng đánh giá kế thừa từ `Course.skillName`); thứ tự câu hỏi được cố định theo khóa UUID v7 (PR #70 `ST-01`); hỗ trợ nhập câu hỏi từ Excel theo mẫu (`append`/`replace`). | TRAINER, ADMIN | Cao |
 | FR-042 | Học viên được phép làm bài phải xem câu hỏi và lựa chọn nhưng không được nhận đáp án đúng hoặc lời giải trước khi nộp. | EMPLOYEE | Cao |
-| FR-043 | Hệ thống phải chấm điểm, xác định đạt/không đạt, ghi lại lượt thi và số lượt còn lại; không cho nộp vượt quá số lượt tối đa. | EMPLOYEE | Cao |
+| FR-043 | Hệ thống phải chấm điểm theo ngưỡng đạt động cấu hình trên từng đề (`quiz.passingScore`, PR #70 `CF-03`), xác định đạt/không đạt, ghi lại lượt thi và số lượt còn lại; không cho nộp vượt quá số lượt tối đa. | EMPLOYEE | Cao |
 | FR-044 | Nếu cấu hình thời gian làm bài (`timeLimitMin`), hệ thống phải khởi tạo/khôi phục phiên làm bài phía server (`POST /quizzes/:id/start`), hiển thị đồng hồ đếm ngược, giữ đáp án/timer khi tải lại trang (F5) và tự nộp khi hết giờ. | EMPLOYEE | Cao |
-| FR-045 | Khi học viên không đạt, hệ thống phải cung cấp gợi ý bài học liên quan để ôn tập; khi đạt, kết quả phải được dùng cập nhật tiến độ và dữ liệu năng lực. | EMPLOYEE, hệ thống | Cao |
+| FR-045 | Khi học viên không đạt (điểm dưới `quiz.passingScore`), hệ thống phải cung cấp gợi ý bài học liên quan để ôn tập; khi đạt, kết quả phải được dùng cập nhật tiến độ (mở khóa theo `unlock-engine`) và dữ liệu năng lực (`overallAvgScore` chuẩn hóa tại PR #70 `CF-02`). | EMPLOYEE, hệ thống | Cao |
 
 ### 3.6 Thông báo
 
@@ -157,17 +161,22 @@ Mức ưu tiên: **Cao** = thiết yếu cho luồng LMS; **Trung bình** = hỗ
 |---|---|---|---|
 | FR-070 | Hệ thống hiện tại phải cung cấp API dữ liệu nhân sự mô phỏng và chức năng đồng bộ hồ sơ nhân viên vào LMS; đồng bộ phải phân loại tạo mới, cập nhật, thay đổi cấp bậc, vô hiệu hóa, bỏ qua và lỗi. | Tích hợp HRM | Trung bình |
 | FR-071 | HR/ADMIN phải xem nhật ký đồng bộ và trạng thái đào tạo tổng hợp của nhân viên. | HR, ADMIN | Trung bình |
-| FR-080 | *(PR #64–#66)* EMPLOYEE có thể hỏi đáp trợ lý AI Tutor (RAG + pgvector + Gemini) trong phạm vi học liệu đã được giao và mở khóa, kèm trích dẫn nguồn bài học và giới hạn tần suất (15 câu/60 giây/userId). | EMPLOYEE | Trung bình |
-| FR-081 | *(PR #64–#66)* EMPLOYEE có thể xem danh sách, lịch sử tin nhắn và xóa các phiên hội thoại AI của chính mình. | EMPLOYEE | Thấp |
-| FR-082 | *(PR #64–#66)* TRAINER/ADMIN có thể lập chỉ mục vector lại cho bài học; ADMIN có thể tái lập chỉ mục toàn hệ thống. | TRAINER, ADMIN | Thấp |
+
+### 3.9 Trợ lý học tập AI Tutor (RAG)
+
+| ID | Yêu cầu | Vai trò | Ưu tiên |
+|---|---|---|---|
+| FR-080 | *(PR #64–#66, #82)* EMPLOYEE có thể kiểm tra trạng thái AI theo phạm vi (`GET /ai/status?courseId=&lessonId=` trả `state` & `ready`) và hỏi đáp trợ lý AI Tutor (`POST /ai/chat`, RAG + `pgvector` + Gemini mặc định `gemini-3.5-flash-lite`) trong phạm vi học liệu đã được giao và mở khóa, kèm xác minh trích dẫn `[Nguồn X]`, cô lập phạm vi phiên và giới hạn tần suất sliding-window trên Redis (15 câu/60 giây/`userId`). | EMPLOYEE | Trung bình |
+| FR-081 | *(PR #64–#66)* EMPLOYEE có thể xem danh sách, chi tiết lịch sử tin nhắn và xóa mềm các phiên hội thoại AI của chính mình (`GET/DELETE /ai/sessions`). | EMPLOYEE | Thấp |
+| FR-082 | *(PR #64–#66)* TRAINER (chủ khóa) và ADMIN có thể lập chỉ mục vector lại cho một bài học (`POST /ai/index/lesson/:lessonId`); ADMIN có thể tái lập chỉ mục toàn hệ thống (`POST /ai/index/rebuild`). | TRAINER, ADMIN | Thấp |
 
 ## 4. Quy tắc nghiệp vụ
 
 | ID | Quy tắc |
 |---|---|
-| BR-01 | Điểm đạt quiz mặc định là 70%; cấu hình trực tiếp trên từng đề trong khoảng 70–100% (`QUIZ_PASS_MIN` đã gỡ khỏi `env.validation.ts`). Học viên được phép thi lại cải thiện `bestScore` miễn còn lượt (`DEC-QUIZ-02`). |
-| BR-02 | Hệ thống có cơ chế mở khóa tuần tự và trả lỗi `BR02_LOCK_CONSTRAINT` khi học viên truy cập nội dung hoặc quiz bị khóa. Giá trị `STRICT_LESSON_ORDER` hiện có thể cấu hình; cần xác nhận cách bật trong từng môi trường. |
-| BR-03 | Khi học viên không đạt, tầng API trả gợi ý bài học theo `relatedLessonId` của câu sai (fallback bài đầu module), còn tầng UI lớp học hiển thị danh sách bài giảng của học phần vừa trượt để ôn tập nhanh (`DEC-QUIZ-04`). |
+| BR-01 | Điểm đạt quiz mặc định là 70%; cấu hình trực tiếp trên từng đề trong khoảng 70–100% và áp dụng động trong chấm điểm, `unlock-engine` và gợi ý ôn tập (PR #70 `CF-03`). Học viên được phép thi lại cải thiện `bestScore` miễn còn lượt (`DEC-QUIZ-02`); thứ tự câu hỏi cố định bằng UUID v7 (PR #70 `ST-01`). |
+| BR-02 | Hệ thống có cơ chế mở khóa tuần tự và trả lỗi `BR02_LOCK_CONSTRAINT` khi học viên truy cập nội dung, quiz hoặc hỏi AI Tutor về bài bị khóa. Giá trị `STRICT_LESSON_ORDER` hiện có thể cấu hình; cần xác nhận cách bật trong từng môi trường. |
+| BR-03 | Khi học viên không đạt (điểm thấp hơn `quiz.passingScore`), tầng API trả gợi ý bài học theo `relatedLessonId` của câu sai (fallback bài đầu module), còn tầng UI lớp học hiển thị danh sách bài giảng của học phần vừa trượt để ôn tập nhanh (`DEC-QUIZ-04`, PR #70 & #77). |
 | BR-04 | Số lượt thi bị giới hạn bởi `maxAttempts`; giá trị mặc định trong schema là 3 (cấu hình 1–20). |
 | BR-05 | Ngưỡng năng lực theo vị trí được tài liệu hóa: INTERN 60%, FRESHER 70%, JUNIOR 75%, SENIOR 85%, LEAD 90%. Lưu ý: Ma trận năng lực tính theo `bestScore` của học viên, còn Báo cáo điểm Quiz tính theo lượt thi (`Attempt-based`). |
 | BR-06 | Trạng thái ghi danh gồm IN_PROGRESS, COMPLETED và OVERDUE. |
@@ -175,17 +184,19 @@ Mức ưu tiên: **Cao** = thiết yếu cho luồng LMS; **Trung bình** = hỗ
 | BR-08 | Nội dung học liệu hỗ trợ VIDEO, PDF và MARKDOWN; upload PDF giới hạn 20 MB và backend kiểm tra định dạng PDF. |
 | BR-09 | API dùng JWT và RBAC; backend áp dụng giới hạn tốc độ toàn cục cấu hình 200 yêu cầu mỗi 60 giây. |
 | BR-10 | Cấp bậc, vai trò và nguồn ghi danh được giới hạn bởi các enum tương ứng trong dữ liệu. |
+| BR-11 | *(AI Tutor RAG — PR #64–#66, #82)* Chỉ `EMPLOYEE` được phép gọi `/ai/chat`, `/ai/status`, `/ai/sessions`; bắt buộc kiểm tra `NOT_ENROLLED` (`403`) và `BR02_LOCK_CONSTRAINT` (`422`) trước khi truy vấn `pgvector`; xác minh lại quyền truy cập mọi `lessonId` trong lịch sử `citations` (`403 AUTH_FORBIDDEN` nếu không còn quyền) và xác minh trích dẫn `[Nguồn X]` trước khi trả lời; giới hạn 15 câu hỏi / 60 giây / `userId` qua Redis Lua script (`429 AI_RATE_LIMIT_EXCEEDED`, hoặc `503 AI_SERVICE_UNAVAILABLE` khi Redis gián đoạn). |
 
 ## 5. Yêu cầu giao diện và giao tiếp
 
 ### 5.1 Giao diện người dùng
 
-Các khu vực chức năng hiện diện trong frontend gồm đăng nhập/đổi mật khẩu, dashboard, học tập của tôi, khóa học, builder khóa học, quiz, lộ trình, ghi danh, tiến độ, thông báo, hồ sơ, báo cáo, ma trận năng lực, HRM và quản trị người dùng.
+Các khu vực chức năng hiện diện trong frontend (20 routes) gồm đăng nhập/đổi mật khẩu, dashboard, học tập của tôi, khóa học & AI Tutor Drawer, builder khóa học, quiz, lộ trình, ghi danh, tiến độ, thông báo, hồ sơ, báo cáo, ma trận năng lực, HRM, quản trị người dùng và nhật ký quản trị (`/audit-logs`).
 
 Giao diện cần:
 
-- Ẩn/hiện điều hướng theo vai trò và chuyển người dùng chưa xác thực đến đăng nhập.
-- Hiển thị trạng thái tải, lỗi, dữ liệu rỗng và thông báo kết quả thao tác.
+- Ẩn/hiện điều hướng theo vai trò (Employee dùng Top Header trên desktop và Bottom Navigation Bar cố định dưới đáy trên mobile kèm biến `--learner-nav` cho Toast/Sticky Bar và nút tròn nổi kéo-thả đổi góc `AiTutorButton` từ PR #74, #77, #82; Staff dùng Sidebar thu gọn / Mobile Drawer) và chuyển người dùng chưa xác thực đến đăng nhập.
+- Dashboard học viên hiển thị Hero Card có vòng tiến độ SVG, thẻ Hạn sắp tới / Hạn cần xử lý và danh sách Khóa học của tôi kèm ảnh bìa tối ưu (PR #74, #81); phòng học Classroom có breadcrumbs, trình xem học liệu và thông tin quiz + gợi ý ôn tập tối ưu mobile (PR #77, #81).
+- Hiển thị trạng thái tải (`Skeleton`), lỗi (kèm banner mất kết nối Backend giữ nguyên phiên khi `502`/offline — PR #71), dữ liệu rỗng (`EmptyState`) và thông báo kết quả thao tác (`Toast`).
 - Không hiển thị đáp án đúng/lời giải quiz cho học viên trước khi nộp.
 - Phản ánh trạng thái khóa/mở khóa, hoàn thành, quá hạn và số lượt thi.
 
@@ -202,7 +213,7 @@ Giao diện cần:
 
 - Danh sách phân trang theo cấu trúc `{ data, total, page, limit, totalPages }`, trừ các ngoại lệ được mô tả trong API guide.
 - Lỗi API có `statusCode`, `message`, `errorCode`, `timestamp`, `path`, `method` và `requestId`; `details` có thể xuất hiện.
-- Mã lỗi quan trọng gồm `AUTH_UNAUTHORIZED`, `AUTH_MUST_CHANGE_PASSWORD`, `AUTH_FORBIDDEN`, `NOT_ENROLLED`, `BR02_LOCK_CONSTRAINT`, `QUIZ_MAX_ATTEMPTS_REACHED`, `PATH_IN_USE` và `PATH_STRUCTURE_INVALID`.
+- Mã lỗi quan trọng gồm `AUTH_UNAUTHORIZED`, `AUTH_MUST_CHANGE_PASSWORD`, `AUTH_FORBIDDEN`, `NOT_ENROLLED`, `BR02_LOCK_CONSTRAINT`, `QUIZ_MAX_ATTEMPTS_REACHED`, `PATH_IN_USE`, `PATH_STRUCTURE_INVALID`, `AI_RATE_LIMIT_EXCEEDED` và `AI_SERVICE_UNAVAILABLE`.
 
 ## 6. Yêu cầu phi chức năng
 
@@ -216,8 +227,8 @@ Giao diện cần:
 | NFR-006 — Khả năng quan sát | Backend phải ghi log có request ID; healthcheck báo trạng thái kết nối PostgreSQL/Redis. |
 | NFR-007 — Khả năng tương thích API | API phải trả lỗi có cấu trúc và hỗ trợ phân trang/lọc cho các danh sách lớn theo hợp đồng hiện hành. |
 | NFR-008 — Giới hạn tải tệp | Tệp PDF tải lên không vượt quá 20 MB và phải được xác minh định dạng ở backend. |
-| NFR-009 — Kiểm thử | CI hiện chạy lint/build frontend, lint/build/unit test backend, migration/seed và E2E hồi quy với PostgreSQL/Redis. |
-| NFR-010 — Triển khai | Hệ thống phải có thể chạy bằng Docker Compose; staging định tuyến frontend/API qua Nginx reverse proxy. |
+| NFR-009 — Kiểm thử | CI hiện chạy lint/build frontend, lint/build/unit test backend (**210/210 unit tests pass** trên 17 suites sau PR #87), migration/seed và E2E hồi quy Playwright (**19/19 API E2E**) với PostgreSQL/Redis; ngoài ra có bộ Playwright UI/UX E2E (`npm --prefix e2e run test:ui-smoke`, **5 file spec**: `ui-ux-smoke`, `admin-users`, `audit-logs`, `ai-tutor`, `session`). |
+| NFR-010 — Triển khai | Hệ thống chạy bằng Docker Compose; Staging định tuyến frontend/API qua Nginx reverse proxy và có luồng CD tự động triển khai lên Azure VM kèm kiểm tra HTTPS redirect, `/nginx-health` và Swagger (PR #68, #75, #76). |
 | NFR-011 — Hiệu năng và độ sẵn sàng | Tài liệu tổng quan yêu cầu hỗ trợ ít nhất **150 tài khoản truy cập đồng thời**. Chưa có ngưỡng thời gian phản hồi/tỷ lệ lỗi, workload kiểm thử, uptime, RPO/RTO hoặc chính sách backup được phê duyệt; chưa thấy load-test chứng minh mức 150 đồng thời. Đây là mục tiêu được ghi trong tài liệu, chưa phải năng lực đã xác nhận. |
 | NFR-012 — Khả năng sử dụng | Giao diện phải phân biệt khu vực học viên và vận hành, cung cấp trạng thái thao tác rõ ràng và điều hướng phù hợp quyền người dùng. |
 
@@ -235,6 +246,8 @@ Giao diện cần:
 | Đồng bộ HRM | Không | Không | Có | Có |
 | Quản trị người dùng/vai trò | Không | Không | Không | Có |
 | Thông báo/hồ sơ | Cá nhân | Cá nhân | Cá nhân | Cá nhân |
+| Hỏi đáp AI Tutor (RAG) | Có (bài đã mở khóa) | Không (`403`) | Không (`403`) | Không (`403`) |
+| Lập chỉ mục vector AI Tutor | Không | Khóa sở hữu | Không | Toàn hệ thống |
 
 Quyền cụ thể phải được quyết định bởi backend; bảng này là tóm tắt nghiệp vụ từ API guide và cấu hình RBAC hiện tại.
 
@@ -264,6 +277,8 @@ Quyền cụ thể phải được quyết định bởi backend; bảng này l�
 
 ## 10. Tài liệu và dấu vết tham chiếu
 
+- [Sơ đồ Thực thể – Liên kết (`ERD.md`)](./ERD.md): mô hình dữ liệu 22 bảng, 10 Enum, khóa ngoại và ràng buộc theo `schema.prisma`.
+- [Trạng thái & Quyết định phân hệ Quiz (`QUIZ-STATUS-AND-DECISIONS.md`)](./QUIZ-STATUS-AND-DECISIONS.md): 5 quyết định đã chốt cho MVP v1.0 (`DEC-QUIZ-01..05`).
 - [Stakeholder & Role Matrix](./STAKEHOLDER-ROLE-MATRIX.md): stakeholder, trách nhiệm và quyền theo vai trò.
 - [Project Vision / Scope](./PROJECT-VISION-SCOPE.md): bối cảnh, tầm nhìn, ranh giới phạm vi và tiêu chí thành công đề xuất.
 - [Business Process / BPMN](./BUSINESS-PROCESS.md): quy trình AS-IS mức giả thuyết, TO-BE và các luồng ngoại lệ cần xác nhận.

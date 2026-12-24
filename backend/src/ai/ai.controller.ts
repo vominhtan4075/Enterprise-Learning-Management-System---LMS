@@ -23,6 +23,7 @@ import { RoleCode } from '../generated/prisma/enums.js';
 import { AiService } from './ai.service.js';
 import { RagIngestionService } from './rag-ingestion.service.js';
 import {
+  AiScopeDto,
   AskAiDto,
   QueryAiSessionsDto,
   RebuildAiIndexDto,
@@ -41,11 +42,11 @@ export class AiController {
   @Roles(RoleCode.EMPLOYEE)
   @ApiOperation({
     summary:
-      'Kiểm tra trạng thái cấu hình AI Tutor và số lượng bài giảng / đoạn học liệu đã nhúng vector (Chỉ EMPLOYEE)',
+      'Kiểm tra trạng thái AI Tutor và số đoạn học liệu học viên được phép tra cứu trong bài học hoặc khóa học đã chọn',
   })
   @ApiResponse({ status: 200, description: 'Thông tin trạng thái AI RAG' })
-  getStatus() {
-    return this.aiService.getStatus();
+  getStatus(@CurrentUser() actor: AuthenticatedUser, @Query() scope: AiScopeDto) {
+    return this.aiService.getStatus(actor, scope);
   }
 
   @Post('chat')

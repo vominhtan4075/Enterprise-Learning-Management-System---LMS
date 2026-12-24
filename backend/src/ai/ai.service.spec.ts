@@ -7,13 +7,17 @@ import { CoursesService } from '../courses/courses.service.js';
 import { AccessService } from '../progress/access.service.js';
 import { BusinessException } from '../common/exceptions/business.exception.js';
 import { ErrorCode } from '../common/constants/error-codes.js';
-import { LessonSoftDeletedEvent } from '../common/events/domain-events.js';
-import type { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
-import { ContentType, PositionLevel, RoleCode } from '../generated/prisma/client.js';
 import {
-  chunkMarkdownText,
-  chunkPdfPages,
-} from './utils/text-chunker.util.js';
+  LessonContentChangedEvent,
+  LessonSoftDeletedEvent,
+} from '../common/events/domain-events.js';
+import type { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
+import {
+  ContentType,
+  PositionLevel,
+  RoleCode,
+} from '../generated/prisma/client.js';
+import { chunkMarkdownText, chunkPdfPages } from './utils/text-chunker.util.js';
 import {
   NOVATECH_AI_TUTOR_SYSTEM_PROMPT,
   buildGroundedUserPrompt,
@@ -130,14 +134,15 @@ describe('AI Tutor RAG Module (pgvector + Gemini + BR-02 Guardrails)', () => {
           heading: 'Mục 1',
           content: 'IoC quản lý vòng đời các đối tượng Bean.',
           similarity: 0.88,
-          boostedScore: 0.96,
         },
       ]);
 
       expect(prompt).toContain('<learning_context>');
       expect(prompt).toContain('index="1"');
       expect(prompt).toContain('lesson="Bài 1: &quot;IoC &amp; DI&quot;"');
-      expect(prompt).toContain('<student_question>IoC là gì?</student_question>');
+      expect(prompt).toContain(
+        '<student_question>IoC là gì?</student_question>',
+      );
     });
   });
 
@@ -206,7 +211,7 @@ describe('AI Tutor RAG Module (pgvector + Gemini + BR-02 Guardrails)', () => {
       geminiMock = {
         getModelInfo: jest.fn().mockReturnValue({
           configured: true,
-          chatModel: 'gemini-2.5-flash',
+          chatModel: 'gemini-3.5-flash-lite',
           embeddingModel: 'gemini-embedding-001',
           dimensions: EMBEDDING_DIMENSION,
         }),
@@ -273,6 +278,10 @@ describe('AI Tutor RAG Module (pgvector + Gemini + BR-02 Guardrails)', () => {
     });
 
     it('resolveAllowedLessonIds cho EMPLOYEE chỉ lấy các bài UNLOCKED / COMPLETED, loại bỏ hoàn toàn bài LOCKED', async () => {
+      prismaMock.lesson.findMany.mockResolvedValueOnce([
+        { id: 'les-completed-1' },
+        { id: 'les-unlocked-1' },
+      ] as never);
       const allowed = await retrievalService.resolveAllowedLessonIds(
         employeeActor,
         {},
@@ -280,6 +289,37 @@ describe('AI Tutor RAG Module (pgvector + Gemini + BR-02 Guardrails)', () => {
 
       expect(allowed).toEqual(['les-completed-1', 'les-unlocked-1']);
       expect(allowed).not.toContain('les-locked-2');
+    });
+
+    it('chỉ truy vấn bài được chọn dù còn bài khác đã mở khóa', async () => {
+      const ids = await retrievalService.resolveAllowedLessonIds(
+        employeeActor,
+        {
+          courseId: 'c-1',
+          lessonId: 'les-unlocked-1',
+        },
+      );
+      expect(ids).toEqual(['les-unlocked-1']);
+      expect(prismaMock.lesson.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            id: { in: ['les-unlocked-1'] },
+            module: expect.objectContaining({ courseId: 'c-1' }),
+          }),
+        }),
+      );
+    });
+
+    it('từ chối bài không thuộc khóa trước khi gọi Gemini', async () => {
+      prismaMock.lesson.findMany.mockResolvedValueOnce([] as never);
+      await expect(
+        retrievalService.retrieveRelevantChunks(employeeActor, {
+          question: 'Bài này nói gì?',
+          courseId: 'c-2',
+          lessonId: 'les-unlocked-1',
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+      expect(geminiMock.embedQuery).not.toHaveBeenCalled();
     });
 
     it('chặn 403 AUTH_FORBIDDEN khi các vai trò ngoài EMPLOYEE (TRAINER / HR / ADMIN) gọi truy xuất RAG AI Tutor', async () => {
@@ -297,7 +337,17 @@ describe('AI Tutor RAG Module (pgvector + Gemini + BR-02 Guardrails)', () => {
       });
     });
 
+    it('không gửi câu hỏi cho Gemini khi chưa có chỉ mục trong phạm vi đã chọn', async () => {
+      const result = await retrievalService.retrieveRelevantChunks(
+        employeeActor,
+        { question: 'Nội dung học phần?' },
+      );
+      expect(result.hasIndexedContent).toBe(false);
+      expect(geminiMock.embedQuery).not.toHaveBeenCalled();
+    });
+
     it('lọc bỏ các đoạn văn bản có độ tương đồng thấp hơn RAG_MIN_SIMILARITY (0.45) và tái sử dụng cache vector Redis', async () => {
+      prismaMock.$queryRaw.mockResolvedValueOnce([{ found: 1 }] as never);
       prismaMock.$queryRaw.mockResolvedValueOnce([
         {
           id: 'chk-high',
@@ -311,7 +361,6 @@ describe('AI Tutor RAG Module (pgvector + Gemini + BR-02 Guardrails)', () => {
           moduleTitle: 'Học phần 1',
           courseTitle: 'Java Core',
           similarity: 0.81,
-          boostedScore: 0.89,
         },
         {
           id: 'chk-low',
@@ -325,7 +374,6 @@ describe('AI Tutor RAG Module (pgvector + Gemini + BR-02 Guardrails)', () => {
           moduleTitle: 'Học phần 1',
           courseTitle: 'Java Core',
           similarity: 0.25,
-          boostedScore: 0.33,
         },
       ] as never);
 
@@ -343,6 +391,7 @@ describe('AI Tutor RAG Module (pgvector + Gemini + BR-02 Guardrails)', () => {
 
       // Lần gọi thứ 2 có sẵn vector trong Redis -> không gọi lại Gemini Embedding API
       redisMock.get.mockResolvedValueOnce(makeMockVector(0.9) as never);
+      prismaMock.$queryRaw.mockResolvedValueOnce([{ found: 1 }] as never);
       prismaMock.$queryRaw.mockResolvedValueOnce([] as never);
 
       await retrievalService.retrieveRelevantChunks(employeeActor, {
@@ -356,8 +405,8 @@ describe('AI Tutor RAG Module (pgvector + Gemini + BR-02 Guardrails)', () => {
     let aiService: AiService;
     let prismaMock: any;
     let redisMock: {
-      get: ReturnType<typeof jest.fn>;
-      set: ReturnType<typeof jest.fn>;
+      ping: ReturnType<typeof jest.fn>;
+      takeRateLimitSlot: ReturnType<typeof jest.fn>;
     };
     let geminiMock: {
       isConfigured: ReturnType<typeof jest.fn>;
@@ -366,6 +415,8 @@ describe('AI Tutor RAG Module (pgvector + Gemini + BR-02 Guardrails)', () => {
       embedTexts: ReturnType<typeof jest.fn>;
     };
     let retrievalMock: {
+      getIndexStats: ReturnType<typeof jest.fn>;
+      resolveAllowedLessonIds: ReturnType<typeof jest.fn>;
       retrieveRelevantChunks: ReturnType<typeof jest.fn>;
     };
 
@@ -380,8 +431,6 @@ describe('AI Tutor RAG Module (pgvector + Gemini + BR-02 Guardrails)', () => {
         $queryRaw: asyncMock([]),
         $executeRaw: asyncMock(1),
         documentChunk: {
-          count: asyncMock(42),
-          groupBy: asyncMock([{ lessonId: 'les-1' }, { lessonId: 'les-2' }]),
           deleteMany: asyncMock({ count: 1 }),
         },
         aiChatSession: {
@@ -404,16 +453,13 @@ describe('AI Tutor RAG Module (pgvector + Gemini + BR-02 Guardrails)', () => {
         },
       };
 
-      redisMock = {
-        get: asyncMock(null),
-        set: asyncMock(undefined),
-      };
+      redisMock = { ping: asyncMock(true), takeRateLimitSlot: asyncMock(true) };
 
       geminiMock = {
         isConfigured: jest.fn().mockReturnValue(true),
         getModelInfo: jest.fn().mockReturnValue({
           configured: true,
-          chatModel: 'gemini-2.5-flash',
+          chatModel: 'gemini-3.5-flash-lite',
           embeddingModel: 'gemini-embedding-001',
           dimensions: EMBEDDING_DIMENSION,
         }),
@@ -424,8 +470,12 @@ describe('AI Tutor RAG Module (pgvector + Gemini + BR-02 Guardrails)', () => {
       };
 
       retrievalMock = {
+        getIndexStats: asyncMock({ lessons: 0, chunks: 0 }),
+        resolveAllowedLessonIds: asyncMock(['les-1']),
         retrieveRelevantChunks: asyncMock({
-          allowedLessonCount: 3,
+          allowedLessonCount: 1,
+          hasIndexedContent: true,
+          allowedLessonIds: ['les-1'],
           chunks: [
             {
               id: 'chk-1',
@@ -440,7 +490,6 @@ describe('AI Tutor RAG Module (pgvector + Gemini + BR-02 Guardrails)', () => {
               content:
                 'IoC Container chịu trách nhiệm khởi tạo Bean và quản lý Dependency Injection.',
               similarity: 0.8764,
-              boostedScore: 0.9564,
             },
           ],
         }),
@@ -463,6 +512,189 @@ describe('AI Tutor RAG Module (pgvector + Gemini + BR-02 Guardrails)', () => {
       );
     });
 
+    it('báo trạng thái theo phạm vi được cấp quyền và cấu hình dịch vụ', async () => {
+      const scope = { courseId: 'c-1', lessonId: 'les-1' };
+      retrievalMock.getIndexStats.mockResolvedValueOnce({
+        lessons: 1,
+        chunks: 3,
+      } as never);
+      await expect(
+        aiService.getStatus(employeeActor, scope),
+      ).resolves.toMatchObject({
+        ready: true,
+        state: 'READY',
+        totalIndexedLessons: 1,
+        totalChunks: 3,
+      });
+      expect(retrievalMock.resolveAllowedLessonIds).toHaveBeenCalledWith(
+        employeeActor,
+        scope,
+      );
+      expect(retrievalMock.getIndexStats).toHaveBeenCalledWith(['les-1']);
+      await expect(aiService.getStatus(employeeActor)).resolves.toMatchObject({
+        ready: false,
+        state: 'NO_INDEXED_CONTENT',
+      });
+      geminiMock.getModelInfo.mockReturnValueOnce({ configured: false });
+      await expect(aiService.getStatus(employeeActor)).resolves.toMatchObject({
+        ready: false,
+        state: 'NOT_CONFIGURED',
+      });
+      retrievalMock.getIndexStats.mockRejectedValueOnce(
+        new Error('missing table') as never,
+      );
+      await expect(aiService.getStatus(employeeActor)).resolves.toMatchObject({
+        ready: false,
+        state: 'STORAGE_UNAVAILABLE',
+      });
+    });
+
+    it('không báo sẵn sàng khi Redis đang gián đoạn', async () => {
+      retrievalMock.getIndexStats.mockResolvedValueOnce({
+        lessons: 1,
+        chunks: 2,
+      } as never);
+      redisMock.ping.mockResolvedValueOnce(false as never);
+      await expect(aiService.getStatus(employeeActor)).resolves.toMatchObject({
+        ready: false,
+        state: 'RATE_LIMIT_UNAVAILABLE',
+      });
+    });
+
+    it('tách phiên và không đưa lịch sử bài học vào câu hỏi toàn khóa', async () => {
+      prismaMock.aiChatSession.findFirst.mockResolvedValueOnce({
+        id: 'old',
+        courseId: 'c-1',
+        lessonId: 'les-1',
+      });
+      await aiService.ask(employeeActor, {
+        question: 'Tóm tắt khóa học?',
+        courseId: 'c-1',
+        sessionId: 'old',
+      });
+      expect(prismaMock.aiChatMessage.findMany).not.toHaveBeenCalled();
+      expect(prismaMock.aiChatSession.update).not.toHaveBeenCalled();
+      expect(prismaMock.aiChatSession.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ courseId: 'c-1', lessonId: null }),
+      });
+    });
+
+    it('kế thừa phạm vi khi tiếp tục cùng phiên', async () => {
+      prismaMock.aiChatSession.findFirst.mockResolvedValueOnce({
+        id: 'old',
+        courseId: 'c-1',
+        lessonId: 'les-1',
+      });
+      await aiService.ask(employeeActor, {
+        question: 'Có ví dụ nào khác?',
+        sessionId: 'old',
+      });
+      expect(retrievalMock.retrieveRelevantChunks).toHaveBeenCalledWith(
+        employeeActor,
+        expect.objectContaining({ courseId: 'c-1', lessonId: 'les-1' }),
+      );
+      expect(prismaMock.aiChatSession.update).toHaveBeenCalledTimes(1);
+      expect(prismaMock.aiChatSession.create).not.toHaveBeenCalled();
+    });
+
+    it('dùng tên NovaTech AI trong lời chào mới và cũ, giữ nguyên tin nhắn học viên', async () => {
+      const original = 'Chào bạn, tôi là **NovaTech AI Tutor**. [Nguồn 1]';
+      const expected = 'Chào bạn, tôi là **NovaTech AI**. [Nguồn 1]';
+      geminiMock.generateGroundedAnswer.mockResolvedValueOnce(original as never);
+      const reply = await aiService.ask(employeeActor, { question: 'IoC là gì?' });
+      expect(reply.answer).toBe(expected);
+      prismaMock.aiChatSession.findFirst.mockResolvedValueOnce({
+        id: 'old',
+        messages: [
+          { role: 'USER', content: original },
+          { role: 'ASSISTANT', content: original },
+        ],
+      });
+      const detail = await aiService.getSessionDetail('old', employeeActor);
+      expect(detail.messages.map((message) => message.content)).toEqual([original, expected]);
+    });
+
+    it('không đọc hoặc gửi lại nội dung đã mất quyền truy cập', async () => {
+      const messages = [{ citations: [{ lessonId: 'revoked' }] }];
+      prismaMock.aiChatSession.findFirst.mockResolvedValue({
+        id: 'old',
+        courseId: 'c-1',
+        lessonId: null,
+        messages,
+      });
+      prismaMock.aiChatMessage.findMany.mockResolvedValueOnce(messages);
+      await expect(
+        aiService.getSessionDetail('old', employeeActor),
+      ).rejects.toMatchObject({ status: 403 });
+      await expect(
+        aiService.ask(employeeActor, {
+          question: 'Tiếp tục?',
+          sessionId: 'old',
+        }),
+      ).rejects.toMatchObject({ status: 403 });
+      expect(geminiMock.generateGroundedAnswer).not.toHaveBeenCalled();
+    });
+
+    it('chỉ giữ nguồn được dùng và giữ nguyên số thứ tự trong câu trả lời', async () => {
+      const chunk = {
+        id: 'chk-1',
+        lessonId: 'les-1',
+        lessonTitle: 'Bài 1',
+        moduleId: 'mod-1',
+        moduleTitle: 'Học phần 1',
+        courseId: 'c-1',
+        courseTitle: 'Java Core',
+        chunkIndex: 0,
+        heading: null,
+        content: 'Nội dung',
+        similarity: 0.9,
+      };
+      retrievalMock.retrieveRelevantChunks.mockResolvedValueOnce({
+        allowedLessonCount: 1,
+        allowedLessonIds: ['les-1'],
+        hasIndexedContent: true,
+        chunks: [
+          chunk,
+          { ...chunk, id: 'chk-2', chunkIndex: 1, content: 'Ví dụ' },
+          { ...chunk, id: 'chk-3', chunkIndex: 2, content: 'Bài tập' },
+        ],
+      } as never);
+      geminiMock.generateGroundedAnswer.mockResolvedValueOnce(
+        'Giải thích [Nguồn 2, 3]. Ví dụ [Nguồn 2].' as never,
+      );
+      const result = await aiService.ask(employeeActor, {
+        question: 'Ví dụ nào?',
+      });
+      expect(result.citations).toEqual([
+        expect.objectContaining({ index: 2, snippet: 'Ví dụ' }),
+        expect.objectContaining({ index: 3, snippet: 'Bài tập' }),
+      ]);
+    });
+
+    it.each(['[Nguồn 1] [Nguồn 9]', '[Nguồn 1, 9]'])(
+      'không trả câu trả lời dùng số nguồn không tồn tại %s',
+      async (sources) => {
+        geminiMock.generateGroundedAnswer.mockResolvedValueOnce(
+          `Diễn giải ${sources}` as never,
+        );
+        const response = await aiService.ask(employeeActor, {
+          question: 'IoC là gì?',
+        });
+        expect(response.citations).toEqual([]);
+        expect(response.answer).not.toContain('Diễn giải');
+      },
+    );
+
+    it('không gọi Gemini nếu Redis không kiểm soát được hạn mức', async () => {
+      redisMock.takeRateLimitSlot.mockRejectedValueOnce(
+        new Error('offline') as never,
+      );
+      await expect(
+        aiService.ask(employeeActor, { question: 'IoC là gì?' }),
+      ).rejects.toMatchObject({ status: 503 });
+      expect(retrievalMock.retrieveRelevantChunks).not.toHaveBeenCalled();
+    });
+
     it('graceful degradation: khi chưa cấu hình GEMINI_API_KEY -> ask() trả về 503 AI_SERVICE_UNAVAILABLE rõ ràng', async () => {
       geminiMock.isConfigured.mockReturnValueOnce(false);
 
@@ -475,7 +707,7 @@ describe('AI Tutor RAG Module (pgvector + Gemini + BR-02 Guardrails)', () => {
     });
 
     it('chặn spam với 429 AI_RATE_LIMIT_EXCEEDED khi vượt quá số lượt hỏi tối đa mỗi phút', async () => {
-      redisMock.get.mockResolvedValueOnce(15 as never);
+      redisMock.takeRateLimitSlot.mockResolvedValueOnce(false as never);
 
       await expect(
         aiService.ask(employeeActor, { question: 'Câu hỏi thứ 16' }),
@@ -488,6 +720,7 @@ describe('AI Tutor RAG Module (pgvector + Gemini + BR-02 Guardrails)', () => {
     it('chống bịa đặt (Anti-Hallucination): khi không có học liệu đạt ngưỡng tương đồng -> không gọi LLM và trả citations rỗng', async () => {
       retrievalMock.retrieveRelevantChunks.mockResolvedValueOnce({
         allowedLessonCount: 4,
+        hasIndexedContent: true,
         chunks: [],
       } as never);
 
@@ -555,6 +788,56 @@ describe('AI Tutor RAG Module (pgvector + Gemini + BR-02 Guardrails)', () => {
           status: 403,
         },
       );
+    });
+
+    it('thử lại khi đồng bộ bài học bị gián đoạn và dừng sau khi thành công', async () => {
+      const ingestion = new RagIngestionService(
+        prismaMock,
+        { get: () => './uploads' } as unknown as ConfigService,
+        geminiMock as unknown as GeminiProvider,
+        {} as CoursesService,
+      );
+      const sync = jest
+        .spyOn(ingestion, 'indexLesson')
+        .mockRejectedValueOnce(new Error('temporary'))
+        .mockResolvedValueOnce({
+          lessonId: 'les-1',
+          totalChunks: 1,
+          chunksIndexed: 1,
+          skippedUnchanged: 0,
+        });
+      await ingestion.handleLessonContentChanged(
+        new LessonContentChangedEvent('les-1', 'mod-1', 'c-1'),
+      );
+      expect(sync).toHaveBeenCalledTimes(2);
+    });
+
+    it('bỏ qua video chỉ có tiêu đề và mô tả', async () => {
+      const ingestion = new RagIngestionService(
+        prismaMock,
+        { get: () => './uploads' } as unknown as ConfigService,
+        geminiMock as unknown as GeminiProvider,
+        {} as CoursesService,
+      );
+      prismaMock.lesson.findUnique.mockResolvedValueOnce({
+        id: 'les-1',
+        title: 'Bài nhập môn',
+        contentType: ContentType.VIDEO,
+        contentText: ' ',
+        deletedAt: null,
+        module: {
+          title: 'Học phần',
+          deletedAt: null,
+          course: { title: 'Khóa học', deletedAt: null },
+        },
+      });
+      await expect(ingestion.indexLesson('les-1')).resolves.toMatchObject({
+        totalChunks: 0,
+      });
+      expect(geminiMock.embedTexts).not.toHaveBeenCalled();
+      expect(prismaMock.documentChunk.deleteMany).toHaveBeenCalledWith({
+        where: { lessonId: 'les-1' },
+      });
     });
 
     it('RagIngestionService: bỏ qua gọi Gemini Embedding khi SHA-256 contentHash không thay đổi và tự xóa chunk khi bài học bị xóa mềm', async () => {

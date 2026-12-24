@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Award, Download, RefreshCw, Search } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Download, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
 import { useToast } from '@/context/toast-context';
 import { ApiError } from '@/lib/api-client';
@@ -14,15 +14,27 @@ import {
 import { learningPathsService } from '@/services/learning-paths.service';
 import { reportsService } from '@/services/reports.service';
 import type {
+  CompetencyEmployeeSkill,
   CompetencyMatrixResponse,
   LearningPathSummary,
   PositionLevel,
 } from '@/types/api.types';
+import { PageHeader, Button } from '@/components/ui/primitives';
+
 import {
-  Button,
-  EmptyState,
-  Skeleton,
-} from '@/components/ui/primitives';
+  DataTable,
+  FilterBar,
+  useDepartmentFilter,
+} from '@/components/ui/data-table';
+
+type CompetencyStatus = CompetencyEmployeeSkill['status'];
+
+function employeeStatus(skills: CompetencyEmployeeSkill[]): CompetencyStatus {
+  if (skills.some((skill) => skill.status === 'GAP')) return 'GAP';
+  return skills.some((skill) => skill.status === 'PASSED')
+    ? 'PASSED'
+    : 'NOT_ASSESSED';
+}
 
 export default function CompetencyMatrixPage() {
   const { user } = useAuth();
@@ -35,40 +47,56 @@ export default function CompetencyMatrixPage() {
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [recalculating, setRecalculating] = useState(false);
+  const [revision, setRevision] = useState(0);
 
-  const [department, setDepartment] = useState('');
+  const { department, setDepartment, updateDepartments, departmentSelect } =
+    useDepartmentFilter();
   const [position, setPosition] = useState<PositionLevel | ''>('');
   const [learningPathId, setLearningPathId] = useState('');
   const [empKeyword, setEmpKeyword] = useState('');
-  const [onlyGap, setOnlyGap] = useState(false);
+  const [status, setStatus] = useState<CompetencyStatus | ''>('');
 
   const canRecalculate = user?.role === 'ADMIN' || user?.role === 'HR';
 
-  const fetchMatrix = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await reportsService.getCompetencyMatrix({
-        department: department.trim() || undefined,
-        position: position || undefined,
-        learningPathId: learningPathId || undefined,
-      });
-      setMatrixData(res.data);
-    } catch (err) {
-      showError(
-        'Không thể tải Ma trận năng lực',
-        err instanceof ApiError ? err.message : undefined,
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [department, position, learningPathId, showError]);
-
   useEffect(() => {
-    const t = window.setTimeout(() => {
-      void fetchMatrix();
-    }, 0);
-    return () => window.clearTimeout(t);
-  }, [fetchMatrix]);
+    let cancelled = false;
+    const fetchMatrix = async () => {
+      setLoading(true);
+      try {
+        const res = await reportsService.getCompetencyMatrix({
+          department: department || undefined,
+          position: position || undefined,
+          learningPathId: learningPathId || undefined,
+        });
+        if (cancelled) return;
+        setMatrixData(res.data);
+        updateDepartments(
+          res.data.employees ?? [],
+          Boolean(department || position || learningPathId),
+        );
+      } catch (err) {
+        if (cancelled) return;
+        showError(
+          'Không thể tải Ma trận năng lực',
+          err instanceof ApiError ? err.message : undefined,
+        );
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    const t = window.setTimeout(fetchMatrix, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+    };
+  }, [
+    department,
+    position,
+    learningPathId,
+    revision,
+    showError,
+    updateDepartments,
+  ]);
 
   useEffect(() => {
     learningPathsService
@@ -81,9 +109,11 @@ export default function CompetencyMatrixPage() {
     setExporting(true);
     try {
       const blob = await reportsService.exportCompetencyExcel({
-        department: department.trim() || undefined,
+        department: department || undefined,
         position: position || undefined,
         learningPathId: learningPathId || undefined,
+        status: status || undefined,
+        search: empKeyword.trim() || undefined,
       });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -114,7 +144,7 @@ export default function CompetencyMatrixPage() {
         'Đã đồng bộ điểm Ma trận năng lực',
         `Xử lý ${res.processedUsers} nhân sự · cập nhật ${res.updatedRecords} bản ghi kỹ năng.`,
       );
-      await fetchMatrix();
+      setRevision((value) => value + 1);
     } catch (err) {
       showError(
         'Không thể tính toán lại năng lực',
@@ -131,292 +161,213 @@ export default function CompetencyMatrixPage() {
   const filteredEmployees = useMemo(() => {
     const raw = matrixData?.employees ?? [];
     const q = empKeyword.trim().toLowerCase();
-    return raw.filter((emp) => {
-      if (onlyGap) {
-        const hasGap = emp.competencies.some((c) => c.status === 'GAP');
-        if (!hasGap) return false;
-      }
-      if (!q) return true;
-      return (
-        emp.fullName.toLowerCase().includes(q) ||
-        (emp.department ?? '').toLowerCase().includes(q)
-      );
-    });
-  }, [matrixData?.employees, empKeyword, onlyGap]);
+    return raw
+      .filter((emp) => {
+        if (status && employeeStatus(emp.competencies) !== status) return false;
+        if (!q) return true;
+        return (
+          emp.fullName.toLowerCase().includes(q) ||
+          (emp.department ?? '').toLowerCase().includes(q)
+        );
+      })
+      .map((emp) => ({
+        ...emp,
+        bySkill: new Map(emp.competencies.map((c) => [c.skillName, c])),
+      }));
+  }, [matrixData?.employees, empKeyword, status]);
 
   return (
-    <div className="space-y-5">
-      {/* Minimal Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-          Ma trận năng lực
-        </h1>
-        <div className="flex flex-wrap items-center gap-2">
-          {canRecalculate && (
+    <div className="staff-directory">
+      <PageHeader
+        title="Ma trận năng lực"
+        action={
+          <>
+            {canRecalculate && (
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={recalculating}
+                onClick={handleRecalculate}
+                leftIcon={
+                  <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
+                }
+              >
+                Đồng bộ điểm
+              </Button>
+            )}
             <Button
               size="sm"
-              variant="secondary"
-              className="rounded-[4px]"
-              loading={recalculating}
-              onClick={handleRecalculate}
-              leftIcon={<RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />}
+              loading={exporting}
+              onClick={handleExportExcel}
+              leftIcon={<Download className="h-3.5 w-3.5" strokeWidth={1.75} />}
             >
-              Đồng bộ điểm
+              Xuất Excel (.xlsx)
             </Button>
-          )}
-          <Button
-            size="sm"
-            className="rounded-[4px]"
-            loading={exporting}
-            onClick={handleExportExcel}
-            leftIcon={<Download className="h-3.5 w-3.5" strokeWidth={1.75} />}
-          >
-            Xuất Excel (.xlsx)
-          </Button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
-      {/* Interactive 5-Position Benchmark Strip (Click to Filter by Level) */}
+      <FilterBar
+        search={empKeyword}
+        onSearch={setEmpKeyword}
+        placeholder="Tìm nhân sự"
+        active={
+          [position, department, learningPathId, status].filter(Boolean).length
+        }
+        onReset={() => {
+          setEmpKeyword('');
+          setDepartment('');
+          setPosition('');
+          setLearningPathId('');
+          setStatus('');
+        }}
+      >
+        {departmentSelect}
+        <select
+          value={position}
+          aria-label="Lọc cấp bậc"
+          onChange={(e) => setPosition(e.target.value as PositionLevel | '')}
+        >
+          <option value="">Tất cả cấp bậc</option>
+          {POSITION_LEVELS.map((lvl) => (
+            <option key={lvl} value={lvl}>
+              {POSITION_LABELS[lvl]}
+            </option>
+          ))}
+        </select>
+        <select
+          value={learningPathId}
+          aria-label="Lọc lộ trình"
+          onChange={(e) => setLearningPathId(e.target.value)}
+        >
+          <option value="">Tất cả lộ trình</option>
+          {paths.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.title}
+            </option>
+          ))}
+        </select>
+        <select
+          value={status}
+          aria-label="Lọc theo trạng thái năng lực"
+          title="Nhân sự có kỹ năng thiếu hụt được xếp vào nhóm Thiếu hụt. Chỉ xét kỹ năng đã đánh giá."
+          onChange={(e) => setStatus(e.target.value as CompetencyStatus | '')}
+        >
+          <option value="">Mọi trạng thái</option>
+          <option value="PASSED">Đạt chuẩn</option>
+          <option value="GAP">Thiếu hụt</option>
+          <option value="NOT_ASSESSED">Chưa đánh giá</option>
+        </select>
+      </FilterBar>
       {positionSummary.length > 0 && (
-        <div className="grid grid-cols-1 divide-y divide-[var(--border-default)] border border-[var(--border-default)] bg-white sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-5 lg:divide-x">
-          {positionSummary.map((row) => {
-            const active = position === row.position;
-            return (
-              <button
-                key={row.position}
-                type="button"
-                onClick={() =>
-                  setPosition((prev) =>
-                    prev === row.position ? '' : row.position,
-                  )
-                }
-                title="Nhấn để lọc theo cấp bậc này"
-                className={`p-4 text-left transition-colors cursor-pointer ${
-                  active
-                    ? 'border-t-2 border-t-[var(--accent)] bg-[var(--accent-soft)]/45'
-                    : 'hover:bg-[var(--bg-subtle)]/50'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[var(--accent)]">
-                    {POSITION_LABELS[row.position] ?? row.position}
-                  </span>
-                  <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
-                    Chuẩn &ge;{row.requiredScore}
-                  </span>
-                </div>
-                <p className="mt-1.5 text-xl font-semibold text-[var(--text-primary)] tabular-nums">
-                  {formatScore(row.avgProficiencyScore)}
-                  <span className="ml-1 text-xs font-normal text-[var(--text-muted)]">
-                    điểm TB
-                  </span>
-                </p>
-                <p className="mt-1 text-xs text-[var(--text-secondary)] tabular-nums">
-                  Đạt{' '}
-                  <strong className="text-emerald-700">
-                    {formatPercent(row.passedRate)}
-                  </strong>{' '}
-                  · Thiếu{' '}
-                  <strong className="text-rose-700">{row.gapSkillCount}</strong>
-                </p>
-              </button>
-            );
-          })}
+        <div className="staff-summary">
+          {positionSummary.map((r) => (
+            <button
+              key={r.position}
+              className="cursor-pointer text-left hover:bg-[var(--bg-subtle)] aria-pressed:bg-[var(--accent-soft)]"
+              type="button"
+              aria-pressed={position === r.position}
+              onClick={() =>
+                setPosition((prev) => (prev === r.position ? '' : r.position))
+              }
+              title="Nhấn để lọc theo cấp bậc này"
+            >
+              <span className="font-semibold text-[var(--text-primary)]">
+                {POSITION_LABELS[r.position] ?? r.position}
+              </span>{' '}
+              · Chuẩn ≥{r.requiredScore}
+              <span className="mt-1 grid grid-cols-[26%_35%_1fr]">
+                <span>TB {formatScore(r.avgProficiencyScore)}</span>
+                <span>Đạt {formatPercent(r.passedRate)}</span>
+                <span>Thiếu {r.gapSkillCount}</span>
+              </span>
+            </button>
+          ))}
         </div>
       )}
-
-      {/* Compact Filter & Legend Toolbar */}
-      <div className="flex flex-col justify-between gap-3 border-b border-[var(--border-default)] pb-3 xl:flex-row xl:items-center">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-52">
-            <Search
-              className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
-              strokeWidth={1.75}
-            />
-            <input
-              type="text"
-              placeholder="Tìm tên nhân sự..."
-              value={empKeyword}
-              onChange={(e) => setEmpKeyword(e.target.value)}
-              className="h-8.5 w-full rounded-[4px] border border-[var(--border-default)] bg-white pl-8 pr-3 text-xs focus:border-[var(--accent)] focus:outline-none"
-            />
-          </div>
-
-          <input
-            type="text"
-            placeholder="Phòng ban..."
-            value={department}
-            onChange={(e) => setDepartment(e.target.value)}
-            className="h-8.5 w-40 rounded-[4px] border border-[var(--border-default)] bg-white px-2.5 text-xs focus:border-[var(--accent)] focus:outline-none"
-          />
-
-          <select
-            value={position}
-            onChange={(e) => setPosition(e.target.value as PositionLevel | '')}
-            aria-label="Lọc cấp bậc"
-            className="h-8.5 rounded-[4px] border border-[var(--border-default)] bg-white px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-          >
-            <option value="">Tất cả cấp bậc</option>
-            {POSITION_LEVELS.map((lvl) => (
-              <option key={lvl} value={lvl}>
-                {POSITION_LABELS[lvl]}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={learningPathId}
-            onChange={(e) => setLearningPathId(e.target.value)}
-            aria-label="Lọc lộ trình"
-            className="h-8.5 max-w-[220px] rounded-[4px] border border-[var(--border-default)] bg-white px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-          >
-            <option value="">Tất cả lộ trình</option>
-            {paths.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title}
-              </option>
-            ))}
-          </select>
-
-          <label className="inline-flex h-8.5 items-center gap-1.5 rounded-[4px] border border-[var(--border-default)] bg-white px-2.5 text-xs font-medium text-[var(--text-secondary)] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={onlyGap}
-              onChange={(e) => setOnlyGap(e.target.checked)}
-              className="accent-[var(--accent)]"
-            />
-            Chỉ nhân sự thiếu hụt
-          </label>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-4 text-xs text-[var(--text-secondary)]">
-          <span className="font-medium text-[var(--text-muted)] tabular-nums">
-            {filteredEmployees.length} nhân sự
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 bg-emerald-500" />
-            Đạt chuẩn
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 bg-rose-500" />
-            Thiếu hụt
-          </span>
-        </div>
+      <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--text-secondary)]">
+        <b>{filteredEmployees.length} nhân sự</b>
+        <span className="text-emerald-800">● Đạt chuẩn</span>
+        <span className="text-rose-700">● Thiếu hụt</span>
+        <span>— Chưa đánh giá</span>
       </div>
-
-      {/* Sticky-Column Skill Heatmap Table */}
-      <div className="overflow-hidden border border-[var(--border-default)] bg-white">
-        {loading ? (
-          <div className="space-y-3 p-6">
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
-          </div>
-        ) : filteredEmployees.length === 0 ? (
-          <EmptyState
-            icon={<Award className="h-5 w-5" strokeWidth={1.75} />}
-            title="Không có nhân sự phù hợp bộ lọc"
-          />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-[var(--border-default)] bg-[var(--bg-subtle)]">
-                  <th className="sticky left-0 z-10 bg-[var(--bg-subtle)] px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)] whitespace-nowrap min-w-[200px]">
-                    Nhân sự
-                  </th>
-                  <th className="px-3.5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)] whitespace-nowrap">
-                    Cấp bậc
-                  </th>
-                  <th className="px-3.5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)] whitespace-nowrap">
-                    Điểm TB
-                  </th>
-                  {skills.map((skill) => (
-                    <th
-                      key={skill}
-                      className="min-w-[128px] px-3 py-3 text-center text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]"
-                    >
-                      {skill}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-default)]">
-                {filteredEmployees.map((emp) => {
-                  const skillMap = new Map(
-                    emp.competencies.map((c) => [c.skillName, c]),
-                  );
-                  return (
-                    <tr
-                      key={emp.userId}
-                      className="group hover:bg-[var(--bg-subtle)]/45"
-                    >
-                      <td className="sticky left-0 z-10 border-r border-[var(--border-default)]/60 bg-white px-4 py-3 group-hover:bg-[#F5F9FD]">
-                        <p className="font-semibold text-[var(--text-primary)]">
-                          {emp.fullName}
-                        </p>
-                        <p className="text-xs text-[var(--text-muted)]">
-                          {emp.department || '—'}
-                        </p>
-                      </td>
-                      <td className="px-3.5 py-3 text-xs font-medium text-[var(--accent)] whitespace-nowrap">
-                        {POSITION_LABELS[emp.position] ?? emp.position}
-                      </td>
-                      <td className="px-3.5 py-3 text-right font-semibold tabular-nums whitespace-nowrap">
-                        {formatScore(emp.avgScore)}
-                      </td>
-                      {skills.map((sk) => {
-                        const cell = skillMap.get(sk);
-                        if (
-                          !cell ||
-                          cell.status === 'NOT_ASSESSED' ||
-                          cell.score === null
-                        ) {
-                          return (
-                            <td
-                              key={sk}
-                              className="px-3 py-3 text-center text-xs text-slate-300"
-                            >
-                              —
-                            </td>
-                          );
-                        }
-                        const passed = cell.status === 'PASSED';
-                        const diff =
-                          Math.round(
-                            (cell.score - cell.requiredScore) * 10,
-                          ) / 10;
-                        return (
-                          <td
-                            key={sk}
-                            className="px-3 py-3 text-center whitespace-nowrap"
-                          >
-                            <span
-                              title={`Chuẩn yêu cầu: ${cell.requiredScore}`}
-                              className={`inline-flex items-baseline gap-1 rounded-[4px] border px-2.5 py-1 text-xs font-semibold tabular-nums ${
-                                passed
-                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                                  : 'border-rose-200 bg-rose-50 text-rose-900'
-                              }`}
-                            >
-                              <span>{formatScore(cell.score)}</span>
-                              {!passed && (
-                                <span className="text-[10px] font-medium text-rose-700">
-                                  ({diff})
-                                </span>
-                              )}
-                            </span>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      <DataTable
+        layout="matrix"
+        key={JSON.stringify([
+          position,
+          empKeyword,
+          department,
+          learningPathId,
+          status,
+        ])}
+        label="Ma trận năng lực"
+        loading={loading}
+        data={filteredEmployees}
+        rowKey={(emp) => emp.userId}
+        emptyTitle="Không có nhân sự phù hợp bộ lọc"
+        columns={[
+          {
+            key: 'employee',
+            header: 'Nhân sự',
+            className: 'w-[136px] md:w-[215px]',
+            render: (emp) => (
+              <div>
+                <p className="font-semibold">{emp.fullName}</p>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  {emp.department || '—'}
+                  <span className="md:hidden">
+                    {' '}
+                    · {POSITION_LABELS[emp.position] ?? emp.position}
+                  </span>
+                </p>
+              </div>
+            ),
+          },
+          {
+            key: 'position',
+            header: 'Cấp bậc',
+            className: 'hidden md:table-cell md:w-24',
+            render: (emp) => POSITION_LABELS[emp.position] ?? emp.position,
+          },
+          {
+            key: 'avg',
+            header: 'Điểm TB',
+            className: 'w-16 md:w-20',
+            align: 'center',
+            render: (emp) => formatScore(emp.avgScore),
+          },
+          ...skills.map((skill) => ({
+            key: 'skill-' + skill,
+            header: skill,
+            className: 'w-[104px] md:w-[118px]',
+            align: 'center' as const,
+            render: (emp: (typeof filteredEmployees)[number]) => {
+              const cell = emp.bySkill.get(skill);
+              if (
+                !cell ||
+                cell.status === 'NOT_ASSESSED' ||
+                cell.score === null
+              )
+                return '—';
+              const passed = cell.status === 'PASSED';
+              return (
+                <span
+                  title={`Chuẩn yêu cầu: ${cell.requiredScore}`}
+                  className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold tabular-nums ${passed ? 'bg-emerald-50 text-emerald-900' : 'bg-rose-50 text-rose-900'}`}
+                >
+                  {formatScore(cell.score)}
+                  {!passed && (
+                    <span>
+                      ({Math.round((cell.score - cell.requiredScore) * 10) / 10}
+                      )
+                    </span>
+                  )}
+                </span>
+              );
+            },
+          })),
+        ]}
+      />
     </div>
   );
 }

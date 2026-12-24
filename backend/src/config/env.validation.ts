@@ -1,4 +1,5 @@
 import Joi from 'joi';
+import { randomBytes } from 'node:crypto';
 
 export const envValidationSchema = Joi.object({
   NODE_ENV: Joi.string()
@@ -9,9 +10,10 @@ export const envValidationSchema = Joi.object({
   REDIS_URL: Joi.string().default('redis://localhost:6379'),
 
   // Auth & Security – nếu NODE_ENV=production thì bắt buộc cấu hình, còn dev/test/CI có default
-  JWT_SECRET: Joi.string()
-    .min(16)
-    .default('novatech-lms-super-secret-jwt-key-2026-dev-32chars'),
+  JWT_SECRET: Joi.string().min(32).required().when('NODE_ENV', {
+    is: 'production',
+    otherwise: Joi.string().min(16).optional().default(() => randomBytes(32).toString('hex')),
+  }),
   JWT_EXPIRES_IN: Joi.string().default('45m'),
   BCRYPT_ROUNDS: Joi.number().integer().min(4).max(15).default(10),
 
@@ -39,7 +41,7 @@ export const envValidationSchema = Joi.object({
 
   // AI Tutor (RAG – Google Gemini & pgvector)
   GEMINI_API_KEY: Joi.string().allow('').optional().default(''),
-  GEMINI_CHAT_MODEL: Joi.string().default('gemini-2.5-flash'),
+  GEMINI_CHAT_MODEL: Joi.string().default('gemini-3.5-flash-lite'),
   GEMINI_EMBEDDING_MODEL: Joi.string().default('gemini-embedding-001'),
   RAG_TOP_K: Joi.number().integer().min(1).max(15).default(5),
   RAG_MIN_SIMILARITY: Joi.number().min(0).max(1).default(0.45),

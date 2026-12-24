@@ -1,10 +1,23 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { Redis } from 'ioredis';
+import { randomUUID } from 'node:crypto';
+
+// Redis time and a single script keep the sliding window consistent across API instances.
+const TAKE_SLOT = `
+  local clock = redis.call('TIME')
+  local now = clock[1] * 1000 + math.floor(clock[2] / 1000)
+  redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - tonumber(ARGV[1]))
+  if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[2]) then return 0 end
+  redis.call('ZADD', KEYS[1], now, ARGV[3])
+  redis.call('PEXPIRE', KEYS[1], ARGV[1])
+  return 1
+`;
 
 @Injectable()
 export class RedisService implements OnModuleDestroy {
   private readonly logger = new Logger(RedisService.name);
   private readonly client: Redis;
+  private connecting?: Promise<boolean>;
 
   constructor() {
     const redisUrl = process.env.REDIS_URL ?? 'redis://localhost:6379';
@@ -22,7 +35,9 @@ export class RedisService implements OnModuleDestroy {
     });
 
     this.client.on('error', (err: Error) => {
-      this.logger.debug(`Redis connection warning (fallback DB): ${err.message}`);
+      this.logger.debug(
+        `Redis connection warning (fallback DB): ${err.message}`,
+      );
     });
   }
 
@@ -30,19 +45,41 @@ export class RedisService implements OnModuleDestroy {
     if (this.client.status === 'ready') {
       return true;
     }
+    if (this.connecting) return this.connecting;
     if (
       this.client.status === 'wait' ||
       this.client.status === 'close' ||
       this.client.status === 'end'
     ) {
-      try {
-        await this.client.connect();
-        return true;
-      } catch {
-        return false;
-      }
+      this.connecting = this.client
+        .connect()
+        .then(
+          () => true,
+          () => false,
+        )
+        .finally(() => {
+          this.connecting = undefined;
+        });
+      return this.connecting;
     }
     return false;
+  }
+
+  async takeRateLimitSlot(
+    key: string,
+    limit: number,
+    seconds: number,
+  ): Promise<boolean> {
+    if (!(await this.ensureConnected())) throw new Error('Redis unavailable');
+    const granted = await this.client.eval(
+      TAKE_SLOT,
+      1,
+      key,
+      seconds * 1000,
+      limit,
+      randomUUID(),
+    );
+    return granted === 1;
   }
 
   async ping(): Promise<boolean> {
@@ -64,7 +101,9 @@ export class RedisService implements OnModuleDestroy {
       if (!raw) return null;
       return JSON.parse(raw) as T;
     } catch (err) {
-      this.logger.warn(`Redis GET failed for key=${key}: ${(err as Error).message}`);
+      this.logger.warn(
+        `Redis GET failed for key=${key}: ${(err as Error).message}`,
+      );
       return null;
     }
   }
@@ -80,7 +119,9 @@ export class RedisService implements OnModuleDestroy {
         await this.client.set(key, serialized);
       }
     } catch (err) {
-      this.logger.warn(`Redis SET failed for key=${key}: ${(err as Error).message}`);
+      this.logger.warn(
+        `Redis SET failed for key=${key}: ${(err as Error).message}`,
+      );
     }
   }
 
@@ -90,7 +131,9 @@ export class RedisService implements OnModuleDestroy {
       if (!ok) return;
       await this.client.del(key);
     } catch (err) {
-      this.logger.warn(`Redis DEL failed for key=${key}: ${(err as Error).message}`);
+      this.logger.warn(
+        `Redis DEL failed for key=${key}: ${(err as Error).message}`,
+      );
     }
   }
 
@@ -125,7 +168,10 @@ export class RedisService implements OnModuleDestroy {
 
   async onModuleDestroy(): Promise<void> {
     try {
-      if (this.client.status === 'ready' || this.client.status === 'connecting') {
+      if (
+        this.client.status === 'ready' ||
+        this.client.status === 'connecting'
+      ) {
         await this.client.quit();
       } else {
         this.client.disconnect();
@@ -135,4 +181,3 @@ export class RedisService implements OnModuleDestroy {
     }
   }
 }
-

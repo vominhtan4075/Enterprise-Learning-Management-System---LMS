@@ -133,10 +133,54 @@ model User {
   notifications          Notification[]
   filesUploaded          File[]              @relation("FileUploadedBy")
   aiChatSessions         AiChatSession[]
+  authSessions           AuthSession[]
 
   @@index([email])
   @@index([position, department])
   @@map("users")
+}
+
+model AuthSession {
+  id             String   @id
+  userId         String   @map("user_id")
+  tokenVersion   Int      @map("token_version")
+  refreshHash    String   @unique @map("refresh_hash")
+  expiresAt      DateTime @map("expires_at")
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("auth_sessions")
+}
+
+enum UserAuditAction {
+  CREATE
+  PROFILE_UPDATE
+  ROLE_CHANGE
+  LOCK
+  UNLOCK
+  DELETE
+}
+
+/// Snapshots remain readable after an account is renamed or soft-deleted.
+model UserAuditLog {
+  id            String          @id @default(uuid())
+  createdAt     DateTime        @default(now()) @map("created_at")
+  action        UserAuditAction
+  actorId       String          @map("actor_id")
+  actorName     String          @map("actor_name")
+  actorEmail    String          @map("actor_email")
+  targetId      String          @map("target_id")
+  targetName    String          @map("target_name")
+  targetEmail   String          @map("target_email")
+  employeeCode  String?         @map("employee_code")
+  previousValue String?         @map("previous_value")
+  newValue      String?         @map("new_value")
+  changedFields String[]        @default([]) @map("changed_fields")
+
+  @@index([createdAt, id])
+  @@index([action, createdAt, id])
+  @@map("user_audit_logs")
 }
 
 /// Khóa học [W2] + EXT-02

@@ -10,10 +10,10 @@ export interface RetrievedSourceChunk {
   heading: string | null;
   content: string;
   similarity: number;
-  boostedScore: number;
 }
 
-export const NOVATECH_AI_TUTOR_SYSTEM_PROMPT = `Bạn là "NovaTech AI Tutor" – Trợ lý học tập thông minh của Hệ thống Đào tạo Nội bộ NovaTech Solutions.
+export const NOVATECH_AI_TUTOR_SYSTEM_PROMPT = `Bạn là "NovaTech AI" – Trợ lý học tập thông minh của Hệ thống Đào tạo Nội bộ NovaTech Solutions.
+Khi tự giới thiệu, hãy viết "Chào bạn, tôi là **NovaTech AI**."
 
 QUY TẮC BẮT BUỘC (GUARDRAILS):
 1. CHỈ TRẢ LỜI DỰA TRÊN HỌC LIỆU ĐƯỢC CUNG CẤP: Bạn chỉ được phép sử dụng kiến thức nằm trong khối <learning_context>...</learning_context> đi kèm câu hỏi để giải thích cho học viên.
@@ -46,7 +46,7 @@ export function buildGroundedUserPrompt(
         : '';
       return [
         `<source index="${sourceIndex}" course="${escapeXmlAttr(chunk.courseTitle)}" module="${escapeXmlAttr(chunk.moduleTitle)}" lesson="${escapeXmlAttr(chunk.lessonTitle)}"${headingAttr}>`,
-        chunk.content,
+        escapeXmlAttr(chunk.content),
         `</source>`,
       ].join('\n');
     })
@@ -58,6 +58,6 @@ export function buildGroundedUserPrompt(
     '</learning_context>',
     '',
     'Dựa hoàn toàn vào các nguồn tài liệu trong <learning_context> ở trên (ghi rõ [Nguồn X] khi trích dẫn), hãy trả lời câu hỏi học tập sau đây:',
-    `<student_question>${question.trim()}</student_question>`,
+    `<student_question>${escapeXmlAttr(question.trim())}</student_question>`,
   ].join('\n');
 }

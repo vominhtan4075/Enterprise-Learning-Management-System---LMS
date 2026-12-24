@@ -33,11 +33,12 @@ Quyền trong bảng dưới đây theo controller và guard backend. `JWT — s
 | Method | Endpoint | Quyền | Chức năng / đối tượng trả về |
 |---|---|---|---|
 | GET | `/api/v1/health` | Public | Health, uptime và trạng thái PostgreSQL/Redis. |
-| POST | `/api/v1/auth/login` | Public | Nhận email/mật khẩu; trả JWT và hồ sơ người dùng. |
+| POST | `/api/v1/auth/login` | Public | Nhận email/mật khẩu (rate limit 10/phút; kiểm tra Origin); tạo `AuthSession` (hạn cố định 8 giờ), set HttpOnly/Secure/SameSite=Strict cookie `lms_refresh` và trả JWT Access Token (`45m`), `session` (`id`, `expiresAt`) cùng hồ sơ người dùng. |
+| POST | `/api/v1/auth/refresh` | Public (cookie `lms_refresh` + header `x-lms-session`) | Xoay vòng refresh token (compare-and-swap, rate limit 30/phút, kiểm tra Origin), cấp lại JWT Access Token mới và giữ nguyên mốc hết hạn phiên 8 giờ từ lúc đăng nhập. |
 | GET | `/api/v1/auth/me` | JWT | Hồ sơ người đang đăng nhập. |
 | PUT | `/api/v1/auth/me` | JWT | Cập nhật tên hiển thị (`fullName`). |
-| POST | `/api/v1/auth/change-password` | JWT | Đổi mật khẩu; yêu cầu mật khẩu hiện tại và mật khẩu mới đạt chính sách. |
-| POST | `/api/v1/auth/logout` | JWT | Kết thúc/thu hồi phiên hiện tại. |
+| POST | `/api/v1/auth/change-password` | JWT | Đổi mật khẩu; tăng `tokenVersion`, xóa toàn bộ `auth_sessions` của user và xóa cookie `lms_refresh`. |
+| POST | `/api/v1/auth/logout` | JWT | Xóa riêng phiên trình duyệt hiện tại (`sid`) khỏi `auth_sessions` và xóa cookie `lms_refresh` (cô lập phiên giữa các trình duyệt). |
 
 ### 2.2 Người dùng
 
@@ -45,12 +46,15 @@ Quyền trong bảng dưới đây theo controller và guard backend. `JWT — s
 |---|---|---|---|
 | POST | `/api/v1/users` | ADMIN | Tạo `User`; có thể sinh mật khẩu tạm và buộc đổi mật khẩu lần đầu. |
 | GET | `/api/v1/users` | ADMIN, HR, TRAINER | Tìm kiếm/lọc/phân trang. TRAINER chỉ thấy danh sách EMPLOYEE rút gọn. |
+| GET | `/api/v1/users/audit-logs` | ADMIN | Xem nhật ký quản trị tài khoản theo thời gian từ mới đến cũ. |
 | PUT | `/api/v1/users/:id` | ADMIN | Cập nhật thông tin người dùng. |
 | PATCH | `/api/v1/users/:id/role` | ADMIN | Thay đổi vai trò. |
 | PATCH | `/api/v1/users/:id/status` | ADMIN | Khóa/mở khóa tài khoản. |
 | DELETE | `/api/v1/users/:id` | ADMIN | Xóa mềm tài khoản. |
 
 Query danh sách: `page`, `limit`, `search`, `role`, `position`, `department`, `isActive`.
+
+Nhật ký hỗ trợ `page`, `limit` (mặc định 25, tối đa 100), `search` (tên, email, mã nhân viên hoặc ID), `action` (`CREATE`, `PROFILE_UPDATE`, `ROLE_CHANGE`, `LOCK`, `UNLOCK`, `DELETE`), `from` và `to` (YYYY-MM-DD, bao gồm cả hai ngày theo giờ Việt Nam). Mỗi thay đổi thành công được ghi trong cùng giao dịch với thao tác cập nhật tài khoản. Với thay đổi hồ sơ, nhật ký chỉ liệt kê tên trường đã sửa và không lưu mật khẩu hoặc mã băm.
 
 ### 2.3 Khóa học, học phần, bài học và file
 
@@ -174,10 +178,10 @@ Body nộp bài: `{ answers: [{ questionId, selectedOption }] }`. API từ chố
 
 | Method | Endpoint | Quyền | Chức năng / đối tượng |
 |---|---|---|---|
-| GET | `/api/v1/ai/status` | EMPLOYEE | Kiểm tra trạng thái sẵn sàng của dịch vụ AI Tutor (Gemini / index). |
-| POST | `/api/v1/ai/chat` | EMPLOYEE | Hỏi đáp AI Tutor dựa trên học liệu đã mở khóa (RAG + pgvector, giới hạn 15 câu/60s/userId qua Redis). |
+| GET | `/api/v1/ai/status` | EMPLOYEE | Kiểm tra trạng thái AI Tutor theo phạm vi học liệu được phép (`?courseId=&lessonId=`), trả `state` (`READY`, `NOT_CONFIGURED`, `NO_ACCESSIBLE_LESSONS`, `NO_INDEXED_CONTENT`, `RATE_LIMIT_UNAVAILABLE`, `STORAGE_UNAVAILABLE`) và `ready`. |
+| POST | `/api/v1/ai/chat` | EMPLOYEE | Hỏi đáp AI Tutor dựa trên học liệu đã mở khóa (RAG + `pgvector`, model chat mặc định `gemini-3.5-flash-lite`, giới hạn sliding-window 15 câu/60s/userId qua Redis Lua script; xác minh trích dẫn `[Nguồn X]` & quyền lịch sử `citations`; cô lập phạm vi phiên). |
 | GET | `/api/v1/ai/sessions` | EMPLOYEE | Danh sách phiên hội thoại AI của chính học viên. |
-| GET | `/api/v1/ai/sessions/:id` | EMPLOYEE | Lịch sử tin nhắn chi tiết của một phiên hội thoại AI. |
+| GET | `/api/v1/ai/sessions/:id` | EMPLOYEE | Lịch sử tin nhắn chi tiết của một phiên hội thoại AI (có xác minh lại quyền truy cập mọi `lessonId` trong `citations`, trả `403 AUTH_FORBIDDEN` nếu học viên không còn quyền). |
 | DELETE | `/api/v1/ai/sessions/:id` | EMPLOYEE | Xóa một phiên hội thoại AI của chính học viên. |
 | POST | `/api/v1/ai/index/lesson/:lessonId` | TRAINER, ADMIN | Lập chỉ mục vector (embedding) lại cho một bài học cụ thể. |
 | POST | `/api/v1/ai/index/rebuild` | ADMIN | Quét và tái lập chỉ mục vector toàn bộ bài học đã xuất bản. |
@@ -187,7 +191,9 @@ Body nộp bài: `{ answers: [{ questionId, selectedOption }] }`. API từ chố
 | Đối tượng | Mô tả | Quan hệ chính |
 |---|---|---|
 | `Role` | Mã vai trò: EMPLOYEE, TRAINER, HR, ADMIN. | Một Role có nhiều User. |
-| `User` | Tài khoản, hồ sơ, vị trí, phòng ban, trạng thái và token version. | Tạo Course; ghi danh; tiến độ; năng lực; thông báo; upload file. |
+| `User` | Tài khoản, hồ sơ, vị trí, phòng ban, trạng thái và token version. | Tạo Course; ghi danh; tiến độ; năng lực; thông báo; upload file; có nhiều `AuthSession`. |
+| `AuthSession` | Phiên đăng nhập trình duyệt (hạn cố định 8 giờ), lưu `refreshHash` (SHA-256) và `tokenVersion`. | Thuộc `User` (`onDelete: Cascade`); tự động dọn phiên hết hạn theo cron mỗi giờ (`17 * * * *`). |
+| `UserAuditLog` | Nhật ký quản trị tài khoản lưu snapshot bất biến (actor, target, `action`, `previousValue`, `newValue`, `changedFields`). | Ghi trong cùng transaction khi ADMIN tạo/sửa/đổi vai trò/khóa/mở khóa/xóa mềm user; giữ nguyên lịch sử kể cả sau khi xóa mềm. |
 | `Course` | Khóa học, mã, trạng thái publish và kỹ năng liên quan. | Có nhiều Module; nối Path qua PathCourse. |
 | `Module` | Học phần có thứ tự trong Course. | Có Lesson và tối đa một Quiz. |
 | `Lesson` | Nội dung VIDEO/PDF/MARKDOWN. | Thuộc Module; có thể dùng File và được Question tham chiếu. |
@@ -217,6 +223,7 @@ Body nộp bài: `{ answers: [{ questionId, selectedOption }] }`. API từ chố
 - `EnrollmentSource`: `MANUAL | HRM | AUTO_ONBOARDING`.
 - `NotificationType`: `WELCOME | ENROLLMENT_ASSIGNED | DEADLINE_REMINDER | ENROLLMENT_OVERDUE | FINAL_FAILED_ALERT | QUIZ_PASSED | QUIZ_FAILED`.
 - `ChatRole`: `USER | ASSISTANT`.
+- `UserAuditAction`: `CREATE | PROFILE_UPDATE | ROLE_CHANGE | LOCK | UNLOCK | DELETE`.
 
 ## 4. Lỗi API thường gặp
 
@@ -232,6 +239,7 @@ Body nộp bài: `{ answers: [{ questionId, selectedOption }] }`. API từ chố
 | 422 | `PATH_IN_USE` | Lộ trình đang được học viên sử dụng và thao tác bị hạn chế. |
 | 422 | `PATH_STRUCTURE_INVALID` | Lộ trình chưa đạt validator. |
 | 429 | `AI_RATE_LIMIT_EXCEEDED` | Vượt quá giới hạn 15 câu hỏi / 60 giây / userId khi gọi `/api/v1/ai/chat`. |
+| 503 | `AI_SERVICE_UNAVAILABLE` | Trợ lý AI chưa cấu hình `GEMINI_API_KEY`, lỗi từ nhà cung cấp AI, hoặc Redis rate-limit tạm thời gián đoạn. |
 
 ## 5. Đối chiếu và điểm cần lưu ý
 

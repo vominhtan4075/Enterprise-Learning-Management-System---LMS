@@ -8,7 +8,7 @@ test.describe('Corporate LMS E2E - Dashboard Admin & Báo cáo Thống kê (Tu�
   let employeeToken = '';
 
   test.beforeAll(async () => {
-    // Tạo context API riêng để lấy JWT 1 lần cho cả suite, tránh vượt rate-limit 10 lần/phút của /auth/login
+    // Dùng chung hai phiên đăng nhập cho các bài kiểm thử báo cáo.
     const api = await playwrightRequest.newContext({ baseURL: BACKEND_URL });
 
     try {

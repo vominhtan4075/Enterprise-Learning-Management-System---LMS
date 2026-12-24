@@ -15,7 +15,19 @@ import {
   buildGroundedUserPrompt,
   type RetrievedSourceChunk,
 } from './utils/prompt-builder.util.js';
-import type { AskAiDto, QueryAiSessionsDto } from './dto/ai-chat.dto.js';
+import type {
+  AiScopeDto,
+  AskAiDto,
+  QueryAiSessionsDto,
+} from './dto/ai-chat.dto.js';
+
+// Keep older greetings consistent without rewriting stored messages or quoted material.
+function formatAssistantGreeting(text: string): string {
+  return text.replace(
+    /^(\s*(?:Xin\s+)?(?:chào bạn[,!.]?\s+)?tôi là\s+)(?:\*\*)?NovaTech AI(?: Tutor)?\b(?:\*\*)?/iu,
+    '$1**NovaTech AI**',
+  );
+}
 
 export interface AiCitationDto {
   index: number;
@@ -49,20 +61,38 @@ export class AiService {
       this.configService.get<number>('AI_RATE_LIMIT_PER_MINUTE') ?? 15;
   }
 
-  async getStatus() {
+  async getStatus(actor: AuthenticatedUser, scope: AiScopeDto = {}) {
+    this.assertLearnerOnly(actor);
     const modelInfo = this.geminiProvider.getModelInfo();
-    const [totalChunks, distinctLessons] = await Promise.all([
-      this.prisma.documentChunk.count(),
-      this.prisma.documentChunk.groupBy({
-        by: ['lessonId'],
-      }),
-    ]);
-
-    return {
-      ...modelInfo,
-      totalIndexedLessons: distinctLessons.length,
-      totalChunks,
-    };
+    try {
+      const ids = await this.ragRetrievalService.resolveAllowedLessonIds(
+        actor,
+        scope,
+      );
+      const counts = await this.ragRetrievalService.getIndexStats(ids);
+      let state = 'READY';
+      if (!modelInfo.configured) state = 'NOT_CONFIGURED';
+      else if (!ids.length) state = 'NO_ACCESSIBLE_LESSONS';
+      else if (!counts.chunks) state = 'NO_INDEXED_CONTENT';
+      else if (!(await this.redis.ping())) state = 'RATE_LIMIT_UNAVAILABLE';
+      return {
+        ...modelInfo,
+        state,
+        ready: state === 'READY',
+        totalIndexedLessons: counts.lessons,
+        totalChunks: counts.chunks,
+      };
+    } catch (err) {
+      if (err instanceof BusinessException) throw err;
+      this.logger.error('Cannot read AI index status', (err as Error).stack);
+      return {
+        ...modelInfo,
+        state: 'STORAGE_UNAVAILABLE',
+        ready: false,
+        totalIndexedLessons: 0,
+        totalChunks: 0,
+      };
+    }
   }
 
   async ask(actor: AuthenticatedUser, dto: AskAiDto) {
@@ -73,23 +103,31 @@ export class AiService {
     if (!this.geminiProvider.isConfigured()) {
       throw new BusinessException(
         ErrorCode.AI_SERVICE_UNAVAILABLE,
-        'Trợ lý AI Tutor chưa được kích hoạt (thiếu GEMINI_API_KEY trên máy chủ).',
+        'Trợ lý học tập chưa được kích hoạt. Vui lòng liên hệ quản trị viên.',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }
 
     await this.enforceUserRateLimit(actor.id);
 
-    const existingSession = dto.sessionId
+    const requested = dto.sessionId
       ? await this.findOwnedSessionOrThrow(dto.sessionId, actor.id)
       : null;
-
+    // An explicit course without a lesson means "whole course". A session-only
+    // follow-up inherits its original scope. Never change an older conversation.
     const effectiveCourseId =
-      dto.courseId?.trim() || existingSession?.courseId || undefined;
+      dto.courseId?.trim() || requested?.courseId || undefined;
     const effectiveLessonId =
-      dto.lessonId?.trim() || existingSession?.lessonId || undefined;
+      dto.lessonId?.trim() ||
+      (!dto.courseId ? (requested?.lessonId ?? undefined) : undefined);
+    const existingSession =
+      requested &&
+      requested.courseId === (effectiveCourseId ?? null) &&
+      requested.lessonId === (effectiveLessonId ?? null)
+        ? requested
+        : null;
 
-    const { allowedLessonCount, chunks } =
+    const { allowedLessonCount, allowedLessonIds, hasIndexedContent, chunks } =
       await this.ragRetrievalService.retrieveRelevantChunks(actor, {
         question,
         courseId: effectiveCourseId,
@@ -101,13 +139,19 @@ export class AiService {
 
     if (allowedLessonCount === 0) {
       answer =
-        'Hiện tại bạn chưa có bài học nào được mở khóa trong phạm vi này. Vui lòng kiểm tra lộ trình được giao và hoàn thành các học phần theo thứ tự mở khóa (BR-02) để tra cứu cùng AI Tutor nhé!';
+        'Bạn chưa có bài học nào được mở khóa trong phạm vi này. Hãy kiểm tra lộ trình học của bạn.';
+    } else if (!hasIndexedContent) {
+      answer =
+        'Phạm vi này chưa có học liệu để tra cứu. Bạn có thể chọn bài học hoặc khóa học khác.';
     } else if (chunks.length === 0) {
       answer =
-        'Nội dung bạn hỏi hiện chưa được đề cập trong các bài giảng bạn đã mở khóa (hoặc hệ thống chưa được đồng bộ học liệu cho khóa học này). Bạn có thể thử diễn đạt rõ hơn từ khóa chuyên môn trong bài học hoặc trao đổi trực tiếp với Giảng viên (Trainer).';
+        'Nội dung bạn hỏi chưa được đề cập trong các bài giảng đã mở khóa. Bạn có thể thử lại với từ khóa cụ thể hơn.';
     } else {
       const historyContents = existingSession
-        ? await this.loadRecentSessionContents(existingSession.id)
+        ? await this.loadRecentSessionContents(
+            existingSession.id,
+            allowedLessonIds,
+          )
         : [];
 
       const groundedPrompt = buildGroundedUserPrompt(question, chunks);
@@ -123,8 +167,22 @@ export class AiService {
         systemInstruction: NOVATECH_AI_TUTOR_SYSTEM_PROMPT,
         contents,
       });
+      answer = formatAssistantGreeting(answer);
 
-      citations = this.mapChunksToCitations(chunks);
+      // Gemini may group references, e.g. [Nguồn 1, 3].
+      const used = new Set<number>();
+      const reference = /\[Nguồn\s+(\d+(?:\s*,\s*\d+)*)\s*\]/giu;
+      for (const match of answer.matchAll(reference)) {
+        for (const id of match[1].split(',')) used.add(Number(id));
+      }
+      citations = this.mapChunksToCitations(chunks).filter((source) =>
+        used.has(source.index),
+      );
+      if (!citations.length || citations.length !== used.size) {
+        answer =
+          'Tôi chưa xác minh được nguồn cho câu trả lời này. Bạn hãy thử hỏi cụ thể hơn.';
+        citations = [];
+      }
     }
 
     const latencyMs = Date.now() - startedAt;
@@ -132,11 +190,12 @@ export class AiService {
     const persisted = await this.prisma.$transaction(async (tx) => {
       const session = existingSession
         ? await tx.aiChatSession.update({
-            where: { id: existingSession.id },
-            data: {
-              ...(effectiveCourseId ? { courseId: effectiveCourseId } : {}),
-              ...(effectiveLessonId ? { lessonId: effectiveLessonId } : {}),
+            where: {
+              id: existingSession.id,
+              userId: actor.id,
+              deletedAt: null,
             },
+            data: { updatedAt: new Date() },
           })
         : await tx.aiChatSession.create({
             data: {
@@ -227,7 +286,7 @@ export class AiService {
       },
       include: {
         messages: {
-          orderBy: { createdAt: 'asc' },
+          orderBy: [{ createdAt: 'asc' }, { role: 'asc' }],
         },
       },
     });
@@ -240,7 +299,22 @@ export class AiService {
       );
     }
 
-    return session;
+    const allowed = await this.ragRetrievalService.resolveAllowedLessonIds(
+      actor,
+      {
+        courseId: session.courseId ?? undefined,
+        lessonId: session.lessonId ?? undefined,
+      },
+    );
+    this.assertHistoryAccess(session.messages, allowed);
+    return {
+      ...session,
+      messages: session.messages.map((message) =>
+        message.role === ChatRole.ASSISTANT
+          ? { ...message, content: formatAssistantGreeting(message.content) }
+          : message,
+      ),
+    };
   }
 
   async deleteSession(sessionId: string, actor: AuthenticatedUser) {
@@ -275,38 +349,83 @@ export class AiService {
     return session;
   }
 
+  private assertHistoryAccess(
+    messages: Array<{ citations: Prisma.JsonValue }>,
+    allowedLessonIds: string[],
+  ) {
+    const allowed = new Set(allowedLessonIds);
+    for (const { citations } of messages) {
+      if (!Array.isArray(citations)) continue;
+      for (const item of citations) {
+        if (
+          !item ||
+          typeof item !== 'object' ||
+          Array.isArray(item) ||
+          typeof item.lessonId !== 'string' ||
+          !allowed.has(item.lessonId)
+        ) {
+          throw new BusinessException(
+            ErrorCode.AUTH_FORBIDDEN,
+            'Bạn không còn quyền xem một số học liệu trong cuộc trò chuyện này.',
+            HttpStatus.FORBIDDEN,
+          );
+        }
+      }
+    }
+  }
+
   private async loadRecentSessionContents(
     sessionId: string,
+    allowedLessonIds: string[],
   ): Promise<Content[]> {
     const recent = await this.prisma.aiChatMessage.findMany({
       where: { sessionId },
-      orderBy: { createdAt: 'desc' },
+      // Both messages share the transaction timestamp. USER precedes ASSISTANT in ChatRole.
+      orderBy: [{ createdAt: 'desc' }, { role: 'desc' }],
       take: MAX_HISTORY_MESSAGES,
-      select: { role: true, content: true },
+      select: { role: true, content: true, citations: true },
     });
 
+    this.assertHistoryAccess(recent, allowedLessonIds);
     return recent.reverse().map((m) => ({
       role: m.role === ChatRole.ASSISTANT ? 'model' : 'user',
-      parts: [{ text: m.content }],
+      parts: [
+        {
+          text: m.role === ChatRole.ASSISTANT
+            ? formatAssistantGreeting(m.content)
+            : m.content,
+        },
+      ],
     }));
   }
 
   private async enforceUserRateLimit(userId: string): Promise<void> {
-    const rlKey = `lms:ai:rl:${userId}`;
-    const current = (await this.redis.get<number>(rlKey)) ?? 0;
-
-    if (current >= this.rateLimitPerMinute) {
+    let allowed: boolean;
+    try {
+      allowed = await this.redis.takeRateLimitSlot(
+        `lms:ai:window:${userId}`,
+        this.rateLimitPerMinute,
+        RATE_LIMIT_WINDOW_SECONDS,
+      );
+    } catch {
+      throw new BusinessException(
+        ErrorCode.AI_SERVICE_UNAVAILABLE,
+        'Trợ lý học tập tạm thời gián đoạn. Vui lòng thử lại sau.',
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+    if (!allowed) {
       throw new BusinessException(
         ErrorCode.AI_RATE_LIMIT_EXCEEDED,
-        `Bạn đã gửi tối đa ${this.rateLimitPerMinute} câu hỏi AI trong 1 phút. Vui lòng đợi ít giây rồi tiếp tục.`,
+        `Bạn đã gửi tối đa ${this.rateLimitPerMinute} câu hỏi trong 1 phút. Vui lòng thử lại sau.`,
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
-
-    await this.redis.set(rlKey, current + 1, RATE_LIMIT_WINDOW_SECONDS);
   }
 
-  private mapChunksToCitations(chunks: RetrievedSourceChunk[]): AiCitationDto[] {
+  private mapChunksToCitations(
+    chunks: RetrievedSourceChunk[],
+  ): AiCitationDto[] {
     return chunks.map((chunk, idx) => {
       const normalizedSnippet = chunk.content.replace(/\s+/g, ' ').trim();
       const snippet =

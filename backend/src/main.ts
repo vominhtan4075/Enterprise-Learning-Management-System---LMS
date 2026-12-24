@@ -59,7 +59,7 @@ async function bootstrap() {
     .addBearerAuth()
     .addApiKey({ type: 'apiKey', name: 'x-api-key', in: 'header' }, 'x-api-key')
     .addTag('Health', 'Kiểm tra trạng thái hệ thống, kết nối CSDL & Redis')
-    .addTag('Auth', 'Xác thực JWT và quản lý phiên đăng nhập')
+    .addTag('Auth', 'Xác thực JWT và gia hạn token')
     .addTag('Users', 'Quản lý tài khoản và người dùng')
     .addTag('Courses', 'Quản lý danh mục khóa học và trạng thái xuất bản')
     .addTag('Modules', 'Quản lý học phần trong khóa học')

@@ -36,6 +36,8 @@ Chỉ tiêu nghiệm thu sau khi seed:
 - Healthcheck Backend & DB: `http://localhost:8080/api/v1/health` (kỳ vọng `200`, `database.status = connected`)
 - Tài liệu API Swagger UI: `http://localhost:8080/api/docs`
 
+> **Triển khai tự động lên Azure VM Staging (CD — PR #75, #76):** Workflow [`.github/workflows/cd.yml`](../../.github/workflows/cd.yml) tự động deploy nhánh `develop` sau khi `Corporate LMS CI` pass, hỗ trợ chạy thủ công qua `workflow_dispatch` (kèm tùy chọn reset Master Seed Data), tự khởi động lại Nginx và kiểm tra HTTPS redirect (`curl -L`), `/nginx-health`, `/api/v1/health` và Swagger `/api/docs` (`HTTP 200`).
+
 ---
 
 ## 2. Danh Sách Tài Khoản Demo 4 Vai Trò
@@ -48,7 +50,7 @@ Mật khẩu chung cho toàn bộ tài khoản mẫu: **`Password123!`**
 | **Employee (Học viên mẫu)** | `huan.nguyen@novatech.com` | Dashboard học tập cá nhân, tiến độ & Ma trận năng lực cá nhân |
 | **Trainer** | `trainer@novatech.com` | Quản lý khóa học/học phần, ngân hàng câu hỏi & đề thi Quiz, báo cáo lớp phụ trách |
 | **HR Manager** | `hr@novatech.com` | Quản lý 5 lộ trình theo cấp bậc, giao lộ trình, Ma trận năng lực 5 cấp bậc & Xuất Excel |
-| **System Admin** | `admin@novatech.com` | Quản trị 100 tài khoản & phân quyền RBAC, đồng bộ Mock HRM & xem nhật ký `hrm_sync_logs` |
+| **System Admin** | `admin@novatech.com` | Quản trị 100 tài khoản & phân quyền RBAC (`/users`), Nhật ký quản trị tài khoản (`/audit-logs`), đồng bộ Mock HRM & xem nhật ký `hrm_sync_logs` |
 
 ---
 
@@ -66,19 +68,22 @@ Mật khẩu chung cho toàn bộ tài khoản mẫu: **`Password123!`**
 4. **Luồng HR — Lộ trình 5 cấp bậc & Xuất Ma trận năng lực Excel (2 phút):**
    - Đăng nhập `hr@novatech.com`, mở **Lộ trình đào tạo** (5 cấp bậc `INTERN` $\rightarrow$ `LEAD`), mở **Ma trận năng lực**, lọc theo phòng ban/cấp bậc và bấm **Xuất file Excel (`.xlsx`)** mở kiểm chứng tiếng Việt không lỗi font.
 5. **Luồng System Admin & Mock HRM Integration (1–2 phút):**
-   - Đăng nhập `admin@novatech.com`, mở **Quản lý người dùng** (phân quyền RBAC, bật/tắt tài khoản) và trang **Tích hợp HRM** để kích hoạt đồng bộ nhân sự mới/đổi chức danh/nghỉ việc, xem lịch sử đồng bộ ghi nhận ngay trên giao diện.
+   - Đăng nhập `admin@novatech.com`, mở **Quản lý người dùng** (`/users`: phân quyền RBAC có `ConfirmDialog`, bật/tắt tài khoản), mở **Nhật ký quản trị** (`/audit-logs`) chứng minh mọi thao tác tạo/sửa/đổi quyền/khóa/xóa được ghi vết bất biến, và trang **Tích hợp HRM** (`/hrm`) để kích hoạt đồng bộ nhân sự mới/đổi chức danh/nghỉ việc, xem lịch sử đồng bộ ghi nhận ngay trên giao diện.
 
 ---
 
 ## 4. Lệnh Chạy Kiểm Chứng Tự Động Trước Khi Bàn Giao
 
 ```bash
-# 1. Kiểm tra Lint & 184+ Jest Unit Tests (tại backend/)
+# 1. Kiểm tra Lint & 210/210 Jest Unit Tests (17 suites, tại backend/)
 cd backend && npm run lint && npm test
 
-# 2. Chạy toàn bộ 18/18 kịch bản Playwright E2E (tại e2e/)
+# 2. Chạy toàn bộ 19/19 kịch bản Playwright API E2E (tại e2e/)
 cd ../e2e && BACKEND_URL=http://localhost:3000 npm run test:e2e
 
-# 3. Dừng môi trường Staging sau khi Demo xong
+# 3. Chạy bộ Playwright UI/UX E2E (ui-ux-smoke, admin-users, audit-logs, ai-tutor, session)
+npm run test:ui-smoke
+
+# 4. Dừng môi trường Staging sau khi Demo xong
 cd .. && docker compose -f docker-compose.staging.yml down
 ```

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Eye, RefreshCw, Search, X } from 'lucide-react';
+import { Eye, RefreshCw, X } from 'lucide-react';
 import { useToast } from '@/context/toast-context';
 import { ApiError } from '@/lib/api-client';
 import {
@@ -23,9 +23,14 @@ import type {
   PaginatedResponse,
   PositionLevel,
 } from '@/types/api.types';
-import { Button, ProgressBar } from '@/components/ui/primitives';
+import { PageHeader, Button, ProgressBar } from '@/components/ui/primitives';
 import { ConfirmDialog, Drawer } from '@/components/ui/overlays';
-import { DataTable } from '@/components/ui/data-table';
+import {
+  DataTable,
+  FilterBar,
+  TableTabs,
+  useDepartmentFilter,
+} from '@/components/ui/data-table';
 
 type HrmTab = 'EMPLOYEES' | 'LOGS' | 'TRAINING_STATUS';
 
@@ -40,22 +45,27 @@ export default function HrmIntegrationPortalPage() {
   const [empStatusFilter, setEmpStatusFilter] = useState<
     '' | 'ACTIVE' | 'RESIGNED'
   >('');
-  const [empDeptFilter, setEmpDeptFilter] = useState('');
+  const {
+    department: empDeptFilter,
+    setDepartment: setEmpDeptFilter,
+    departmentSelect: employeeDepartmentSelect,
+    updateDepartments: updateEmployeeDepartments,
+  } = useDepartmentFilter();
   const [empKeyword, setEmpKeyword] = useState('');
   const [selectedCodes, setSelectedCodes] = useState<string[]>([]);
+  const [pendingSync, setPendingSync] = useState<HrmMockEmployee[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [lastSyncResult, setLastSyncResult] = useState<HrmSyncResponse | null>(
     null,
   );
-  const [pendingSyncEmployees, setPendingSyncEmployees] = useState<
-    HrmMockEmployee[] | null
-  >(null);
 
   // Tab 2: Sync Logs
   const [logs, setLogs] = useState<PaginatedResponse<HrmSyncLogItem> | null>(
     null,
   );
   const [loadingLogs, setLoadingLogs] = useState(false);
+  const [logSize, setLogSize] = useState(15);
+  const [statusSize, setStatusSize] = useState(15);
   const [logPage, setLogPage] = useState(1);
   const [logStatus, setLogStatus] = useState<HrmSyncStatus | ''>('');
   const [logSearch, setLogSearch] = useState('');
@@ -66,33 +76,48 @@ export default function HrmIntegrationPortalPage() {
     useState<PaginatedResponse<HrmTrainingStatusItem> | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(false);
   const [statusPage, setStatusPage] = useState(1);
-  const [statusDept, setStatusDept] = useState('');
+  const {
+    department: statusDept,
+    setDepartment: setStatusDept,
+    departmentSelect: trainingDepartmentSelect,
+    updateDepartments: updateTrainingDepartments,
+  } = useDepartmentFilter(() => setStatusPage(1));
   const [statusKeyword, setStatusKeyword] = useState('');
 
-  const fetchMockEmployees = useCallback(async () => {
-    setLoadingMock(true);
-    try {
-      const list = await hrmService.getMockEmployees({
-        department: empDeptFilter.trim() || undefined,
-        status: empStatusFilter || undefined,
-      });
-      setMockEmployees(list);
-    } catch (err) {
-      showError(
-        'Không thể tải danh sách nguồn nhân sự HRM',
-        err instanceof ApiError ? err.message : undefined,
-      );
-    } finally {
-      setLoadingMock(false);
-    }
-  }, [empDeptFilter, empStatusFilter, showError]);
+  const fetchMockEmployees = useCallback(
+    async (signal: AbortSignal) => {
+      setLoadingMock(true);
+      try {
+        const list = await hrmService.getMockEmployees({
+          department: empDeptFilter || undefined,
+          status: empStatusFilter || undefined,
+        });
+        if (signal.aborted) return;
+        setMockEmployees(list);
+        updateEmployeeDepartments(
+          list,
+          Boolean(empDeptFilter || empStatusFilter),
+        );
+      } catch (err) {
+        if (signal.aborted) return;
+        setMockEmployees([]);
+        showError(
+          'Không thể tải danh sách nguồn nhân sự HRM',
+          err instanceof ApiError ? err.message : undefined,
+        );
+      } finally {
+        if (!signal.aborted) setLoadingMock(false);
+      }
+    },
+    [empDeptFilter, empStatusFilter, showError, updateEmployeeDepartments],
+  );
 
   const fetchLogs = useCallback(async () => {
     setLoadingLogs(true);
     try {
       const res = await hrmService.getSyncLogs({
         page: logPage,
-        limit: 15,
+        limit: logSize,
         status: logStatus || undefined,
         search: logSearch.trim() || undefined,
       });
@@ -105,34 +130,49 @@ export default function HrmIntegrationPortalPage() {
     } finally {
       setLoadingLogs(false);
     }
-  }, [logPage, logStatus, logSearch, showError]);
+  }, [logSize, logPage, logStatus, logSearch, showError]);
 
-  const fetchTrainingStatus = useCallback(async () => {
-    setLoadingStatus(true);
-    try {
-      const res = await hrmService.getTrainingStatus({
-        page: statusPage,
-        limit: 15,
-        department: statusDept.trim() || undefined,
-      });
-      setTrainingStatus(res);
-    } catch (err) {
-      showError(
-        'Không thể tải trạng thái đào tạo hoàn trả HRM',
-        err instanceof ApiError ? err.message : undefined,
-      );
-    } finally {
-      setLoadingStatus(false);
-    }
-  }, [statusPage, statusDept, showError]);
+  const fetchTrainingStatus = useCallback(
+    async (signal: AbortSignal) => {
+      setLoadingStatus(true);
+      try {
+        const res = await hrmService.getTrainingStatus({
+          page: statusPage,
+          limit: statusSize,
+          department: statusDept || undefined,
+        });
+        if (signal.aborted) return;
+        setTrainingStatus(res);
+        updateTrainingDepartments(
+          res.departments ?? res.data,
+          !res.departments,
+        );
+      } catch (err) {
+        if (signal.aborted) return;
+        setTrainingStatus(null);
+        showError(
+          'Không thể tải trạng thái đào tạo hoàn trả HRM',
+          err instanceof ApiError ? err.message : undefined,
+        );
+      } finally {
+        if (!signal.aborted) setLoadingStatus(false);
+      }
+    },
+    [statusSize, statusPage, statusDept, showError, updateTrainingDepartments],
+  );
 
   useEffect(() => {
+    const controller = new AbortController();
     const t = window.setTimeout(() => {
-      if (tab === 'EMPLOYEES') void fetchMockEmployees();
+      if (tab === 'EMPLOYEES') void fetchMockEmployees(controller.signal);
       if (tab === 'LOGS') void fetchLogs();
-      if (tab === 'TRAINING_STATUS') void fetchTrainingStatus();
+      if (tab === 'TRAINING_STATUS')
+        void fetchTrainingStatus(controller.signal);
     }, 0);
-    return () => window.clearTimeout(t);
+    return () => {
+      controller.abort();
+      window.clearTimeout(t);
+    };
   }, [tab, fetchMockEmployees, fetchLogs, fetchTrainingStatus]);
 
   const visibleMockEmployees = useMemo(() => {
@@ -170,29 +210,27 @@ export default function HrmIntegrationPortalPage() {
     );
   };
 
-  const handleRequestSync = () => {
-    const targetList =
-      selectedCodes.length > 0
-        ? visibleMockEmployees.filter((employee) =>
-            selectedCodes.includes(employee.employeeCode),
-          )
-        : visibleMockEmployees;
-
-    if (targetList.length === 0) {
-      showError('Không có nhân sự nào trong danh sách để đồng bộ.');
-      return;
-    }
-
-    setPendingSyncEmployees([...targetList]);
-  };
+  const syncTargets = useMemo(() => {
+    if (!selectedCodes.length) return visibleMockEmployees;
+    const selected = new Set(selectedCodes);
+    return mockEmployees.filter((e) => selected.has(e.employeeCode));
+  }, [mockEmployees, selectedCodes, visibleMockEmployees]);
+  const syncScope = selectedCodes.length
+    ? `${pendingSync.length} nhân sự đã chọn`
+    : `toàn bộ ${pendingSync.length} nhân sự trong danh sách hiện tại`;
+  const resignedCount = pendingSync.filter(
+    (e) => e.employmentStatus === 'RESIGNED',
+  ).length;
+  const syncWarning = resignedCount
+    ? ` Có ${resignedCount} nhân sự đã nghỉ việc. Tài khoản của họ có thể bị vô hiệu hóa.`
+    : '';
 
   const handleSyncEmployees = async () => {
-    if (!pendingSyncEmployees || pendingSyncEmployees.length === 0) return;
-
-    const targetList = [...pendingSyncEmployees];
+    if (!pendingSync.length || syncing) return;
     setSyncing(true);
     try {
-      const res = await hrmService.syncUsers({ employees: targetList });
+      const res = await hrmService.syncUsers({ employees: pendingSync });
+      setPendingSync([]);
       setLastSyncResult(res);
       const sum = res.data.summary;
       success(
@@ -200,8 +238,6 @@ export default function HrmIntegrationPortalPage() {
         `Tạo mới: ${sum.createdCount} · Cập nhật: ${sum.updatedCount} · Đổi cấp bậc: ${sum.positionChangedCount} · Ngừng kích hoạt: ${sum.deactivatedCount}`,
       );
       setSelectedCodes([]);
-      setPendingSyncEmployees(null);
-      await fetchMockEmployees();
     } catch (err) {
       showError(
         'Đồng bộ HRM thất bại',
@@ -236,71 +272,42 @@ export default function HrmIntegrationPortalPage() {
     );
   }, [trainingStatus?.data, statusKeyword]);
 
-  useEffect(() => {
-    const visibleCodes = new Set(
-      visibleMockEmployees.map((employee) => employee.employeeCode),
-    );
-    setSelectedCodes((previous) =>
-      previous.filter((code) => visibleCodes.has(code)),
-    );
-  }, [visibleMockEmployees]);
-
-  useEffect(() => {
-    if (tab !== 'EMPLOYEES') {
-      setSelectedCodes([]);
-      setPendingSyncEmployees(null);
-    }
-  }, [tab]);
-
   return (
-    <div className="space-y-5">
-      {/* Minimal Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-          Đồng bộ nhân sự HRM
-        </h1>
-        {tab === 'EMPLOYEES' && (
-          <Button
-            className="rounded-[4px]"
-            loading={syncing}
-            disabled={visibleMockEmployees.length === 0}
-            onClick={handleRequestSync}
-            leftIcon={<RefreshCw className="h-4 w-4" strokeWidth={1.75} />}
-          >
-            {selectedCodes.length > 0
-              ? `Đồng bộ ${selectedCodes.length} người đã chọn`
-              : `Đồng bộ danh sách (${visibleMockEmployees.length})`}
-          </Button>
-        )}
-      </div>
+    <div className="staff-directory">
+      <PageHeader
+        title="Đồng bộ nhân sự HRM"
+        action={
+          tab === 'EMPLOYEES' && (
+            <Button
+              loading={syncing}
+              disabled={
+                loadingMock ||
+                !visibleMockEmployees.length ||
+                !syncTargets.length
+              }
+              onClick={() => setPendingSync(syncTargets)}
+              leftIcon={<RefreshCw className="h-4 w-4" strokeWidth={1.75} />}
+            >
+              {selectedCodes.length > 0
+                ? `Đồng bộ ${syncTargets.length} người đã chọn`
+                : `Đồng bộ danh sách (${visibleMockEmployees.length})`}
+            </Button>
+          )
+        }
+      />
 
-      {/* Main Hairline Tabs */}
-      <div className="flex flex-wrap items-center gap-6 border-b border-[var(--border-default)]">
-        {(
-          [
-            { key: 'EMPLOYEES', label: 'Nguồn nhân sự HRM' },
-            { key: 'LOGS', label: 'Nhật ký đồng bộ' },
-            { key: 'TRAINING_STATUS', label: 'Đối soát kết quả đào tạo' },
-          ] as const
-        ).map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            onClick={() => setTab(item.key)}
-            className={`border-b-2 pb-2.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-              tab === item.key
-                ? 'border-[var(--accent)] text-[var(--accent)]'
-                : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-
+      <TableTabs
+        value={tab}
+        onChange={setTab}
+        items={[
+          { key: 'EMPLOYEES', label: 'Nguồn nhân sự HRM' },
+          { key: 'LOGS', label: 'Nhật ký đồng bộ' },
+          { key: 'TRAINING_STATUS', label: 'Đối soát kết quả đào tạo' },
+        ]}
+      />
       {/* TAB 1: HRM SOURCE EMPLOYEES & SYNC */}
       {tab === 'EMPLOYEES' && (
-        <div className="space-y-4">
+        <>
           {/* Compact Dismissible Sync Summary Strip */}
           {lastSyncResult && (
             <div className="flex flex-wrap items-center justify-between gap-3 border border-emerald-200 bg-emerald-50/75 px-4 py-3 text-xs text-emerald-950">
@@ -309,7 +316,8 @@ export default function HrmIntegrationPortalPage() {
                   Kết quả đồng bộ gần nhất:
                 </strong>
                 <span>
-                  Xử lý <strong>{lastSyncResult.data.summary.totalProcessed}</strong>
+                  Xử lý{' '}
+                  <strong>{lastSyncResult.data.summary.totalProcessed}</strong>
                 </span>
                 <span>
                   · Tạo mới{' '}
@@ -329,7 +337,9 @@ export default function HrmIntegrationPortalPage() {
                 </span>
                 <span>
                   · Vô hiệu{' '}
-                  <strong>{lastSyncResult.data.summary.deactivatedCount}</strong>
+                  <strong>
+                    {lastSyncResult.data.summary.deactivatedCount}
+                  </strong>
                 </span>
               </div>
               <button
@@ -343,54 +353,42 @@ export default function HrmIntegrationPortalPage() {
             </div>
           )}
 
-          {/* Compact Filter & Bulk Select Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative w-56">
-                <Search
-                  className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
-                  strokeWidth={1.75}
-                />
-                <input
-                  type="text"
-                  placeholder="Tìm mã NV, họ tên, email..."
-                  value={empKeyword}
-                  onChange={(e) => {
-                    setEmpKeyword(e.target.value);
-                    setSelectedCodes([]);
-                  }}
-                  className="h-8.5 w-full rounded-[4px] border border-[var(--border-default)] bg-white pl-8 pr-3 text-xs focus:border-[var(--accent)] focus:outline-none"
-                />
-              </div>
-
-              <input
-                type="text"
-                placeholder="Phòng ban..."
-                value={empDeptFilter}
-                onChange={(e) => {
-                  setEmpDeptFilter(e.target.value);
-                  setSelectedCodes([]);
-                }}
-                className="h-8.5 w-40 rounded-[4px] border border-[var(--border-default)] bg-white px-2.5 text-xs focus:border-[var(--accent)] focus:outline-none"
-              />
-
-              <select
-                value={empStatusFilter}
-                onChange={(e) => {
-                  setEmpStatusFilter(
-                    e.target.value as '' | 'ACTIVE' | 'RESIGNED',
-                  );
-                  setSelectedCodes([]);
-                }}
-                aria-label="Trạng thái làm việc"
-                className="h-8.5 rounded-[4px] border border-[var(--border-default)] bg-white px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+          <FilterBar
+            search={empKeyword}
+            onSearch={setEmpKeyword}
+            placeholder="Tìm mã NV, họ tên, email"
+            active={[empDeptFilter, empStatusFilter].filter(Boolean).length}
+            onReset={() => {
+              setEmpKeyword('');
+              setEmpDeptFilter('');
+              setEmpStatusFilter('');
+            }}
+          >
+            {employeeDepartmentSelect}
+            <select
+              aria-label="Trạng thái làm việc"
+              value={empStatusFilter}
+              onChange={(e) =>
+                setEmpStatusFilter(e.target.value as typeof empStatusFilter)
+              }
+            >
+              <option value="">Tất cả trạng thái</option>
+              <option value="ACTIVE">Đang làm việc</option>
+              <option value="RESIGNED">Đã nghỉ việc</option>
+            </select>
+          </FilterBar>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {visibleMockEmployees.length > 0 && (
+              <button
+                type="button"
+                className="text-xs font-medium text-[var(--accent)] hover:underline"
+                onClick={toggleSelectAllVisible}
               >
-                <option value="">Tất cả trạng thái</option>
-                <option value="ACTIVE">Đang làm việc</option>
-                <option value="RESIGNED">Đã nghỉ việc</option>
-              </select>
-            </div>
-
+                {allVisibleSelected
+                  ? 'Bỏ chọn tất cả kết quả'
+                  : `Chọn tất cả ${visibleMockEmployees.length} nhân sự phù hợp`}
+              </button>
+            )}
             {selectedCodes.length > 0 && (
               <div className="flex items-center gap-2 text-xs">
                 <span className="font-semibold text-[var(--accent)] tabular-nums">
@@ -408,6 +406,9 @@ export default function HrmIntegrationPortalPage() {
           </div>
 
           <DataTable
+            key={JSON.stringify([empKeyword, empDeptFilter, empStatusFilter])}
+            label="Nguồn nhân sự HRM"
+            tableClassName="md:min-w-[910px]"
             loading={loadingMock}
             data={visibleMockEmployees}
             rowKey={(r) => r.employeeCode}
@@ -415,43 +416,37 @@ export default function HrmIntegrationPortalPage() {
             emptyTitle="Không có nhân sự nào từ nguồn HRM"
             columns={[
               {
-                key: 'select',
-                header: 'Chọn',
-                className: 'w-12 text-center',
+                key: 'name',
+                header: 'Nhân sự',
+                className: 'md:w-[28%]',
                 render: (r) => (
-                  <input
-                    type="checkbox"
-                    checked={selectedCodes.includes(r.employeeCode)}
-                    onClick={(e) => e.stopPropagation()}
-                    onChange={() => toggleSingleCode(r.employeeCode)}
-                    className="accent-[var(--accent)] cursor-pointer"
-                    aria-label={`Chọn nhân sự ${r.fullName} (${r.employeeCode})`}
-                  />
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      aria-label={`Chọn ${r.fullName}`}
+                      checked={selectedCodes.includes(r.employeeCode)}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={() => toggleSingleCode(r.employeeCode)}
+                      className="accent-[var(--accent)]"
+                    />
+                    <div className="min-w-0">
+                      <p className="font-semibold">{r.fullName}</p>
+                      <p className="text-xs text-[var(--text-secondary)]">
+                        {r.email}
+                      </p>
+                    </div>
+                  </div>
                 ),
               },
               {
                 key: 'code',
                 header: 'Mã NV',
-                className: 'w-28 whitespace-nowrap',
+                className: 'md:w-[130px]',
                 render: (r) => (
-                  <span className="font-mono text-xs font-semibold text-[var(--accent)]">
-                    {r.employeeCode}
-                  </span>
+                  <span className="font-mono text-xs">{r.employeeCode}</span>
                 ),
               },
-              {
-                key: 'name',
-                header: 'Nhân sự',
-                className: 'min-w-[220px]',
-                render: (r) => (
-                  <div>
-                    <p className="font-semibold text-[var(--text-primary)]">
-                      {r.fullName}
-                    </p>
-                    <p className="text-xs text-[var(--text-muted)]">{r.email}</p>
-                  </div>
-                ),
-              },
+
               {
                 key: 'position',
                 header: 'Chức danh & Phòng ban',
@@ -504,73 +499,48 @@ export default function HrmIntegrationPortalPage() {
               },
             ]}
           />
-
-          {visibleMockEmployees.length > 0 && (
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={toggleSelectAllVisible}
-                className="text-xs font-semibold text-[var(--accent)] hover:underline cursor-pointer"
-              >
-                {allVisibleSelected
-                  ? 'Bỏ chọn toàn bộ danh sách đang hiển thị'
-                  : `Chọn tất cả ${visibleMockEmployees.length} nhân sự đang hiển thị`}
-              </button>
-            </div>
-          )}
-        </div>
+        </>
       )}
 
       {/* TAB 2: SYNC LOGS */}
       {tab === 'LOGS' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  { value: '', label: 'Tất cả' },
-                  { value: 'INITIATED', label: 'Đã đồng bộ' },
-                  { value: 'SKIPPED', label: 'Bỏ qua' },
-                  { value: 'FAILED', label: 'Lỗi' },
-                ] as const
-              ).map((st) => (
-                <button
-                  key={st.value || 'all'}
-                  type="button"
-                  onClick={() => {
-                    setLogPage(1);
-                    setLogStatus(st.value);
-                  }}
-                  className={`rounded-[4px] px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                    logStatus === st.value
-                      ? 'bg-[var(--accent)] text-white'
-                      : 'bg-white border border-[var(--border-default)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {st.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="relative w-full sm:w-64">
-              <Search
-                className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
-                strokeWidth={1.75}
-              />
-              <input
-                type="text"
-                placeholder="Tìm mã nhân viên hoặc email..."
-                value={logSearch}
-                onChange={(e) => {
-                  setLogPage(1);
-                  setLogSearch(e.target.value);
-                }}
-                className="h-8.5 w-full rounded-[4px] border border-[var(--border-default)] bg-white pl-8 pr-3 text-xs focus:border-[var(--accent)] focus:outline-none"
-              />
-            </div>
-          </div>
-
+        <>
+          <FilterBar
+            search={logSearch}
+            onSearch={(v) => {
+              setLogPage(1);
+              setLogSearch(v);
+            }}
+            placeholder="Tìm mã nhân viên hoặc email"
+            active={Number(!!logStatus)}
+            onReset={() => {
+              setLogPage(1);
+              setLogSearch('');
+              setLogStatus('');
+            }}
+          >
+            <select
+              aria-label="Trạng thái đồng bộ"
+              value={logStatus}
+              onChange={(e) => {
+                setLogPage(1);
+                setLogStatus(e.target.value as typeof logStatus);
+              }}
+            >
+              <option value="">Tất cả trạng thái</option>
+              <option value="INITIATED">Đã đồng bộ</option>
+              <option value="SKIPPED">Bỏ qua</option>
+              <option value="FAILED">Lỗi</option>
+            </select>
+          </FilterBar>
           <DataTable
+            label="Nhật ký đồng bộ"
+            tableClassName="md:min-w-[950px]"
+            pageSize={logSize}
+            onPageSizeChange={(v) => {
+              setLogSize(v);
+              setLogPage(1);
+            }}
             loading={loadingLogs}
             data={logs?.data ?? []}
             rowKey={(r) => r.id}
@@ -584,13 +554,15 @@ export default function HrmIntegrationPortalPage() {
               {
                 key: 'employeeCode',
                 header: 'Mã NV / Email',
-                className: 'whitespace-nowrap',
+                className: 'md:w-[27%]',
                 render: (r) => (
                   <div>
                     <p className="font-mono text-xs font-semibold text-[var(--accent)]">
                       {r.employeeCode}
                     </p>
-                    <p className="text-xs text-[var(--text-muted)]">{r.email}</p>
+                    <p className="text-xs text-[var(--text-muted)]">
+                      {r.email}
+                    </p>
                   </div>
                 ),
               },
@@ -654,40 +626,33 @@ export default function HrmIntegrationPortalPage() {
               },
             ]}
           />
-        </div>
+        </>
       )}
 
       {/* TAB 3: TRAINING STATUS FEEDBACK TO HRM */}
       {tab === 'TRAINING_STATUS' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-56">
-              <Search
-                className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
-                strokeWidth={1.75}
-              />
-              <input
-                type="text"
-                placeholder="Tìm tên, mã NV, email..."
-                value={statusKeyword}
-                onChange={(e) => setStatusKeyword(e.target.value)}
-                className="h-8.5 w-full rounded-[4px] border border-[var(--border-default)] bg-white pl-8 pr-3 text-xs focus:border-[var(--accent)] focus:outline-none"
-              />
-            </div>
-
-            <input
-              type="text"
-              placeholder="Lọc phòng ban..."
-              value={statusDept}
-              onChange={(e) => {
-                setStatusPage(1);
-                setStatusDept(e.target.value);
-              }}
-              className="h-8.5 w-44 rounded-[4px] border border-[var(--border-default)] bg-white px-2.5 text-xs focus:border-[var(--accent)] focus:outline-none"
-            />
-          </div>
-
+        <>
+          <FilterBar
+            placeholder="Tìm tên, mã NV, email trong trang"
+            search={statusKeyword}
+            onSearch={setStatusKeyword}
+            active={Number(!!statusDept)}
+            onReset={() => {
+              setStatusPage(1);
+              setStatusDept('');
+              setStatusKeyword('');
+            }}
+          >
+            {trainingDepartmentSelect}
+          </FilterBar>
           <DataTable
+            label="Đối soát kết quả đào tạo"
+            tableClassName="md:min-w-[1010px]"
+            pageSize={statusSize}
+            onPageSizeChange={(v) => {
+              setStatusSize(v);
+              setStatusPage(1);
+            }}
             loading={loadingStatus}
             data={visibleTrainingRows}
             rowKey={(r) => r.userId}
@@ -780,8 +745,19 @@ export default function HrmIntegrationPortalPage() {
               },
             ]}
           />
-        </div>
+        </>
       )}
+
+      <ConfirmDialog
+        open={pendingSync.length > 0}
+        onClose={() => setPendingSync([])}
+        onConfirm={handleSyncEmployees}
+        loading={syncing}
+        danger={resignedCount > 0}
+        title="Đồng bộ nhân sự từ HRM?"
+        description={`Hệ thống sẽ đồng bộ ${syncScope} và tạo hoặc cập nhật tài khoản LMS tương ứng.${syncWarning}`}
+        confirmLabel="Đồng bộ"
+      />
 
       {/* Sync Log Payload Drawer */}
       <Drawer
@@ -815,26 +791,6 @@ export default function HrmIntegrationPortalPage() {
           </div>
         )}
       </Drawer>
-
-      {/* HRM Sync Confirmation Dialog */}
-      <ConfirmDialog
-        open={Boolean(pendingSyncEmployees)}
-        onClose={() => setPendingSyncEmployees(null)}
-        onConfirm={handleSyncEmployees}
-        loading={syncing}
-        title="Xác nhận đồng bộ nhân sự HRM"
-        description={
-          pendingSyncEmployees
-            ? `Bạn sắp đồng bộ ${pendingSyncEmployees.length} nhân sự ${
-                selectedCodes.length > 0
-                  ? 'đã được chọn'
-                  : 'trong danh sách đang hiển thị'
-              } vào hệ thống LMS. Các tài khoản chưa còn trong nguồn HRM có thể bị vô hiệu hóa.`
-            : ''
-        }
-        confirmLabel="Xác nhận đồng bộ"
-        danger={false}
-      />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 **KẾ HOẠCH XÂY DỰNG TEST CASE — CORPORATE LMS**
 
-Dự án: Corporate LMS — NovaTech Solutions  \|  Cập nhật: 15/12/2026 (`develop` @ `924c455`)
+Dự án: Corporate LMS — NovaTech Solutions  \|  Cập nhật: 20/12/2026 (`develop` @ `0fe9bc6`)
 
 Tài liệu liên quan:
 
@@ -143,14 +143,17 @@ Mỗi thành viên phụ trách một mảng test; phần sửa lỗi do đúng 
 
 # **6.1 Tình trạng hiện tại sau đợt thực thi**
 
-· Backend unit: **187/187 test pass** (`develop` @ `924c455`, PR #68), 17 suites pass.
+· Backend unit: **210/210 test pass** (`develop` @ `ed81414`, sau PR #84–#88 bổ sung `auth_sessions` & `user_audit_logs`), 17 suites pass.
 · Backend typecheck và lint: **pass**.
 · Frontend build và typecheck: **pass**; lint có 3 cảnh báo unused variables, không có lỗi.
-· Playwright: **18/18 pass** theo suite tuần 3–5.
+· Playwright API E2E: **19/19 kịch bản** (`e2e/tests/`, gồm `auth-session.spec.ts`) + **5 bộ Playwright UI E2E** (`e2e/ui-tests/`: `ui-ux-smoke`, `admin-users`, `audit-logs`, `ai-tutor`, `session`).
+· Playwright UI/UX Smoke Test (`npm --prefix e2e run test:ui-smoke`, PR #78): **5/5 pass** trên 16 routes ở cả `1440×900` và `375×812` (0 lỗi console/asset, 0 tràn ngang, kiểm tra bảo vệ Admin `/users`, màn `403` và banner mất kết nối `502`).
 · `quiz timeout/F5 recovery`: **đã implement và kiểm thử PASS ở `MT-031`** (không còn là gap); 5 quyết định Quiz (`DEC-QUIZ-01`..`05`) đã chốt cho MVP v1.0 tại `QUIZ-STATUS-AND-DECISIONS.md`.
-· **AI Tutor (RAG)** (PR #64, #65, #66): đã tích hợp đầy đủ Backend (7 API `/api/v1/ai/*`, `pgvector`, unit test `ai.service.spec.ts`) và Frontend (`ai-tutor-drawer.tsx` cho `EMPLOYEE`), **đã chốt là mục bổ sung ngoài phạm vi 44 ca UAT MVP đợt này (`N/A`)**; sẽ bổ sung bộ kịch bản thủ công riêng ở đợt kế tiếp nếu cần.
+· **AI Tutor (RAG)** (PR #64–#66, nâng cấp PR #82 & #84 @ `a51025f`): đã tích hợp đầy đủ Backend (7 API `/api/v1/ai/*`, `pgvector`, model chat mặc định `gemini-3.5-flash-lite`, `GET /ai/status` theo phạm vi, chuẩn hóa lời chào `**NovaTech AI**`, Redis Lua sliding-window rate limit, xác minh trích dẫn & quyền lịch sử) và Frontend (`ai-tutor-button.tsx` + `ai-tutor-drawer.tsx` cho `EMPLOYEE`, kèm UI E2E `ai-tutor.spec.ts`), **đã chốt là mục bổ sung ngoài phạm vi 44 ca UAT MVP đợt này (`N/A`)**; sẽ bổ sung bộ kịch bản thủ công riêng ở đợt kế tiếp nếu cần.
 · **Đã đóng 4 lỗi Staging/Backend của Minh Tân tại PR #68 (`924c455`):** `BUG-OPS-01` (Nginx `/nginx-health`), `BUG-OPS-02` (JWT `45m` trên Staging/CI), `BUG-BE-02` (UTC+7 nhắc hạn) và `BUG-BE-03` (`GET /courses/:id` trả đồng nhất `403 NOT_ENROLLED`).
-· Các hạng mục còn đang xử lý trước bàn giao: fix 4 bug FE (`BUG-FE-01..04`), sửa nhẹ `CF-03` & `ST-01` (`orderBy: updatedAt -> id`) cho Quiz, đồng bộ `backend/guideAPI.md`, ma trận RBAC end-to-end, reminder integration và load/restore/production NFR.
+· **Đã merge PR #70 (`a0a6374` — Backend Core):** cố định thứ tự câu hỏi Quiz bằng UUID v7 (`ST-01`), cập nhật điểm chuẩn động (`CF-03`) trong `unlock-engine.ts` và `QuizService.getRetakeSuggestions`, chuẩn hóa tính trung bình điểm `overallAvgScore` (`CF-02`) kèm unit tests (tổng `188/188` pass), đồng bộ `backend/guideAPI.md` (`CF-05`).
+· **Đã merge PR #71 (`3e91516` — Frontend):** sửa 4 lỗi Frontend (`BUG-FE-01..04`: giữ phiên & báo lỗi khi Backend `502`/mất mạng, bổ sung auth guard `/change-password`, bỏ tự điền sẵn mật khẩu demo trên `/login`, bổ sung đổi số dòng/trang trên `/users`).
+· Các hạng mục còn đang xử lý trước bàn giao: chạy lại regression/verify trên Staging sau PR #70 & #71 (không đánh dấu pass chỉ vì code đã merge), ma trận RBAC end-to-end, reminder integration và load/restore/production NFR.
 
 # **7\. Quy tắc chạy và báo cáo**
 

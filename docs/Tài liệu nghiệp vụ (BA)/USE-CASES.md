@@ -1,5 +1,11 @@
 # Use Case — Corporate LMS
 
+| Thuộc tính | Giá trị |
+|---|---|
+| Phiên bản | 1.2 — đồng bộ hiện trạng repository (15 Use Cases) |
+| Ngày cập nhật | 22/12/2026 (`develop` @ `ed81414`, sau PR #84–#88) |
+| Mã dự án | DT02 — Corporate LMS (NovaTech Solutions) |
+
 ## 1. Mục đích và phạm vi
 
 Tài liệu liệt kê các Use Case chính của Corporate LMS theo chức năng và vai trò đang có trong repository. Các Use Case mô tả tương tác giữa tác nhân với hệ thống; mô hình đối tượng ở cuối tài liệu mô tả dữ liệu nghiệp vụ được tạo, đọc hoặc cập nhật trong các luồng đó.
@@ -18,6 +24,7 @@ Tài liệu liệt kê các Use Case chính của Corporate LMS theo chức năn
 | Scheduler | Tác nhân thời gian | Kích hoạt quét nhắc hạn theo lịch cấu hình. |
 | Mock HRM | Hệ thống ngoài mô phỏng | Cung cấp dữ liệu nhân viên mẫu cho luồng đồng bộ; chưa phải kết nối HRM sản xuất. |
 | SMTP / Mail service | Hệ thống hỗ trợ tùy chọn | Gửi email nếu môi trường được cấu hình; thông báo trong ứng dụng là luồng chính được mô tả. |
+| Gemini AI API | Hệ thống ngoài tùy chọn | Cung cấp embedding `vector(768)` và sinh câu trả lời RAG cho `UC-15` khi cấu hình `GEMINI_API_KEY`. |
 
 ## 3. Sơ đồ Use Case theo tác nhân
 
@@ -68,6 +75,7 @@ flowchart LR
         UC08(["UC-08<br/>Giao lộ trình"])
         UC09(["UC-09<br/>Học và cập nhật tiến độ"])
         UC10(["UC-10<br/>Làm bài quiz"])
+        UC15(["UC-15<br/>Hỏi đáp AI Tutor (RAG)"])
     end
 
     Trainer --> UC04
@@ -84,9 +92,12 @@ flowchart LR
     Admin --> UC08
     Employee --> UC09
     Employee --> UC10
+    Employee --> UC15
+    Trainer -.->|"Lập chỉ mục bài học"| UC15
+    Admin -.->|"Tái lập chỉ mục"| UC15
 ```
 
-TRAINER có thể kiểm định cấu trúc lộ trình nhưng không có quyền tạo/sửa lộ trình theo API guide. EMPLOYEE chỉ làm nội dung đã được giao và mở khóa.
+TRAINER có thể kiểm định cấu trúc lộ trình nhưng không có quyền tạo/sửa lộ trình theo API guide. EMPLOYEE chỉ học, làm quiz và hỏi AI Tutor trong phạm vi nội dung đã được giao và mở khóa; TRAINER (chủ khóa) và ADMIN chỉ có quyền lập chỉ mục vector cho AI Tutor (không có quyền chat `/ai/chat`).
 
 ### 3.3 Vận hành, thông báo và báo cáo
 
@@ -149,22 +160,24 @@ flowchart LR
 | Mục tiêu | Tạo phiên truy cập hợp lệ, hoàn thành đổi mật khẩu bắt buộc và kết thúc phiên khi cần |
 | Điểm bắt đầu | Người dùng gửi email và mật khẩu đến chức năng đăng nhập |
 | Hậu điều kiện thành công | Người dùng nhận JWT và hồ sơ; nếu buộc đổi mật khẩu, phải đổi trước khi truy cập các chức năng được bảo vệ |
-| API liên quan | `POST /auth/login`, `GET /auth/me`, `POST /auth/change-password`, `POST /auth/logout` |
+| API liên quan | `POST /auth/login`, `POST /auth/refresh`, `GET /auth/me`, `POST /auth/change-password`, `POST /auth/logout` |
 
 **Luồng chính**
 
-1. Người dùng nhập email và mật khẩu.
+1. Người dùng nhập email và mật khẩu (trang `/login` không tự điền sẵn mật khẩu demo — PR #71).
 2. Hệ thống xác minh tài khoản, mật khẩu và trạng thái hoạt động.
-3. Hệ thống trả JWT cùng vai trò và trạng thái `mustChangePassword`.
-4. Nếu không cần đổi mật khẩu, người dùng được chuyển vào ứng dụng.
-5. Người dùng có thể đăng xuất; hệ thống vô hiệu hóa phiên/token hiện tại.
+3. Hệ thống tạo bản ghi `auth_sessions` hạn cố định **8 giờ**, đặt cookie `lms_refresh` (`HttpOnly`, `Secure`, `SameSite=Strict`), và trả JWT Access Token (`JWT_EXPIRES_IN=45m`, lưu `sessionStorage`) cùng `session`, vai trò và `mustChangePassword`.
+4. Trong quá trình sử dụng (kể cả khi làm Quiz), khi Access Token gần hết hạn hoặc nhận `401`, hệ thống tự gọi `POST /auth/refresh` (xoay vòng refresh token) để giữ phiên liên tục tối đa 8 giờ từ lúc đăng nhập.
+5. Nếu không cần đổi mật khẩu, người dùng được chuyển vào `/dashboard`.
+6. Khi đăng xuất, hệ thống xóa riêng phiên trình duyệt hiện tại (`sid`) khỏi `auth_sessions` và xóa cookie `lms_refresh` (không ảnh hưởng phiên trên trình duyệt khác).
 
 **Luồng thay thế / lỗi**
 
 - Thông tin không hợp lệ hoặc tài khoản không hoạt động: từ chối đăng nhập.
-- `mustChangePassword = true`: chỉ cho phép luồng đổi mật khẩu đến khi hoàn tất.
-- Mật khẩu mới không đạt chính sách hoặc mật khẩu hiện tại sai: báo lỗi và cho phép nhập lại.
-- Đổi mật khẩu làm token cũ hết hiệu lực; frontend yêu cầu đăng nhập lại bằng thông tin mới.
+- `mustChangePassword = true`: chỉ cho phép luồng đổi mật khẩu tại `/change-password` (có auth guard chặn người chưa đăng nhập — PR #71) đến khi hoàn tất.
+- Mật khẩu mới không đạt chính sách (tối thiểu 8 ký tự, chữ hoa, chữ thường, số, ký tự đặc biệt) hoặc mật khẩu hiện tại sai: báo lỗi và cho phép nhập lại.
+- Đổi mật khẩu làm token cũ hết hiệu lực; frontend tự re-login hoặc yêu cầu đăng nhập lại bằng thông tin mới.
+- Backend mất kết nối / trả `502` khi đang đăng nhập: giữ nguyên phiên và hiển thị banner `"Không thể kết nối Backend"` kèm nút `"Thử lại"` (PR #71).
 
 ### UC-02 — Xem và cập nhật hồ sơ cá nhân
 
@@ -185,16 +198,16 @@ flowchart LR
 |---|---|
 | Tác nhân chính | ADMIN |
 | Tiền điều kiện | ADMIN đã đăng nhập; tài khoản mục tiêu tồn tại khi sửa |
-| Hậu điều kiện | Tài khoản được tạo/cập nhật/khóa hoặc xóa mềm theo thao tác |
-| API liên quan | `/users` |
+| Hậu điều kiện | Tài khoản được tạo/cập nhật/khóa hoặc xóa mềm theo thao tác; mọi thay đổi thành công được ghi nhận bất biến vào `user_audit_logs` |
+| API liên quan | `/users`, `GET /users/audit-logs` |
 
 **Luồng chính**
 
-1. ADMIN mở danh sách; có thể tìm kiếm, lọc và phân trang.
+1. ADMIN mở danh sách `/users`; có thể tìm kiếm, lọc theo vai trò/cấp bậc/trạng thái, phân trang và đổi số dòng/trang (`10/15/25/50`).
 2. ADMIN tạo tài khoản hoặc chọn tài khoản để cập nhật.
-3. ADMIN có thể đổi vai trò, khóa/mở khóa hoặc xóa mềm.
-4. Backend kiểm tra dữ liệu hợp lệ và các ràng buộc bảo vệ tài khoản quản trị.
-5. Hệ thống trả kết quả thao tác.
+3. ADMIN có thể đổi vai trò, khóa/mở khóa hoặc xóa mềm (mọi thao tác nhạy cảm đều qua `ConfirmDialog` xác nhận — PR #88).
+4. Backend kiểm tra dữ liệu hợp lệ, các ràng buộc bảo vệ tài khoản quản trị và ghi nhật ký `user_audit_logs` trong cùng transaction (PR #87).
+5. ADMIN có thể mở `/audit-logs` để tra cứu, lọc theo loại hành động (`CREATE`, `PROFILE_UPDATE`, `ROLE_CHANGE`, `LOCK`, `UNLOCK`, `DELETE`), từ khóa và khoảng ngày theo giờ Việt Nam.
 
 **Luồng thay thế / lỗi**
 
@@ -243,7 +256,7 @@ flowchart LR
 
 1. Người biên soạn tạo quiz cho học phần (tối đa một quiz cho mỗi học phần).
 2. Cấu hình điểm đạt, thời gian (nếu có), số lượt tối đa và trạng thái.
-3. Tạo/sửa câu hỏi với nội dung, 2–6 lựa chọn, đáp án đúng, giải thích, kỹ năng và bài học liên quan.
+3. Tạo/sửa câu hỏi trắc nghiệm 1 đáp án đúng (MCQ, `DEC-QUIZ-01`) với nội dung, 2–6 lựa chọn (`A–F`), đáp án đúng, giải thích và bài học liên quan (nhãn kỹ năng kế thừa từ `Course.skillName`; thứ tự câu hỏi cố định theo UUID v7 — PR #70).
 4. Có thể nhập câu hỏi từ file Excel theo mẫu.
 5. Xuất bản quiz khi có ít nhất một câu hỏi active.
 
@@ -341,11 +354,11 @@ flowchart LR
 
 **Luồng chính**
 
-1. Học viên mở trang học tập và chọn khóa/lộ trình được giao.
-2. Hệ thống trả tiến độ, nội dung tiếp theo, deadline và trạng thái mở khóa.
-3. Học viên đọc/xem bài học.
-4. Học viên đánh dấu bài hoàn thành.
-5. Backend lưu `UserProgress`, tính cập nhật tiến độ và trả nội dung tiếp theo có thể học.
+1. Học viên mở `/dashboard` (Hero Card có vòng tiến độ SVG, thẻ Hạn sắp tới / Hạn cần xử lý, danh sách Khóa học của tôi — PR #74) hoặc `/my-learning` (qua Top Header trên desktop / Bottom Navigation Bar trên mobile) để chọn khóa/lộ trình được giao.
+2. Hệ thống trả tiến độ, nội dung tiếp theo (`nextUp`), deadline và trạng thái mở khóa.
+3. Học viên mở phòng học `/courses/[id]` (có breadcrumbs và tối ưu thao tác mobile — PR #77) để đọc/xem bài học (VIDEO, PDF hoặc MARKDOWN).
+4. Học viên đánh dấu bài hoàn thành trên thanh hành động đáy (tự đẩy theo `--learner-nav` trên mobile).
+5. Backend lưu `UserProgress`, tính cập nhật tiến độ và trả nội dung tiếp theo có thể học (hoặc mở khóa bài kiểm tra học phần).
 
 **Luồng thay thế / lỗi**
 
@@ -363,25 +376,23 @@ flowchart LR
 | Tiền điều kiện | Quiz đã publish, học viên được phép truy cập và còn lượt thi |
 | Hậu điều kiện | Một `QuizAttempt` được lưu; kết quả được dùng cho tiến độ/năng lực |
 | Đối tượng chính | `Quiz`, `Question`, `QuizAttempt`, `CompetencyMatrix` |
-| API liên quan | `GET /quizzes/:id`, `POST /quizzes/:id/submit`, `GET /quizzes/:id/retake-suggestions` |
+| API liên quan | `GET /quizzes/:id`, `POST /quizzes/:id/start`, `POST /quizzes/:id/submit`, `GET /quizzes/:id/retake-suggestions` |
 
 **Luồng chính**
 
-1. Học viên mở quiz đã được mở khóa.
-2. Backend trả câu hỏi và lựa chọn, không trả đáp án đúng/lời giải.
-3. Học viên chọn đáp án; nếu có giới hạn thời gian, giao diện hiển thị đồng hồ.
-4. Học viên nộp bài; backend chấm điểm, xác định đạt/không đạt và lưu lượt thi.
+1. Học viên xem khung tổng quan bài kiểm tra trong phòng học (số câu, thời gian, điểm chuẩn đạt, số lượt làm, lịch sử thi — giao diện cập nhật tại PR #77) và bấm bắt đầu/tiếp tục làm bài.
+2. Backend gọi `POST /quizzes/:id/start` để khởi tạo hoặc khôi phục phiên làm bài (`status = ACTIVE`, `startedAt`, `expiresAt`) và trả danh sách câu hỏi theo thứ tự cố định UUID v7 (PR #70 `ST-01`), không trả đáp án đúng/lời giải.
+3. Học viên chọn đáp án, có thể đánh dấu cờ câu hỏi; nếu có giới hạn thời gian (`timeLimitMin`), đồng hồ đếm ngược đồng bộ từ server và khôi phục nguyên vẹn khi tải lại trang (F5 — `MT-031`).
+4. Học viên nộp bài (`POST /quizzes/:id/submit`); backend chấm điểm theo ngưỡng đạt động của từng đề (`quiz.passingScore`, PR #70 `CF-03`), xác định đạt/không đạt và lưu lượt thi.
 5. Giao diện hiển thị kết quả và lượt còn lại.
-6. Nếu đạt, hệ thống cập nhật tiến độ/năng lực; nếu chưa đạt, hệ thống trả bài học gợi ý để ôn tập.
+6. Nếu đạt, hệ thống cập nhật tiến độ (`unlock-engine` dùng điểm chuẩn động) và năng lực (`bestScore`); nếu chưa đạt, hệ thống trả bài học gợi ý (`retake-suggestions`) và hiển thị khung gợi ý ôn tập trong phòng học (PR #77).
 
 **Luồng thay thế / lỗi**
 
 - Quiz chưa mở khóa: trả `BR02_LOCK_CONSTRAINT`.
 - Hết lượt: trả `QUIZ_MAX_ATTEMPTS_REACHED`.
-- Khi hết giờ, giao diện tự nộp câu trả lời đã chọn.
-- TRAINER/HR/ADMIN xem trước trên giao diện nhưng không nộp bài tính điểm chính thức qua giao diện.
-
-> Controller hiện giới hạn endpoint nộp quiz ở EMPLOYEE. API guide trước đây ghi quyền mọi role; cần dùng quyền trong controller làm căn cứ hiện tại.
+- Khi hết giờ (`00:00`), giao diện tự nộp các câu trả lời đã chọn.
+- TRAINER/HR/ADMIN mở chế độ xem trước trên giao diện nhưng bị chặn nộp bài tính điểm chính thức (`403`, chỉ `EMPLOYEE` được gọi `/submit`; `backend/guideAPI.md` đã đồng bộ tại PR #70 `CF-05`).
 
 ### UC-11 — Xem thông báo và chạy nhắc hạn
 
@@ -396,7 +407,7 @@ flowchart LR
 **Luồng chính**
 
 1. Scheduler chạy theo cron hoặc HR/ADMIN gọi tác vụ nhắc hạn thủ công.
-2. Hệ thống quét deadline, tạo nhắc hạn D-3/D-1/D-0 và đánh dấu quá hạn nếu cần.
+2. Hệ thống quét deadline theo múi giờ `Asia/Ho_Chi_Minh` (UTC+7 — đã đồng bộ hiển thị ngày trong `notifications.body` tại PR #68 `BUG-BE-02`), tạo nhắc hạn D-3/D-1/D-0 và đánh dấu quá hạn nếu cần.
 3. Khóa chống trùng ngăn tạo thông báo lặp.
 4. Người dùng xem danh sách và unread count.
 5. Người dùng đánh dấu một hoặc tất cả thông báo đã đọc.
@@ -420,7 +431,7 @@ flowchart LR
 
 1. Người dùng mở dashboard hoặc báo cáo phù hợp vai trò.
 2. Backend xác định phạm vi dữ liệu: cá nhân, khóa được giao hoặc toàn tổ chức.
-3. Hệ thống tổng hợp tiến độ, quá hạn, điểm quiz và năng lực.
+3. Hệ thống tổng hợp tiến độ, quá hạn, điểm quiz (`Attempt-based`) và năng lực (`bestScore` + `overallAvgScore` đã chuẩn hóa tại PR #70 `CF-02`).
 4. Người dùng lọc dữ liệu; người có quyền có thể xuất ma trận Excel.
 5. HR/ADMIN có thể yêu cầu tính lại ma trận từ kết quả đánh giá.
 
@@ -461,34 +472,35 @@ flowchart LR
 | Tác nhân chính | Khách chưa đăng nhập / hệ thống giám sát |
 | Tiền điều kiện | Backend đang chạy |
 | Hậu điều kiện | Trả trạng thái dịch vụ cùng kết nối phụ thuộc |
-| API liên quan | `GET /api/v1/health` |
+| API liên quan | `GET /api/v1/health`, `GET /nginx-health` (Staging) |
 
-**Luồng chính:** Tác nhân gửi request healthcheck; backend kiểm tra PostgreSQL và Redis, sau đó trả trạng thái, uptime và thời điểm kiểm tra.
+**Luồng chính:** Tác nhân gửi request healthcheck; backend kiểm tra PostgreSQL và Redis, sau đó trả trạng thái, uptime và thời điểm kiểm tra. Trên Staging, Nginx cung cấp `/nginx-health` (đã chuẩn hóa header tại PR #68 `BUG-OPS-01`) và luồng CD Azure VM tự động kiểm tra HTTPS redirect cùng `/api/docs` (PR #75, #76).
 
 **Luồng thay thế:** Nếu một phụ thuộc không sẵn sàng, kết quả healthcheck phản ánh trạng thái lỗi để Docker/giám sát phát hiện.
 
-### UC-15 — Hỏi đáp trợ lý AI Tutor (RAG) *(Bổ sung PR #64–#66)*
+### UC-15 — Hỏi đáp trợ lý AI Tutor (RAG) *(Bổ sung PR #64–#66, nâng cấp PR #82)*
 
 | Thuộc tính | Mô tả |
 |---|---|
 | Tác nhân chính | EMPLOYEE |
 | Tác nhân phụ | TRAINER / ADMIN (chỉ cho thao tác tái lập chỉ mục vector) |
-| Tiền điều kiện | EMPLOYEE đã đăng nhập, có khóa học/bài học đã được giao và mở khóa; hệ thống có cấu hình `GEMINI_API_KEY` |
-| Hậu điều kiện | Phiên hội thoại (`AiChatSession`) và tin nhắn (`AiChatMessage`) kèm nguồn trích dẫn được lưu |
-| API liên quan | `GET /api/v1/ai/status`, `POST /api/v1/ai/chat`, `GET/DELETE /api/v1/ai/sessions/:id`, `POST /api/v1/ai/index/lesson/:lessonId`, `POST /api/v1/ai/index/rebuild` |
+| Tiền điều kiện | EMPLOYEE đã đăng nhập, có khóa học/bài học đã được giao và mở khóa; hệ thống có cấu hình `GEMINI_API_KEY` và Redis sẵn sàng |
+| Hậu điều kiện | Phiên hội thoại (`AiChatSession`) và tin nhắn (`AiChatMessage`) kèm nguồn trích dẫn đã xác minh được lưu |
+| API liên quan | `GET /api/v1/ai/status` (nhận `?courseId=&lessonId=`), `POST /api/v1/ai/chat`, `GET /api/v1/ai/sessions`, `GET /api/v1/ai/sessions/:id`, `DELETE /api/v1/ai/sessions/:id`, `POST /api/v1/ai/index/lesson/:lessonId`, `POST /api/v1/ai/index/rebuild` |
 
-**Luồng chính:** Học viên mở ngăn kéo AI Tutor (`ai-tutor-drawer.tsx`) trong không gian học tập, đặt câu hỏi về bài học đã mở khóa. Backend truy vấn các đoạn văn bản liên quan trong `DocumentChunk` (`pgvector`) thuộc phạm vi học liệu được phép, gọi Gemini sinh câu trả lời kèm trích dẫn nguồn và lưu lịch sử phiên chat.
+**Luồng chính:** Học viên mở ngăn kéo AI Tutor (`ai-tutor-drawer.tsx`) thông qua nút tròn nổi kéo-thả đổi góc trái/phải (`ai-tutor-button.tsx`, hỗ trợ phím `ArrowLeft`/`ArrowRight` và tự đẩy theo `--learner-nav`/`data-controls` trên mobile từ PR #82) hoặc các nút trong phòng học, chọn phạm vi `"Bài đang mở"` hoặc `"Toàn khóa học"` và đặt câu hỏi. Hệ thống kiểm tra trạng thái sẵn sàng theo phạm vi qua `GET /ai/status` (`state`, `ready`), kiểm tra quyền ghi danh (`NOT_ENROLLED`) và mở khóa (`BR02_LOCK_CONSTRAINT`), xác minh quyền truy cập lịch sử `citations` (nếu tiếp tục phiên cũ cùng phạm vi; đổi phạm vi sẽ tự tách phiên mới), truy vấn `DocumentChunk` (`pgvector(768)`), gọi Gemini (`gemini-3.5-flash-lite`) sinh câu trả lời, xác minh trích dẫn `[Nguồn X]` và lưu vào `AiChatSession` / `AiChatMessage`.
 
 **Luồng thay thế / ngoại lệ:**
-- Vượt quá 15 câu hỏi / 60 giây / `userId`: trả `429 AI_RATE_LIMIT_EXCEEDED`.
-- Vai trò `TRAINER`, `HR`, `ADMIN` gọi `/ai/chat`: bị chặn (`403`) và không hiển thị giao diện chat trên dashboard quản lý.
-- Dịch vụ AI chưa cấu hình hoặc lỗi provider: trả thông báo trạng thái không sẵn sàng, không làm gián đoạn luồng học chính.
+- Chưa ghi danh khóa học: trả `403 NOT_ENROLLED`; bài học đang bị khóa theo `BR-02`: trả `422 BR02_LOCK_CONSTRAINT`; mất quyền xem học liệu đã trích dẫn trong lịch sử phiên cũ: trả `403 AUTH_FORBIDDEN`.
+- Vượt quá 15 câu hỏi / 60 giây / `userId` (sliding-window Lua script trên Redis): trả `429 AI_RATE_LIMIT_EXCEEDED`.
+- Vai trò `TRAINER`, `HR`, `ADMIN` gọi `/ai/chat`, `/ai/status` hoặc `/ai/sessions`: bị chặn (`403`) và không hiển thị giao diện chat trên không gian quản lý.
+- Dịch vụ AI chưa cấu hình `GEMINI_API_KEY`, lỗi provider hoặc Redis rate-limit gián đoạn: trả `503 AI_SERVICE_UNAVAILABLE`, không làm gián đoạn luồng học chính; nếu câu trả lời không xác minh được `[Nguồn X]` hợp lệ, hệ thống trả thông điệp fallback an toàn thay vì bịa nguồn.
 
 ## 6. Mô hình đối tượng nghiệp vụ
 
 | Đối tượng | Loại | Mô tả và liên hệ Use Case |
 |---|---|---|
-| `Role` | Danh mục | Vai trò EMPLOYEE, TRAINER, HR, ADMIN; quyết định quyền cho UC-01 đến UC-14. |
+| `Role` | Danh mục | Vai trò EMPLOYEE, TRAINER, HR, ADMIN; quyết định quyền cho UC-01 đến UC-15. |
 | `User` | Thực thể | Tài khoản, hồ sơ nhân viên, vị trí, phòng ban và trạng thái; tham gia hầu hết Use Case. |
 | `Course` | Thực thể nội dung | Khóa học do user tạo; chứa nhiều Module; có thể được giao độc lập hoặc thuộc LearningPath. |
 | `Module` | Thực thể nội dung | Học phần trong Course; chứa Lesson và có tối đa một Quiz. |
@@ -519,9 +531,10 @@ flowchart LR
 - `User N—N Course` qua `CourseEnrollment`; `User N—N LearningPath` qua `PathEnrollment`.
 - `User N—N Lesson` qua `UserProgress`.
 - `User 1—N Notification`, `User 1—N CompetencyMatrix`.
+- `Lesson 1—N DocumentChunk`; `User 1—N AiChatSession 1—N AiChatMessage`.
 - Một Question có thể liên kết đến một Lesson để hỗ trợ gợi ý ôn tập.
 
-> Trong Prisma schema, một số ID như `QuizAttempt.userId` và các trường tham chiếu trên `HrmSyncLog` không khai báo quan hệ Prisma/FK. Quan hệ tương ứng ở đây được mô tả ở mức nghiệp vụ, không khẳng định có foreign key trong database.
+> Xem sơ đồ ERD trực quan đầy đủ (22 bảng, 10 Enum, khóa ngoại và liên kết logic) tại [ERD.md](./ERD.md). Trong Prisma schema, một số ID như `QuizAttempt.userId`, các trường tham chiếu trên `HrmSyncLog`, `UserAuditLog`, `DocumentChunk.courseId`/`moduleId` và `AiChatSession.courseId`/`lessonId` không khai báo quan hệ Prisma/FK cứng. Quan hệ tương ứng ở đây được mô tả ở mức nghiệp vụ, không khẳng định có foreign key trong database.
 
 ## 7. Ma trận truy vết Use Case – API / chức năng
 
@@ -536,20 +549,24 @@ flowchart LR
 | UC-07 | `POST /enrollments`, `GET/PUT/DELETE /enrollments` | HR/TRAINER/ADMIN theo scope |
 | UC-08 | `POST /assignments/path`, `/enrollments` | HR/ADMIN |
 | UC-09 | `/progress/my-progress`, `/progress/update`, `/lessons/:id` | EMPLOYEE |
-| UC-10 | `/quizzes/:id`, `/quizzes/:id/submit`, `/quizzes/:id/retake-suggestions` | EMPLOYEE; staff xem trước |
+| UC-10 | `/quizzes/:id`, `/quizzes/:id/start`, `/quizzes/:id/submit`, `/quizzes/:id/retake-suggestions` | EMPLOYEE; staff xem trước |
 | UC-11 | `/notifications`, `/notifications/read-all`, `/notifications/reminders/run` | Tất cả; quét thủ công HR/ADMIN |
 | UC-12 | `/reports/*`, `/competency/recalculate` | Tất cả theo scope; tính lại HR/ADMIN |
 | UC-13 | `/hrm/*` | Mock API; màn hình vận hành HR/ADMIN |
-| UC-14 | `/health` | Public |
+| UC-14 | `/health`, `/nginx-health` | Public |
+| UC-15 | `/ai/status`, `/ai/chat`, `/ai/sessions`, `/ai/sessions/:id`, `/ai/index/lesson/:lessonId`, `/ai/index/rebuild` | EMPLOYEE (chat/sessions); TRAINER/ADMIN (index) |
 
 ## 8. Các điểm cần xác nhận
 
-1. API guide trước đây mô tả submit quiz là mọi role; controller hiện giới hạn EMPLOYEE.
-2. API guide trước đây mô tả endpoint mock HRM là public; controller hiện yêu cầu API key hoặc JWT HR/ADMIN.
-3. Quy tắc số lượng bước trong LearningPath và phạm vi mở khóa tuần tự còn phụ thuộc cấu hình/nghiệp vụ.
-4. Công thức tổng hợp điểm năng lực và cách xử lý trạng thái chưa đánh giá cần được chủ sở hữu nghiệp vụ xác nhận.
+1. *(Đã đồng bộ — PR #70 `CF-05`)* Quyền nộp quiz (`POST /quizzes/:id/submit`) đã thống nhất chỉ dành cho `EMPLOYEE` trên cả controller và `backend/guideAPI.md`.
+2. Endpoint mock HRM hiện dùng `ApiKeyGuard` (chấp nhận `x-api-key` hoặc JWT HR/ADMIN); cần xác nhận chính sách xác thực khi tích hợp HRM thật.
+3. Quy tắc số lượng bước trong `LearningPath` và phạm vi mở khóa tuần tự (`STRICT_LESSON_ORDER`) còn phụ thuộc cấu hình/nghiệp vụ.
+4. Chính sách tổng hợp điểm năng lực cuối cùng (`bestScore` trên Ma trận năng lực vs `Attempt-based` trên Báo cáo Quiz) cần chủ sở hữu nghiệp vụ phê duyệt chính thức.
 
 ## 9. Tài liệu liên quan
+
+- [Sơ đồ Thực thể – Liên kết (`ERD.md`)](./ERD.md)
+- [Trạng thái & Quyết định phân hệ Quiz (`QUIZ-STATUS-AND-DECISIONS.md`)](./QUIZ-STATUS-AND-DECISIONS.md)
 
 - [Traceability Matrix](../Ki%E1%BB%83m%20th%E1%BB%AD%20%28QA%20-%20Testing%29%20&%20Truy%20v%E1%BA%BFt/TRACEABILITY-MATRIX.md)
 - [Glossary](./GLOSSARY.md)

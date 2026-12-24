@@ -30,8 +30,9 @@ export default defineConfig({
     stdout: 'pipe',
     stderr: 'pipe',
     env: {
-      NODE_ENV: 'development',
-      PORT: '3000',
+      NODE_ENV: 'test',
+      LMS_E2E: 'true',
+      PORT: new URL(backendUrl).port || '3000',
       DATABASE_URL:
         process.env.DATABASE_URL ??
         'postgresql://lms_user:lms_password@localhost:5432/corporate_lms?schema=public',
