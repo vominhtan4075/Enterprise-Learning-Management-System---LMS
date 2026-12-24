@@ -21,7 +21,7 @@ import type {
   PositionLevel,
   QuizScoresReportResponse,
 } from '@/types/api.types';
-import { PageHeader, ProgressBar } from '@/components/ui/primitives';
+import { PageHeader, ProgressBar, Skeleton } from '@/components/ui/primitives';
 import {
   DataTable,
   FilterBar,
@@ -75,6 +75,8 @@ export default function DetailedReportsPage() {
     let cancelled = false;
     const loadReports = async () => {
       setLoading(true);
+      if (tab === 'COMPLETION') setCompletion(null);
+      else setQuizScores(null);
       try {
         if (tab === 'COMPLETION') {
           const res = await reportsService.getCompletion({
@@ -231,20 +233,35 @@ export default function DetailedReportsPage() {
           <div className="staff-summary">
             <span>
               Ghi danh
-              <strong>{completion?.summary.totalEnrollments ?? 0}</strong>
+              {loading || !completion?.summary ? (
+                <Skeleton className="h-7 w-16" />
+              ) : (
+                <strong>{completion.summary.totalEnrollments}</strong>
+              )}
             </span>
             <span>
               Hoàn thành
-              <strong>{completion?.summary.totalCompleted ?? 0}</strong>
+              {loading || !completion?.summary ? (
+                <Skeleton className="h-7 w-16" />
+              ) : (
+                <strong>{completion.summary.totalCompleted}</strong>
+              )}
             </span>
             <span>
-              Quá hạn<strong>{completion?.summary.totalOverdue ?? 0}</strong>
+              Quá hạn
+              {loading || !completion?.summary ? (
+                <Skeleton className="h-7 w-16" />
+              ) : (
+                <strong>{completion.summary.totalOverdue}</strong>
+              )}
             </span>
             <span>
               Tỷ lệ hoàn tất
-              <strong>
-                {formatPercent(completion?.summary.overallCompletionRate)}
-              </strong>
+              {loading || !completion?.summary ? (
+                <Skeleton className="h-7 w-20" />
+              ) : (
+                <strong>{formatPercent(completion.summary.overallCompletionRate)}</strong>
+              )}
             </span>
           </div>
           {(completion?.byDepartment?.length ?? 0) > 0 && (
@@ -417,14 +434,16 @@ export default function DetailedReportsPage() {
         <>
           <div className="staff-summary">
             <span>
-              Đề kiểm tra<strong>{quizScores?.totalQuizzes ?? 0}</strong>
+              Đề kiểm tra
+              {loading || !quizScores ? <Skeleton className="h-7 w-16" /> : <strong>{quizScores.totalQuizzes}</strong>}
             </span>
             <span>
-              Lượt nộp bài<strong>{quizScores?.totalAttempts ?? 0}</strong>
+              Lượt nộp bài
+              {loading || !quizScores ? <Skeleton className="h-7 w-16" /> : <strong>{quizScores.totalAttempts}</strong>}
             </span>
             <span>
               Điểm trung bình
-              <strong>{formatScore(quizScores?.overallAvgScore)}%</strong>
+              {loading || !quizScores ? <Skeleton className="h-7 w-20" /> : <strong>{formatScore(quizScores.overallAvgScore)}%</strong>}
             </span>
           </div>
           <DataTable
