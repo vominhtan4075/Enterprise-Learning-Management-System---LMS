@@ -57,7 +57,7 @@ spec:
         - name: api
           image: registry.novatech.io/lms-backend:1.4.2
           ports:
-            - containerPort: 3001
+            - containerPort: 3000
           resources:
             requests:
               cpu: "250m"
@@ -68,20 +68,20 @@ spec:
           startupProbe:
             httpGet:
               path: /api/v1/health/live
-              port: 3001
+              port: 3000
             periodSeconds: 5
             failureThreshold: 12   # Tối đa 60 giây cho ứng dụng khởi động
           readinessProbe:
             httpGet:
               path: /api/v1/health/ready
-              port: 3001
+              port: 3000
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
           livenessProbe:
             httpGet:
               path: /api/v1/health/live
-              port: 3001
+              port: 3000
             periodSeconds: 15
             timeoutSeconds: 3
             failureThreshold: 3

@@ -94,7 +94,7 @@ Các cờ `curl` lập trình viên Backend/QA dùng hằng ngày:
 # Bộ 4 lệnh khám sức khỏe nhanh khi máy chủ Staging có dấu hiệu chậm
 df -h
 free -m
-ss -tulpn | grep -E "80|443|3001"
+ss -tulpn | grep -E "80|443|3000|3001"
 sudo journalctl -u nginx --since "30 minutes ago" --no-pager
 ```
 
