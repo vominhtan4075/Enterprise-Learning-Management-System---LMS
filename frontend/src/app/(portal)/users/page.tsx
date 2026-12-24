@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Lock, Pencil, Search, Trash2, Unlock, UserPlus } from 'lucide-react';
+import { Check, Copy, Lock, Pencil, Search, Trash2, Unlock, UserPlus } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
 import { useToast } from '@/context/toast-context';
 import { ApiError } from '@/lib/api-client';
@@ -60,6 +60,7 @@ export default function UsersAdminPage() {
     email: string;
     password: string;
   } | null>(null);
+  const [copiedTempPassword, setCopiedTempPassword] = useState(false);
 
   const [deletingUser, setDeletingUser] = useState<UserSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -147,6 +148,7 @@ export default function UsersAdminPage() {
         });
         success(`Đã tạo tài khoản ${created.email}.`);
         if (created.temporaryPassword) {
+          setCopiedTempPassword(false);
           setGeneratedPwdInfo({
             email: created.email,
             password: created.temporaryPassword,
@@ -213,6 +215,39 @@ export default function UsersAdminPage() {
       );
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const handleCopyTemporaryPassword = async () => {
+    if (!generatedPwdInfo) return;
+
+    try {
+      let copied = false;
+
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(generatedPwdInfo.password);
+        copied = true;
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = generatedPwdInfo.password;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(textarea);
+      }
+
+      if (!copied) {
+        throw new Error('Clipboard copy was not successful');
+      }
+
+      setCopiedTempPassword(true);
+      success('Đã sao chép');
+    } catch {
+      setCopiedTempPassword(false);
+      showError('Không thể sao chép mật khẩu tạm');
     }
   };
 
@@ -526,11 +561,36 @@ export default function UsersAdminPage() {
       {/* Reveal Temporary Password Modal */}
       <Modal
         open={Boolean(generatedPwdInfo)}
-        onClose={() => setGeneratedPwdInfo(null)}
+        onClose={() => {
+          setCopiedTempPassword(false);
+          setGeneratedPwdInfo(null);
+        }}
         title="Mật khẩu tạm thời đã được khởi tạo"
         maxWidth="max-w-md"
         footer={
-          <Button onClick={() => setGeneratedPwdInfo(null)}>Đã sao chép</Button>
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setCopiedTempPassword(false);
+                setGeneratedPwdInfo(null);
+              }}
+            >
+              Đóng
+            </Button>
+            <Button
+              onClick={handleCopyTemporaryPassword}
+              leftIcon={
+                copiedTempPassword ? (
+                  <Check className="h-4 w-4" strokeWidth={1.75} />
+                ) : (
+                  <Copy className="h-4 w-4" strokeWidth={1.75} />
+                )
+              }
+            >
+              {copiedTempPassword ? 'Đã sao chép' : 'Sao chép mật khẩu'}
+            </Button>
+          </>
         }
       >
         {generatedPwdInfo && (
@@ -540,8 +600,26 @@ export default function UsersAdminPage() {
               <strong>{generatedPwdInfo.email}</strong>. Người dùng sẽ được yêu
               cầu đổi mật khẩu ngay trong lần đăng nhập đầu tiên:
             </p>
-            <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3 text-center font-mono text-base font-semibold text-[var(--accent)] select-all">
-              {generatedPwdInfo.password}
+            <div className="flex items-center gap-2 rounded-md border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3">
+              <div className="min-w-0 flex-1 text-center font-mono text-base font-semibold text-[var(--accent)] select-all break-all">
+                {generatedPwdInfo.password}
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={handleCopyTemporaryPassword}
+                leftIcon={
+                  copiedTempPassword ? (
+                    <Check className="h-4 w-4" strokeWidth={1.75} />
+                  ) : (
+                    <Copy className="h-4 w-4" strokeWidth={1.75} />
+                  )
+                }
+                aria-label="Sao chép mật khẩu tạm"
+              >
+                {copiedTempPassword ? 'Đã sao chép' : 'Sao chép'}
+              </Button>
             </div>
           </div>
         )}

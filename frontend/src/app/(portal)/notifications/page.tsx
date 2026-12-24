@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bell, BellRing, CheckCheck } from 'lucide-react';
+import { Bell, BellRing, CheckCheck, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
 import { useToast } from '@/context/toast-context';
 import { ApiError } from '@/lib/api-client';
@@ -36,12 +36,15 @@ export default function NotificationsCenterPage() {
 
   const fetchNotifications = useCallback(async () => {
     setLoading(true);
+    setList(null);
+
     try {
       const res = await notificationsService.getAll({
         page,
         limit: 15,
         unreadOnly: unreadOnly || undefined,
       });
+
       setList(res);
     } catch (err) {
       showError(
@@ -91,6 +94,7 @@ export default function NotificationsCenterPage() {
     try {
       const res = await notificationsService.markAllRead();
       success(`Đã đánh dấu đọc ${res.updatedCount} thông báo.`);
+      setPage(1);
       await fetchNotifications();
     } catch (err) {
       showError(
@@ -194,36 +198,68 @@ export default function NotificationsCenterPage() {
           description="Mọi thông báo giao lộ trình, khóa học và nhắc nhở hạn chót sẽ xuất hiện tại đây."
         />
       ) : (
-        <div className="overflow-hidden rounded-lg border border-[var(--border-default)] bg-white divide-y divide-[var(--border-default)]">
-          {list.data.map((n) => (
-            <button
-              key={n.id}
-              type="button"
-              onClick={() => handleClickItem(n)}
-              className={`flex w-full items-start justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer ${!n.readAt ? 'bg-[var(--bg-subtle)]/55' : ''
-                }`}
-            >
-              <div className="space-y-1 min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  {!n.readAt && (
-                    <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
-                  )}
-                  <Badge tone="neutral">
-                    {NOTIFICATION_TYPE_LABELS[n.type] || n.type}
-                  </Badge>
-                  <span className="text-sm font-semibold text-[var(--text-primary)]">
-                    {n.title}
-                  </span>
+        <div className="space-y-3">
+          <div className="overflow-hidden rounded-lg border border-[var(--border-default)] bg-white divide-y divide-[var(--border-default)]">
+            {list.data.map((n) => (
+              <button
+                key={n.id}
+                type="button"
+                onClick={() => handleClickItem(n)}
+                className={`flex w-full items-start justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer ${!n.readAt ? 'bg-[var(--bg-subtle)]/55' : ''}`}
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!n.readAt && (
+                      <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
+                    )}
+                    <Badge tone="neutral">
+                      {NOTIFICATION_TYPE_LABELS[n.type] || n.type}
+                    </Badge>
+                    <span className="text-sm font-semibold text-[var(--text-primary)]">
+                      {n.title}
+                    </span>
+                  </div>
+                  <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+                    {n.body}
+                  </p>
                 </div>
-                <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-                  {n.body}
-                </p>
-              </div>
-              <span className="shrink-0 text-xs text-[var(--text-muted)] tabular-nums">
-                {formatDateTime(n.createdAt)}
+                <span className="shrink-0 text-xs text-[var(--text-muted)] tabular-nums">
+                  {formatDateTime(n.createdAt)}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {list.totalPages > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border-default)] bg-[var(--bg-subtle)] px-4 py-3 text-xs text-[var(--text-secondary)]">
+              <span>
+                Trang <strong className="tabular-nums">{list.page}</strong> /{' '}
+                <strong className="tabular-nums">{list.totalPages}</strong>
+                {' · '}15 thông báo/trang
+                {' · '}Tổng <strong className="tabular-nums">{list.total}</strong> thông báo
               </span>
-            </button>
-          ))}
+              <div className="flex items-center gap-1.5">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={list.page <= 1}
+                  onClick={() => setPage((current) => Math.max(1, current - 1))}
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  Trước
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={list.page >= list.totalPages}
+                  onClick={() => setPage((current) => Math.min(list.totalPages, current + 1))}
+                >
+                  Sau
+                  <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

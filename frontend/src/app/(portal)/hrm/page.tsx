@@ -24,7 +24,7 @@ import type {
   PositionLevel,
 } from '@/types/api.types';
 import { Button, ProgressBar } from '@/components/ui/primitives';
-import { Drawer } from '@/components/ui/overlays';
+import { ConfirmDialog, Drawer } from '@/components/ui/overlays';
 import { DataTable } from '@/components/ui/data-table';
 
 type HrmTab = 'EMPLOYEES' | 'LOGS' | 'TRAINING_STATUS';
@@ -47,6 +47,9 @@ export default function HrmIntegrationPortalPage() {
   const [lastSyncResult, setLastSyncResult] = useState<HrmSyncResponse | null>(
     null,
   );
+  const [pendingSyncEmployees, setPendingSyncEmployees] = useState<
+    HrmMockEmployee[] | null
+  >(null);
 
   // Tab 2: Sync Logs
   const [logs, setLogs] = useState<PaginatedResponse<HrmSyncLogItem> | null>(
@@ -167,10 +170,12 @@ export default function HrmIntegrationPortalPage() {
     );
   };
 
-  const handleSyncEmployees = async () => {
+  const handleRequestSync = () => {
     const targetList =
       selectedCodes.length > 0
-        ? mockEmployees.filter((e) => selectedCodes.includes(e.employeeCode))
+        ? visibleMockEmployees.filter((employee) =>
+            selectedCodes.includes(employee.employeeCode),
+          )
         : visibleMockEmployees;
 
     if (targetList.length === 0) {
@@ -178,6 +183,13 @@ export default function HrmIntegrationPortalPage() {
       return;
     }
 
+    setPendingSyncEmployees([...targetList]);
+  };
+
+  const handleSyncEmployees = async () => {
+    if (!pendingSyncEmployees || pendingSyncEmployees.length === 0) return;
+
+    const targetList = [...pendingSyncEmployees];
     setSyncing(true);
     try {
       const res = await hrmService.syncUsers({ employees: targetList });
@@ -188,6 +200,8 @@ export default function HrmIntegrationPortalPage() {
         `Tạo mới: ${sum.createdCount} · Cập nhật: ${sum.updatedCount} · Đổi cấp bậc: ${sum.positionChangedCount} · Ngừng kích hoạt: ${sum.deactivatedCount}`,
       );
       setSelectedCodes([]);
+      setPendingSyncEmployees(null);
+      await fetchMockEmployees();
     } catch (err) {
       showError(
         'Đồng bộ HRM thất bại',
@@ -222,6 +236,22 @@ export default function HrmIntegrationPortalPage() {
     );
   }, [trainingStatus?.data, statusKeyword]);
 
+  useEffect(() => {
+    const visibleCodes = new Set(
+      visibleMockEmployees.map((employee) => employee.employeeCode),
+    );
+    setSelectedCodes((previous) =>
+      previous.filter((code) => visibleCodes.has(code)),
+    );
+  }, [visibleMockEmployees]);
+
+  useEffect(() => {
+    if (tab !== 'EMPLOYEES') {
+      setSelectedCodes([]);
+      setPendingSyncEmployees(null);
+    }
+  }, [tab]);
+
   return (
     <div className="space-y-5">
       {/* Minimal Header */}
@@ -234,7 +264,7 @@ export default function HrmIntegrationPortalPage() {
             className="rounded-[4px]"
             loading={syncing}
             disabled={visibleMockEmployees.length === 0}
-            onClick={handleSyncEmployees}
+            onClick={handleRequestSync}
             leftIcon={<RefreshCw className="h-4 w-4" strokeWidth={1.75} />}
           >
             {selectedCodes.length > 0
@@ -325,7 +355,10 @@ export default function HrmIntegrationPortalPage() {
                   type="text"
                   placeholder="Tìm mã NV, họ tên, email..."
                   value={empKeyword}
-                  onChange={(e) => setEmpKeyword(e.target.value)}
+                  onChange={(e) => {
+                    setEmpKeyword(e.target.value);
+                    setSelectedCodes([]);
+                  }}
                   className="h-8.5 w-full rounded-[4px] border border-[var(--border-default)] bg-white pl-8 pr-3 text-xs focus:border-[var(--accent)] focus:outline-none"
                 />
               </div>
@@ -334,17 +367,21 @@ export default function HrmIntegrationPortalPage() {
                 type="text"
                 placeholder="Phòng ban..."
                 value={empDeptFilter}
-                onChange={(e) => setEmpDeptFilter(e.target.value)}
+                onChange={(e) => {
+                  setEmpDeptFilter(e.target.value);
+                  setSelectedCodes([]);
+                }}
                 className="h-8.5 w-40 rounded-[4px] border border-[var(--border-default)] bg-white px-2.5 text-xs focus:border-[var(--accent)] focus:outline-none"
               />
 
               <select
                 value={empStatusFilter}
-                onChange={(e) =>
+                onChange={(e) => {
                   setEmpStatusFilter(
                     e.target.value as '' | 'ACTIVE' | 'RESIGNED',
-                  )
-                }
+                  );
+                  setSelectedCodes([]);
+                }}
                 aria-label="Trạng thái làm việc"
                 className="h-8.5 rounded-[4px] border border-[var(--border-default)] bg-white px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
               >
@@ -388,6 +425,7 @@ export default function HrmIntegrationPortalPage() {
                     onClick={(e) => e.stopPropagation()}
                     onChange={() => toggleSingleCode(r.employeeCode)}
                     className="accent-[var(--accent)] cursor-pointer"
+                    aria-label={`Chọn nhân sự ${r.fullName} (${r.employeeCode})`}
                   />
                 ),
               },
@@ -777,6 +815,26 @@ export default function HrmIntegrationPortalPage() {
           </div>
         )}
       </Drawer>
+
+      {/* HRM Sync Confirmation Dialog */}
+      <ConfirmDialog
+        open={Boolean(pendingSyncEmployees)}
+        onClose={() => setPendingSyncEmployees(null)}
+        onConfirm={handleSyncEmployees}
+        loading={syncing}
+        title="Xác nhận đồng bộ nhân sự HRM"
+        description={
+          pendingSyncEmployees
+            ? `Bạn sắp đồng bộ ${pendingSyncEmployees.length} nhân sự ${
+                selectedCodes.length > 0
+                  ? 'đã được chọn'
+                  : 'trong danh sách đang hiển thị'
+              } vào hệ thống LMS. Các tài khoản chưa còn trong nguồn HRM có thể bị vô hiệu hóa.`
+            : ''
+        }
+        confirmLabel="Xác nhận đồng bộ"
+        danger={false}
+      />
     </div>
   );
 }

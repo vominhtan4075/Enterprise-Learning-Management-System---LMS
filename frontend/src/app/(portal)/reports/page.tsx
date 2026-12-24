@@ -19,7 +19,7 @@ import type {
   PositionLevel,
   QuizScoresReportResponse,
 } from '@/types/api.types';
-import { ProgressBar } from '@/components/ui/primitives';
+import { ProgressBar, Skeleton } from '@/components/ui/primitives';
 import { DataTable } from '@/components/ui/data-table';
 
 export default function DetailedReportsPage() {
@@ -55,6 +55,11 @@ export default function DetailedReportsPage() {
 
   const loadReports = useCallback(async () => {
     setLoading(true);
+    if (tab === 'COMPLETION') {
+      setCompletion(null);
+    } else {
+      setQuizScores(null);
+    }
     try {
       if (tab === 'COMPLETION') {
         const res = await reportsService.getCompletion({
@@ -227,39 +232,55 @@ export default function DetailedReportsPage() {
               <p className="text-xs font-medium text-[var(--text-muted)]">
                 Tổng lượt ghi danh
               </p>
-              <p className="mt-1 text-2xl font-semibold text-[var(--text-primary)] tabular-nums">
-                {completion?.summary.totalEnrollments ?? 0}
-              </p>
+              {loading || !completion?.summary ? (
+                <Skeleton className="mt-2 h-7 w-20" />
+              ) : (
+                <p className="mt-1 text-2xl font-semibold text-[var(--text-primary)] tabular-nums">
+                  {completion.summary.totalEnrollments}
+                </p>
+              )}
             </div>
             <div className="p-4">
               <p className="text-xs font-medium text-[var(--text-muted)]">
                 Đã hoàn thành
               </p>
-              <p className="mt-1 text-2xl font-semibold text-emerald-700 tabular-nums">
-                {completion?.summary.totalCompleted ?? 0}
-              </p>
+              {loading || !completion?.summary ? (
+                <Skeleton className="mt-2 h-7 w-16" />
+              ) : (
+                <p className="mt-1 text-2xl font-semibold text-emerald-700 tabular-nums">
+                  {completion.summary.totalCompleted}
+                </p>
+              )}
             </div>
             <div className="p-4">
               <p className="text-xs font-medium text-[var(--text-muted)]">
                 Đang quá hạn
               </p>
-              <p
-                className={`mt-1 text-2xl font-semibold tabular-nums ${
-                  (completion?.summary.totalOverdue ?? 0) > 0
-                    ? 'text-rose-700'
-                    : 'text-[var(--text-primary)]'
-                }`}
-              >
-                {completion?.summary.totalOverdue ?? 0}
-              </p>
+              {loading || !completion?.summary ? (
+                <Skeleton className="mt-2 h-7 w-16" />
+              ) : (
+                <p
+                  className={`mt-1 text-2xl font-semibold tabular-nums ${
+                    completion.summary.totalOverdue > 0
+                      ? 'text-rose-700'
+                      : 'text-[var(--text-primary)]'
+                  }`}
+                >
+                  {completion.summary.totalOverdue}
+                </p>
+              )}
             </div>
             <div className="p-4">
               <p className="text-xs font-medium text-[var(--text-muted)]">
                 Tỷ lệ hoàn tất chung
               </p>
-              <p className="mt-1 text-2xl font-semibold text-[var(--accent)] tabular-nums">
-                {formatPercent(completion?.summary.overallCompletionRate)}
-              </p>
+              {loading || !completion?.summary ? (
+                <Skeleton className="mt-2 h-7 w-24" />
+              ) : (
+                <p className="mt-1 text-2xl font-semibold text-[var(--accent)] tabular-nums">
+                  {formatPercent(completion.summary.overallCompletionRate)}
+                </p>
+              )}
             </div>
           </div>
 
@@ -432,25 +453,37 @@ export default function DetailedReportsPage() {
               <p className="text-xs font-medium text-[var(--text-muted)]">
                 Số đề kiểm tra
               </p>
-              <p className="mt-1 text-2xl font-semibold text-[var(--text-primary)] tabular-nums">
-                {quizScores?.totalQuizzes ?? 0}
-              </p>
+              {loading || !quizScores ? (
+                <Skeleton className="mt-2 h-7 w-16" />
+              ) : (
+                <p className="mt-1 text-2xl font-semibold text-[var(--text-primary)] tabular-nums">
+                  {quizScores.totalQuizzes}
+                </p>
+              )}
             </div>
             <div className="p-4">
               <p className="text-xs font-medium text-[var(--text-muted)]">
                 Tổng lượt nộp bài
               </p>
-              <p className="mt-1 text-2xl font-semibold text-[var(--text-primary)] tabular-nums">
-                {quizScores?.totalAttempts ?? 0}
-              </p>
+              {loading || !quizScores ? (
+                <Skeleton className="mt-2 h-7 w-16" />
+              ) : (
+                <p className="mt-1 text-2xl font-semibold text-[var(--text-primary)] tabular-nums">
+                  {quizScores.totalAttempts}
+                </p>
+              )}
             </div>
             <div className="p-4">
               <p className="text-xs font-medium text-[var(--text-muted)]">
                 Điểm trung bình toàn hệ thống
               </p>
-              <p className="mt-1 text-2xl font-semibold text-[var(--accent)] tabular-nums">
-                {formatScore(quizScores?.overallAvgScore)}%
-              </p>
+              {loading || !quizScores ? (
+                <Skeleton className="mt-2 h-7 w-24" />
+              ) : (
+                <p className="mt-1 text-2xl font-semibold text-[var(--accent)] tabular-nums">
+                  {formatScore(quizScores.overallAvgScore)}%
+                </p>
+              )}
             </div>
           </div>
 

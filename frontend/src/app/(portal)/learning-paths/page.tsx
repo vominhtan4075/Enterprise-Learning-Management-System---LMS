@@ -43,6 +43,7 @@ export default function LearningPathsPage() {
     null,
   );
   const [title, setTitle] = useState('');
+  const [titleError, setTitleError] = useState('');
   const [code, setCode] = useState('');
   const [targetPosition, setTargetPosition] =
     useState<PositionLevel>('FRESHER');
@@ -85,6 +86,7 @@ export default function LearningPathsPage() {
   const openCreateModal = () => {
     setEditingPath(null);
     setTitle('');
+    setTitleError('');
     setCode('');
     setTargetPosition('FRESHER');
     setEstimatedDays('30');
@@ -96,6 +98,7 @@ export default function LearningPathsPage() {
   const openEditModal = (p: LearningPathSummary) => {
     setEditingPath(p);
     setTitle(p.title);
+    setTitleError('');
     setCode(p.code);
     setTargetPosition(p.targetPosition);
     setEstimatedDays(String(p.estimatedDays ?? 30));
@@ -106,7 +109,15 @@ export default function LearningPathsPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim()) {
+      setTitleError('Tên lộ trình không được để trống.');
+      showError('Tên lộ trình không hợp lệ', 'Vui lòng nhập tên lộ trình trước khi lưu.');
+      window.requestAnimationFrame(() => {
+        document.getElementById('learning-path-title')?.focus();
+      });
+      return;
+    }
+    setTitleError('');
     setSaving(true);
     try {
       const payload = {
@@ -325,11 +336,20 @@ export default function LearningPathsPage() {
       {/* Create / Edit Learning Path Modal */}
       <Modal
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={() => {
+          setModalOpen(false);
+          setTitleError('');
+        }}
         title={editingPath ? 'Cập nhật Lộ trình' : 'Tạo Lộ trình mới'}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setModalOpen(false)}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setModalOpen(false);
+                setTitleError('');
+              }}
+            >
               Hủy
             </Button>
             <Button onClick={handleSave} loading={saving}>
@@ -340,11 +360,19 @@ export default function LearningPathsPage() {
       >
         <form onSubmit={handleSave} className="space-y-4">
           <Input
+            id="learning-path-title"
+            name="learning-path-title"
             label="Tên lộ trình *"
             required
             placeholder="VD: Lộ trình Kỹ sư Backend Fresher"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            error={titleError}
+            aria-invalid={Boolean(titleError)}
+            aria-describedby={titleError ? 'learning-path-title-error' : undefined}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              if (titleError && e.target.value.trim()) setTitleError('');
+            }}
           />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Select
