@@ -216,6 +216,103 @@ describe('LessonsService (WP5 – 5.3 Lesson)', () => {
     });
   });
 
+  describe('Đổi nguồn học liệu', () => {
+    const video = {
+      id: 'l-1',
+      moduleId: 'mod-1',
+      module: { courseId: 'course-1', course: { createdById: trainerA.id } },
+      contentType: ContentType.VIDEO,
+      contentUrl: 'https://www.youtube.com/watch?v=abc',
+      contentText: 'Ghi chú video',
+    };
+    const pdfUrl = 'https://example.org/tai-lieu.pdf?version=2';
+
+    beforeEach(() => {
+      prismaMock.lesson.findFirst.mockResolvedValue(video as never);
+      prismaMock.lesson.update.mockResolvedValue({ id: video.id } as never);
+    });
+
+    it.each([undefined, video.contentUrl, 'https://example.org/video.MP4?v=1'])(
+      'không chuyển video sang PDF khi nguồn trống hoặc là video (%s)',
+      async (contentUrl) => {
+        await expect(
+          service.update(video.id, { contentType: ContentType.PDF, contentUrl }, trainerA),
+        ).rejects.toMatchObject({ status: 400 });
+        expect(prismaMock.lesson.update).not.toHaveBeenCalled();
+      },
+    );
+
+    it('không mang ghi chú video sang PDF khi đổi loại hợp lệ', async () => {
+      await service.update(video.id, { contentType: ContentType.PDF, contentUrl: pdfUrl }, trainerA);
+      expect(prismaMock.lesson.update).toHaveBeenCalledWith({
+        where: { id: video.id },
+        data: expect.objectContaining({ contentUrl: pdfUrl, contentText: null }),
+      });
+    });
+
+    it('thay tệp PDF cũ bằng đường dẫn PDF mới', async () => {
+      prismaMock.lesson.findFirst.mockResolvedValue({
+        ...video,
+        contentType: ContentType.PDF,
+        contentUrl: '/api/v1/files/old',
+        fileId: 'old',
+      } as never);
+      await service.update(video.id, { contentUrl: pdfUrl }, trainerA);
+      expect(prismaMock.lesson.update).toHaveBeenCalledWith({
+        where: { id: video.id },
+        data: expect.objectContaining({ contentUrl: pdfUrl, file: { disconnect: true } }),
+      });
+    });
+  });
+
+  describe('Tải tệp Markdown', () => {
+    const dto = { title: 'Nội quy', contentType: ContentType.MARKDOWN };
+    const text = '# Nội quy công ty\n\n- Bảo mật';
+    const file = {
+      originalname: 'noi-quy.md',
+      mimetype: 'text/markdown',
+      size: Buffer.byteLength(text),
+      buffer: Buffer.from(text),
+    };
+
+    it('tạo bài đọc từ tệp UTF-8 mà không tạo tệp PDF', async () => {
+      prismaMock.lesson.create.mockImplementation(({ data }: any) => Promise.resolve(data));
+      const lesson = await service.create('mod-1', dto, trainerA, file);
+      expect(lesson.contentText).toBe(text);
+      expect(lesson.fileId).toBeNull();
+      expect(filesServiceMock.uploadPdf).not.toHaveBeenCalled();
+    });
+
+    it('thay nội dung cũ khi cập nhật bằng tệp mới', async () => {
+      prismaMock.lesson.findFirst.mockResolvedValue({
+        id: 'l-1',
+        moduleId: 'mod-1',
+        module: { courseId: 'course-1', course: { createdById: trainerA.id } },
+        contentType: ContentType.MARKDOWN,
+        contentText: 'Nội dung cũ',
+      } as never);
+      prismaMock.lesson.update.mockResolvedValue({ id: 'l-1' } as never);
+      await service.update('l-1', {}, trainerA, file);
+      expect(prismaMock.lesson.update).toHaveBeenCalledWith({
+        where: { id: 'l-1' },
+        data: expect.objectContaining({ contentText: text }),
+      });
+    });
+
+    it.each([
+      { originalname: 'noi-quy.pdf', buffer: file.buffer },
+      { originalname: 'rong.md', buffer: Buffer.from('  \n') },
+      { originalname: 'loi.md', buffer: Buffer.from([0xff]) },
+      { originalname: 'nhi-phan.md', buffer: Buffer.from('abc\0') },
+      { originalname: 'lon.md', buffer: Buffer.alloc(1024 * 1024 + 1, 'a') },
+    ])('từ chối $originalname', async ({ originalname, buffer }) => {
+      await expect(
+        service.create('mod-1', dto, trainerA, { ...file, originalname, buffer, size: buffer.length }),
+      ).rejects.toMatchObject({ status: 400 });
+      expect(prismaMock.lesson.create).not.toHaveBeenCalled();
+    });
+  });
+
   describe('findOne() cho EMPLOYEE', () => {
     it('EMPLOYEE xem bài học thuộc khóa học chưa ghi danh -> 403 COURSE_NOT_ENROLLED', async () => {
       prismaMock.lesson.findFirst.mockResolvedValue({

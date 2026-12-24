@@ -1,5 +1,6 @@
 import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { isUtf8 } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma.service.js';
 import { CoursesService } from '../courses/courses.service.js';
@@ -203,12 +204,15 @@ export class LessonsService {
       uploadedFile !== undefined;
 
     if (contentChanged) {
+      // Only partial updates of the same type can reuse the current source.
+      const current = effectiveType === existing.contentType ? existing : undefined;
+      const urlChanged = dto.contentUrl !== undefined && dto.contentUrl !== current?.contentUrl;
       const resolved = await this.resolveLessonContent(
         id,
         effectiveType,
-        dto.contentUrl ?? existing.contentUrl,
-        dto.contentText !== undefined ? dto.contentText : existing.contentText ?? undefined,
-        dto.fileId !== undefined ? dto.fileId : existing.fileId ?? undefined,
+        dto.contentUrl ?? current?.contentUrl,
+        dto.contentText !== undefined ? dto.contentText : current?.contentText ?? undefined,
+        dto.fileId !== undefined || urlChanged ? dto.fileId : current?.fileId ?? undefined,
         actor,
         uploadedFile,
       );
@@ -441,7 +445,17 @@ export class LessonsService {
       if (contentUrl && contentUrl.trim().length > 0) {
         const trimmed = contentUrl.trim();
         if (!trimmed.startsWith('/api/v1/files/')) {
-          this.validateHttpUrl(trimmed);
+          const url = this.validateHttpUrl(trimmed);
+          if (
+            /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/i.test(url.hostname) ||
+            /\.(mp4|webm|mov|m4v|m3u8)$/i.test(url.pathname)
+          ) {
+            throw new BusinessException(
+              ErrorCode.BAD_REQUEST,
+              'Đây là đường dẫn video. Vui lòng chọn loại Video hoặc nhập đường dẫn PDF.',
+              HttpStatus.BAD_REQUEST,
+            );
+          }
         }
         return {
           contentUrl: trimmed,
@@ -459,7 +473,20 @@ export class LessonsService {
 
     // ContentType.MARKDOWN
     let markdownText = contentText?.trim() ?? '';
-    if (!markdownText && uploadedFile?.buffer) {
+    // On update, contentText may be the previous lesson's text.
+    if (uploadedFile) {
+      if (
+        !/\.md$/i.test(uploadedFile.originalname) ||
+        uploadedFile.buffer.length > 1024 * 1024 ||
+        uploadedFile.buffer.includes(0) ||
+        !isUtf8(uploadedFile.buffer)
+      ) {
+        throw new BusinessException(
+          ErrorCode.BAD_REQUEST,
+          'Vui lòng chọn tệp .md mã hóa UTF-8, tối đa 1 MB.',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
       markdownText = uploadedFile.buffer.toString('utf-8').trim();
     }
 
@@ -478,7 +505,7 @@ export class LessonsService {
     };
   }
 
-  private validateHttpUrl(url?: string): void {
+  private validateHttpUrl(url?: string): URL {
     if (!url || url.trim().length === 0) {
       throw new BusinessException(
         ErrorCode.BAD_REQUEST,
@@ -505,6 +532,7 @@ export class LessonsService {
         HttpStatus.BAD_REQUEST,
       );
     }
+    return parsed;
   }
 
   private async findActiveModuleWithCourseOrThrow(moduleId: string) {

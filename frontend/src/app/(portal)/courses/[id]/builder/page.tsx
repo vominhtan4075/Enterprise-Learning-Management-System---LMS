@@ -57,6 +57,9 @@ const SUGGESTED_COURSE_SKILLS = [
 
 type ActiveBuilderView = 'SETTINGS' | 'MODULE';
 type ModuleWorkspaceTab = 'LESSONS' | 'QUIZ' | 'CONFIG';
+type MarkdownDraft = { text: string; fileName?: string };
+type PdfDraft = { url: string; fileId?: string; file?: UploadedFileMeta };
+const MAX_MARKDOWN_BYTES = 1024 * 1024;
 
 export default function CourseBuilderStudioPage() {
   const params = useParams<{ id: string }>();
@@ -99,13 +102,14 @@ export default function CourseBuilderStudioPage() {
   const [editingLesson, setEditingLesson] = useState<LessonItem | null>(null);
   const [lesTitle, setLesTitle] = useState('');
   const [lesType, setLesType] = useState<ContentType>('VIDEO');
-  const [lesUrl, setLesUrl] = useState('');
+  const [videoUrl, setVideoUrl] = useState('');
+  const [pdf, setPdf] = useState<PdfDraft>({ url: '' });
   const [lesText, setLesText] = useState('');
+  const [markdown, setMarkdown] = useState<MarkdownDraft>({ text: '' });
+  const [pendingMarkdown, setPendingMarkdown] = useState<MarkdownDraft | null>(null);
+  const [readingMarkdown, setReadingMarkdown] = useState(false);
   const [lesDuration, setLesDuration] = useState('15');
   const [lesRequired, setLesRequired] = useState(true);
-  const [uploadedFile, setUploadedFile] = useState<UploadedFileMeta | null>(
-    null,
-  );
   const [uploadingPdf, setUploadingPdf] = useState(false);
   const [savingLesson, setSavingLesson] = useState(false);
   const [deletingLessonId, setDeletingLessonId] = useState<string | null>(null);
@@ -360,6 +364,21 @@ export default function CourseBuilderStudioPage() {
   };
 
   // Inline Lesson Editor Actions
+  const resetLessonContent = (lesson?: LessonItem) => {
+    const video = lesson?.contentType === 'VIDEO' ? lesson : undefined;
+    const pdfLesson = lesson?.contentType === 'PDF' ? lesson : undefined;
+    setVideoUrl(video?.contentUrl ?? '');
+    setLesText(video?.contentText ?? '');
+    setPdf({
+      url: pdfLesson?.contentUrl ?? pdfLesson?.file?.url ?? '',
+      fileId: pdfLesson?.fileId ?? pdfLesson?.file?.id,
+      file: pdfLesson?.file ?? undefined,
+    });
+    setMarkdown({
+      text: lesson?.contentType === 'MARKDOWN' ? lesson.contentText ?? '' : '',
+    });
+  };
+
   const openNewLessonEditor = (mod: ModuleItem) => {
     setActiveView('MODULE');
     setSelectedModuleId(mod.id);
@@ -368,11 +387,9 @@ export default function CourseBuilderStudioPage() {
     setEditingLesson(null);
     setLesTitle('');
     setLesType('VIDEO');
-    setLesUrl('');
-    setLesText('');
+    resetLessonContent();
     setLesDuration('15');
     setLesRequired(true);
-    setUploadedFile(null);
     setLessonEditorOpen(true);
   };
 
@@ -384,18 +401,18 @@ export default function CourseBuilderStudioPage() {
     setEditingLesson(lesson);
     setLesTitle(lesson.title);
     setLesType(lesson.contentType);
-    setLesUrl(lesson.contentUrl || '');
-    setLesText(lesson.contentText || '');
+    resetLessonContent(lesson);
     setLesDuration(String(lesson.durationMinutes ?? 15));
     setLesRequired(lesson.isRequired !== false);
-    setUploadedFile(lesson.file ?? null);
     setLessonEditorOpen(true);
   };
 
   const handleUploadPdfFile = async (
     e: React.ChangeEvent<HTMLInputElement>,
   ) => {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
     if (!file) return;
     if (file.size > 20 * 1024 * 1024) {
       showError('Dung lượng tệp PDF vượt quá giới hạn tối đa 20MB.');
@@ -404,8 +421,8 @@ export default function CourseBuilderStudioPage() {
     setUploadingPdf(true);
     try {
       const meta = await coursesService.uploadPdf(file);
-      setUploadedFile(meta);
-      setLesUrl(meta.url);
+      if (!input.isConnected) return;
+      setPdf({ url: meta.url, fileId: meta.id, file: meta });
       success(`Đã tải lên tệp "${meta.originalName}".`);
     } catch (err) {
       showError(
@@ -417,9 +434,59 @@ export default function CourseBuilderStudioPage() {
     }
   };
 
+  const handleMarkdownFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (!/\.md$/i.test(file.name)) {
+      showError('Vui lòng chọn tệp Markdown có đuôi .md.');
+      return;
+    }
+    if (file.size > MAX_MARKDOWN_BYTES) {
+      showError('Tệp Markdown vượt quá 1 MB.');
+      return;
+    }
+
+    setReadingMarkdown(true);
+    try {
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(
+        await file.arrayBuffer(),
+      );
+      if (!input.isConnected) return;
+      if (!text.trim() || text.includes('\0')) {
+        showError('Tệp Markdown trống hoặc không phải văn bản.');
+        return;
+      }
+      const draft = { text, fileName: file.name };
+      if (markdown.text.trim() && markdown.text !== text) {
+        setPendingMarkdown(draft);
+      } else {
+        setMarkdown(draft);
+      }
+    } catch {
+      showError('Không đọc được tệp. Vui lòng chọn tệp .md mã hóa UTF-8.');
+    } finally {
+      setReadingMarkdown(false);
+    }
+  };
+
   const submitLesson = async (keepOpenForNext: boolean) => {
+    if (readingMarkdown || uploadingPdf || savingLesson) return;
     if (!selectedModuleId || !lesTitle.trim()) {
       showError('Vui lòng nhập tiêu đề bài giảng.');
+      return;
+    }
+    if (lesType === 'VIDEO' && !videoUrl.trim()) {
+      showError('Vui lòng nhập đường dẫn video.');
+      return;
+    }
+    if (lesType === 'PDF' && !pdf.fileId && !pdf.url.trim()) {
+      showError('Vui lòng chọn tệp PDF hoặc nhập đường dẫn PDF.');
+      return;
+    }
+    if (lesType === 'MARKDOWN' && !markdown.text.trim()) {
+      showError('Vui lòng nhập nội dung hoặc chọn tệp .md.');
       return;
     }
 
@@ -432,22 +499,23 @@ export default function CourseBuilderStudioPage() {
         isRequired: lesRequired,
         ...(lesType === 'VIDEO'
           ? {
-              contentUrl: lesUrl.trim(),
+              contentUrl: videoUrl.trim(),
               contentText: lesText.trim() || undefined,
             }
           : lesType === 'PDF'
             ? {
-                fileId: uploadedFile?.id || editingLesson?.fileId || undefined,
-                contentUrl: uploadedFile?.url || lesUrl.trim() || undefined,
+                fileId: pdf.fileId,
+                contentUrl: pdf.url.trim() || undefined,
               }
-            : { contentText: lesText.trim() }),
+            : { contentText: markdown.text.trim() }),
       };
+      const fileName = lesType === 'MARKDOWN' ? markdown.fileName : undefined;
 
       if (editingLesson) {
-        await coursesService.updateLesson(editingLesson.id, payload);
+        await coursesService.updateLesson(editingLesson.id, payload, fileName);
         success('Đã cập nhật bài giảng.');
       } else {
-        await coursesService.createLesson(selectedModuleId, payload);
+        await coursesService.createLesson(selectedModuleId, payload, fileName);
         success('Đã thêm bài giảng mới.');
       }
 
@@ -457,9 +525,7 @@ export default function CourseBuilderStudioPage() {
       if (keepOpenForNext) {
         setEditingLesson(null);
         setLesTitle('');
-        setLesUrl('');
-        setLesText('');
-        setUploadedFile(null);
+        resetLessonContent();
       } else {
         setLessonEditorOpen(false);
       }
@@ -1111,6 +1177,7 @@ export default function CourseBuilderStudioPage() {
                                   key={opt.key}
                                   type="button"
                                   onClick={() => setLesType(opt.key)}
+                                  disabled={uploadingPdf || savingLesson}
                                   className={`rounded-[3px] px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                                     lesType === opt.key
                                       ? 'bg-white text-[var(--accent)] shadow-2xs'
@@ -1139,8 +1206,8 @@ export default function CourseBuilderStudioPage() {
                             <Input
                               label="Đường dẫn Video (YouTube hoặc MP4 trực tiếp) *"
                               placeholder="https://www.youtube.com/watch?v=..."
-                              value={lesUrl}
-                              onChange={(e) => setLesUrl(e.target.value)}
+                              value={videoUrl}
+                              onChange={(e) => setVideoUrl(e.target.value)}
                               required
                             />
                             <Textarea
@@ -1167,38 +1234,64 @@ export default function CourseBuilderStudioPage() {
                               <input
                                 type="file"
                                 accept="application/pdf,.pdf"
+                                disabled={uploadingPdf || savingLesson}
                                 onChange={handleUploadPdfFile}
                                 className="hidden"
                               />
                             </label>
 
-                            {uploadedFile && (
+                            {pdf.file && (
                               <p className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-800">
                                 <Check
                                   className="h-3.5 w-3.5"
                                   strokeWidth={2}
                                 />
-                                Đã gắn tệp: {uploadedFile.originalName} (
-                                {formatFileSize(uploadedFile.sizeBytes)})
+                                Đã gắn tệp: {pdf.file.originalName} (
+                                {formatFileSize(pdf.file.sizeBytes)})
                               </p>
                             )}
 
                             <Input
                               label="Hoặc nhập đường dẫn PDF trực tiếp"
-                              value={lesUrl}
-                              onChange={(e) => setLesUrl(e.target.value)}
+                              value={pdf.url}
+                              disabled={uploadingPdf || savingLesson}
+                              onChange={(e) => setPdf({ url: e.target.value })}
                               placeholder="/api/v1/files/... hoặc https://..."
                             />
                           </div>
                         )}
 
                         {lesType === 'MARKDOWN' && (
-                          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                          <div className="grid grid-cols-1 gap-x-4 gap-y-2 lg:grid-cols-2">
+                            <div className="flex min-w-0 items-center gap-2 lg:col-span-2">
+                              <label className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-sm border border-[var(--border-default)] bg-white px-3 text-xs font-medium text-[var(--accent)] hover:bg-[var(--bg-subtle)] focus-within:ring-2 focus-within:ring-[var(--accent)]">
+                                <Upload className="h-3.5 w-3.5" />
+                                {readingMarkdown ? 'Đang đọc…' : 'Chọn tệp .md'}
+                                <input
+                                  type="file"
+                                  accept=".md,text/markdown"
+                                  className="sr-only"
+                                  disabled={readingMarkdown || savingLesson}
+                                  onChange={handleMarkdownFile}
+                                />
+                              </label>
+                              <span
+                                className="truncate text-xs text-[var(--text-secondary)]"
+                                title={markdown.fileName}
+                                aria-live="polite"
+                              >
+                                {markdown.fileName || 'UTF-8 · Tối đa 1 MB'}
+                              </span>
+                            </div>
                             <Textarea
+                              id="lesson-markdown"
                               label="Nội dung Markdown *"
                               rows={12}
-                              value={lesText}
-                              onChange={(e) => setLesText(e.target.value)}
+                              value={markdown.text}
+                              disabled={readingMarkdown || savingLesson}
+                              onChange={(e) =>
+                                setMarkdown({ ...markdown, text: e.target.value })
+                              }
                               placeholder="# Tiêu đề bài học&#10;&#10;- Nội dung chính..."
                               required
                             />
@@ -1208,8 +1301,8 @@ export default function CourseBuilderStudioPage() {
                               </p>
                               <div className="lms-markdown h-[276px] overflow-y-auto border border-[var(--border-default)] bg-[var(--bg-subtle)]/35 p-3.5 text-sm">
                                 <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                                  {lesText ||
-                                    '_Nhập nội dung bên trái để xem trước..._'}
+                                  {markdown.text ||
+                                    '_Nhập nội dung hoặc chọn tệp .md để xem trước._'}
                                 </ReactMarkdown>
                               </div>
                             </div>
@@ -1231,6 +1324,7 @@ export default function CourseBuilderStudioPage() {
                               variant="secondary"
                               className="rounded-[4px]"
                               loading={savingLesson}
+                              disabled={readingMarkdown || uploadingPdf}
                               onClick={() => void submitLesson(true)}
                             >
                               Lưu & Thêm bài tiếp
@@ -1240,6 +1334,7 @@ export default function CourseBuilderStudioPage() {
                             type="submit"
                             className="rounded-[4px]"
                             loading={savingLesson}
+                            disabled={readingMarkdown || uploadingPdf}
                           >
                             {editingLesson ? 'Lưu cập nhật' : 'Lưu bài giảng'}
                           </Button>
@@ -1457,6 +1552,19 @@ export default function CourseBuilderStudioPage() {
           )}
         </section>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingMarkdown)}
+        onClose={() => setPendingMarkdown(null)}
+        onConfirm={() => {
+          if (pendingMarkdown) setMarkdown(pendingMarkdown);
+          setPendingMarkdown(null);
+        }}
+        title="Thay nội dung đang soạn?"
+        description={`Nội dung từ tệp “${pendingMarkdown?.fileName}” sẽ thay thế toàn bộ phần Markdown trong ô soạn thảo. Bài giảng chỉ được cập nhật khi bạn lưu.`}
+        confirmLabel="Thay nội dung"
+        danger={false}
+      />
 
       <ConfirmDialog
         open={Boolean(deletingModuleId)}

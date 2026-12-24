@@ -22,6 +22,26 @@ import type {
   UploadedFileMeta,
 } from '@/types/api.types';
 
+function saveLesson(
+  path: string,
+  method: 'POST' | 'PUT',
+  payload: UpdateLessonPayload,
+  markdownFileName?: string,
+): Promise<LessonItem> {
+  if (!markdownFileName || payload.contentType !== 'MARKDOWN') {
+    return method === 'POST' ? apiPost(path, payload) : apiPut(path, payload);
+  }
+
+  // Upload the editor's current version, including changes made after selecting the file.
+  const { contentText, ...fields } = payload;
+  const data = new FormData();
+  for (const [key, value] of Object.entries(fields)) {
+    if (value !== undefined) data.append(key, String(value));
+  }
+  data.append('file', new Blob([contentText ?? ''], { type: 'text/markdown' }), markdownFileName);
+  return apiUpload<LessonItem>(path, data, method);
+}
+
 export const coursesService = {
   getAll(params?: {
     page?: number;
@@ -86,15 +106,17 @@ export const coursesService = {
   createLesson(
     moduleId: string,
     payload: CreateLessonPayload,
+    markdownFileName?: string,
   ): Promise<LessonItem> {
-    return apiPost<LessonItem>(`/modules/${moduleId}/lessons`, payload);
+    return saveLesson(`/modules/${moduleId}/lessons`, 'POST', payload, markdownFileName);
   },
 
   updateLesson(
     lessonId: string,
     payload: UpdateLessonPayload,
+    markdownFileName?: string,
   ): Promise<LessonItem> {
-    return apiPut<LessonItem>(`/lessons/${lessonId}`, payload);
+    return saveLesson(`/lessons/${lessonId}`, 'PUT', payload, markdownFileName);
   },
 
   removeLesson(
