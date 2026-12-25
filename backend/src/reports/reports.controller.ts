@@ -17,6 +17,7 @@ import {
   ExportCompetencyMatrixDto,
   QueryDashboardDto,
   QueryReportsDto,
+  TrainingReportDto,
 } from './dto/report.dto.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
@@ -97,6 +98,13 @@ export class ReportsController {
     return this.reportsService.getCompetencyMatrix(actor, query);
   }
 
+  @Get('course-options')
+  @Roles(RoleCode.HR, RoleCode.ADMIN, RoleCode.TRAINER)
+  @ApiOperation({ summary: 'Khóa học dùng để tra cứu báo cáo, gồm khóa đã xóa có lịch sử' })
+  getCourseOptions(@CurrentUser() actor: AuthenticatedUser) {
+    return this.reportsService.getCourseOptions(actor);
+  }
+
   @Get('completion')
   @Roles(RoleCode.HR, RoleCode.ADMIN, RoleCode.TRAINER)
   @ApiOperation({
@@ -109,7 +117,7 @@ export class ReportsController {
   })
   getCompletionReport(
     @CurrentUser() actor: AuthenticatedUser,
-    @Query() query: QueryReportsDto,
+    @Query() query: TrainingReportDto,
   ) {
     return this.reportsService.getCompletionReport(actor, query);
   }
@@ -126,7 +134,7 @@ export class ReportsController {
   })
   getQuizScoresReport(
     @CurrentUser() actor: AuthenticatedUser,
-    @Query() query: QueryReportsDto,
+    @Query() query: TrainingReportDto,
   ) {
     return this.reportsService.getQuizScoresReport(actor, query);
   }

@@ -804,17 +804,34 @@ export interface PersonalCompetencyResponse {
   competencies: CompetencyEmployeeSkill[];
 }
 
+export interface ReportCourseOption {
+  id: string;
+  code: string;
+  title: string;
+  deletedAt: string | null;
+  createdAt: string;
+}
+
 export interface CompletionReportResponse {
+  quarters: Array<{
+    quarter: number;
+    assigned: number;
+    completed: number;
+    completionsInPeriod: number;
+    missedDeadlines: number;
+  }>;
   summary: {
     totalEnrollments: number;
     totalCompleted: number;
     totalOverdue: number;
+    totalStopped: number;
     overallCompletionRate: number;
   };
   byDepartment: Array<{
     department: string;
     totalEnrollments: number;
     completed: number;
+    stopped: number;
     inProgress: number;
     overdue: number;
     completionRate: number;
@@ -828,6 +845,7 @@ export interface CompletionReportResponse {
     position: PositionLevel;
     totalEnrollments: number;
     completed: number;
+    stopped: number;
     inProgress: number;
     overdue: number;
     completionRate: number;
@@ -836,11 +854,22 @@ export interface CompletionReportResponse {
 }
 
 export interface QuizScoresReportResponse {
+  quarters: Array<{
+    quarter: number;
+    submitted: number;
+    expired: number;
+    passed: number;
+    avgScore: number;
+  }>;
+  totalExpired: number;
   totalQuizzes: number;
   totalAttempts: number;
   overallAvgScore: number;
   quizzes: Array<{
     quizId: string;
+    courseDeleted: boolean;
+    moduleDeleted: boolean;
+    expiredAttempts: number;
     quizTitle: string;
     quizType: QuizType;
     passingScore: number;

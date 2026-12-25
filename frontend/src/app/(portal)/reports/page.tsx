@@ -10,13 +10,11 @@ import {
   POSITION_LABELS,
   POSITION_LEVELS,
   formatPercent,
-  formatScore,
 } from '@/lib/formatters';
-import { coursesService } from '@/services/courses.service';
 import { reportsService } from '@/services/reports.service';
 import type {
   CompletionReportResponse,
-  CourseSummary,
+  ReportCourseOption,
   EnrollmentStatus,
   PositionLevel,
   QuizScoresReportResponse,
@@ -30,13 +28,24 @@ import {
   useDepartmentFilter,
 } from '@/components/ui/data-table';
 
+const quarterNames = ['Quý I', 'Quý II', 'Quý III', 'Quý IV'];
+const statusLabels = { ...ENROLLMENT_STATUS_LABELS, STOPPED: 'Đã dừng' };
+type ReportStatus = EnrollmentStatus | 'STOPPED';
+
+function vietnamYear(date: Date) {
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+  }).format(date);
+}
+
 function employeeStatus(
   row: CompletionReportResponse['byEmployee'][number],
-): EnrollmentStatus {
+): ReportStatus {
   if (row.overdue > 0) return 'OVERDUE';
   if (row.totalEnrollments > 0 && row.completed === row.totalEnrollments)
     return 'COMPLETED';
-  return 'IN_PROGRESS';
+  return row.inProgress > 0 ? 'IN_PROGRESS' : 'STOPPED';
 }
 
 export default function DetailedReportsPage() {
@@ -44,13 +53,24 @@ export default function DetailedReportsPage() {
   const { error: showError } = useToast();
 
   const [tab, setTab] = useState<'COMPLETION' | 'QUIZ_SCORES'>('COMPLETION');
-  const [courses, setCourses] = useState<CourseSummary[]>([]);
+  const [courses, setCourses] = useState<ReportCourseOption[]>([]);
+  const [year, setYear] = useState('');
+  const [quarter, setQuarter] = useState('');
+  const currentYear = Number(vietnamYear(new Date()));
+  const firstYear = courses.reduce(
+    (first, c) => Math.min(first, Number(c.createdAt?.slice(0, 4)) || first),
+    currentYear - 5,
+  );
+  const years = Array.from(
+    { length: currentYear - firstYear + 1 },
+    (_, i) => currentYear - i,
+  );
   const { department, setDepartment, updateDepartments, departmentSelect } =
     useDepartmentFilter();
   const [position, setPosition] = useState<PositionLevel | ''>('');
   const [courseId, setCourseId] = useState('');
   const [keyword, setKeyword] = useState('');
-  const [status, setStatus] = useState<EnrollmentStatus | ''>('');
+  const [status, setStatus] = useState<ReportStatus | ''>('');
 
   const [completion, setCompletion] = useState<CompletionReportResponse | null>(
     null,
@@ -62,14 +82,19 @@ export default function DetailedReportsPage() {
 
   useEffect(() => {
     if (!user) return;
-    coursesService
-      .getAll({
-        limit: 100,
-        mine: user.role === 'TRAINER' ? true : undefined,
+    let cancelled = false;
+    reportsService
+      .getCourseOptions()
+      .then((res) => {
+        if (!cancelled) setCourses(res);
       })
-      .then((res) => setCourses(res.data ?? []))
-      .catch(() => setCourses([]));
-  }, [user]);
+      .catch(() => {
+        if (!cancelled) showError('Không thể tải danh sách khóa học.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, showError]);
 
   useEffect(() => {
     let cancelled = false;
@@ -77,21 +102,27 @@ export default function DetailedReportsPage() {
       setLoading(true);
       if (tab === 'COMPLETION') setCompletion(null);
       else setQuizScores(null);
+      const period = {
+        year: year ? Number(year) : undefined,
+        quarter: quarter ? Number(quarter) : undefined,
+      };
       try {
         if (tab === 'COMPLETION') {
           const res = await reportsService.getCompletion({
             department: department || undefined,
             position: position || undefined,
+            ...period,
             courseId: courseId || undefined,
           });
           if (cancelled) return;
           setCompletion(res);
           updateDepartments(
             res.byDepartment ?? [],
-            Boolean(department || position || courseId),
+            Boolean(department || position || courseId || year),
           );
         } else {
           const res = await reportsService.getQuizScores({
+            ...period,
             courseId: courseId || undefined,
           });
           if (!cancelled) setQuizScores(res);
@@ -112,7 +143,16 @@ export default function DetailedReportsPage() {
       cancelled = true;
       window.clearTimeout(t);
     };
-  }, [tab, department, position, courseId, showError, updateDepartments]);
+  }, [
+    tab,
+    year,
+    quarter,
+    department,
+    position,
+    courseId,
+    showError,
+    updateDepartments,
+  ]);
 
   const filteredEmployees = useMemo(() => {
     const list = completion?.byEmployee ?? [];
@@ -140,37 +180,107 @@ export default function DetailedReportsPage() {
     );
   }, [quizScores?.quizzes, keyword]);
 
+  const comparison =
+    tab === 'COMPLETION'
+      ? (completion?.quarters ?? []).map((row) => [
+          row.assigned,
+          row.completed,
+          row.assigned ? formatPercent((row.completed * 100) / row.assigned) : '—',
+          row.completionsInPeriod,
+          row.missedDeadlines,
+        ])
+      : (quizScores?.quarters ?? []).map((row) => [
+          row.submitted,
+          row.expired,
+          row.passed,
+          row.submitted ? formatPercent((row.passed * 100) / row.submitted) : '—',
+          row.submitted ? formatPercent(row.avgScore) : '—',
+        ]);
+  const metrics =
+    tab === 'COMPLETION'
+      ? [
+          'Giao trong quý',
+          'Đã xong trong nhóm được giao',
+          'Tỷ lệ hoàn tất của nhóm',
+          'Hoàn thành trong quý',
+          'Trễ hạn trong quý',
+        ]
+      : ['Lượt nộp bài', 'Hết giờ', 'Lượt đạt', 'Tỷ lệ đạt', 'Điểm trung bình'];
+
   return (
     <div className="staff-directory">
       <PageHeader title="Báo cáo đào tạo" />
 
-      <TableTabs
-        value={tab}
-        onChange={(key) => {
-          setTab(key);
-          setKeyword('');
-        }}
-        items={[
-          { key: 'COMPLETION', label: 'Tiến độ hoàn thành' },
-          { key: 'QUIZ_SCORES', label: 'Kết quả đề kiểm tra' },
-        ]}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <TableTabs
+          value={tab}
+          onChange={(key) => {
+            setTab(key);
+            setKeyword('');
+          }}
+          items={[
+            { key: 'COMPLETION', label: 'Tiến độ hoàn thành' },
+            { key: 'QUIZ_SCORES', label: 'Kết quả đề kiểm tra' },
+          ]}
+        />
+        <div className="flex items-center gap-2 text-[13px]">
+          <select
+            className="h-8 rounded-sm border border-[var(--border-default)] bg-white px-2"
+            value={year}
+            aria-label="Năm báo cáo"
+            onChange={(e) => {
+              setYear(e.target.value);
+              if (!e.target.value) {
+                setQuarter('');
+                if (status === 'STOPPED') setStatus('');
+              }
+            }}
+          >
+            <option value="">
+              {tab === 'COMPLETION' ? 'Hiện hành' : 'Tất cả năm'}
+            </option>
+            {years.map((y) => (
+              <option key={y} value={y}>
+                Năm {y}
+              </option>
+            ))}
+          </select>
+          <select
+            className="h-8 rounded-sm border border-[var(--border-default)] bg-white px-2"
+            value={quarter}
+            aria-label="Quý báo cáo"
+            onChange={(e) => {
+              if (!year && e.target.value) setYear(String(currentYear));
+              setQuarter(e.target.value);
+            }}
+          >
+            <option value="">{year ? 'Cả năm' : 'Tất cả quý'}</option>
+            {quarterNames.map((name, i) => (
+              <option key={name} value={i + 1}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
       <FilterBar
         search={keyword}
         placeholder={tab === 'COMPLETION' ? 'Tìm tên, email' : 'Tìm tên đề thi'}
         onSearch={setKeyword}
         active={
           (tab === 'COMPLETION'
-            ? [courseId, position, department, status]
-            : [courseId]
+            ? [year, quarter, courseId, position, department, status]
+            : [year, quarter, courseId]
           ).filter(Boolean).length
         }
         onReset={() => {
           setKeyword('');
           setCourseId('');
+          setYear('');
+          setQuarter('');
+          setStatus('');
           if (tab === 'COMPLETION') {
             setDepartment('');
-            setStatus('');
             setPosition('');
           }
         }}
@@ -183,7 +293,7 @@ export default function DetailedReportsPage() {
           <option value="">Tất cả khóa học</option>
           {courses.map((c) => (
             <option key={c.id} value={c.id}>
-              [{c.code}] {c.title}
+              {c.deletedAt ? '[Đã xóa] ' : ''}[{c.code}] {c.title}
             </option>
           ))}
         </select>
@@ -192,9 +302,7 @@ export default function DetailedReportsPage() {
           <>
             <select
               value={position}
-              onChange={(e) =>
-                setPosition(e.target.value as PositionLevel | '')
-              }
+              onChange={(e) => setPosition(e.target.value as PositionLevel | '')}
               aria-label="Lọc cấp bậc"
             >
               <option value="">Mọi cấp bậc</option>
@@ -209,24 +317,85 @@ export default function DetailedReportsPage() {
 
             <select
               value={status}
-              onChange={(e) =>
-                setStatus(e.target.value as EnrollmentStatus | '')
-              }
+              onChange={(e) => setStatus(e.target.value as ReportStatus | '')}
               aria-label="Lọc theo trạng thái học tập"
               title="Ưu tiên quá hạn. Chỉ tính đã hoàn thành khi hoàn tất tất cả lượt ghi danh."
             >
               <option value="">Mọi trạng thái</option>
-              {Object.entries(ENROLLMENT_STATUS_LABELS).map(
-                ([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ),
-              )}
+              {year && <option value="STOPPED">Đã dừng</option>}
+              {Object.entries(ENROLLMENT_STATUS_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
             </select>
           </>
         )}
       </FilterBar>
+
+      {year && (
+        <details className="border-y border-[var(--border-default)] py-2 text-xs text-[var(--text-secondary)]">
+          <summary className="cursor-pointer font-medium text-[var(--accent)]">
+            So sánh 4 quý năm {year}
+          </summary>
+          <div className="overflow-x-auto">
+            <table className="mt-2 w-full min-w-[480px] text-right tabular-nums">
+              <thead>
+                <tr>
+                  <th className="py-1 text-left">Chỉ số</th>
+                  {quarterNames.map((name, i) => (
+                    <th key={name} className="w-[15%] py-1">
+                      <button
+                        className="cursor-pointer text-[var(--accent)] hover:underline"
+                        aria-pressed={Number(quarter) === i + 1}
+                        onClick={() => setQuarter(String(i + 1))}
+                      >
+                        {name}
+                      </button>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {metrics.map((metric, index) => (
+                  <tr
+                    key={metric}
+                    className="border-t border-[var(--border-default)]"
+                  >
+                    <th scope="row" className="py-1 text-left font-normal">
+                      {metric}
+                    </th>
+                    {quarterNames.map((name, i) => (
+                      <td
+                        key={name}
+                        className={
+                          Number(quarter) === i + 1
+                            ? 'bg-[var(--accent-soft)] font-semibold'
+                            : ''
+                        }
+                      >
+                        {comparison[i]?.[index] ?? '—'}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2">
+            {tab === 'COMPLETION'
+              ? 'Tỷ lệ tính theo ngày giao và kết quả đến hiện tại. Hai dòng cuối tính theo ngày hoàn thành và hạn chót, kể cả bài giao từ quý trước. Lượt đã dừng trước hạn không tính trễ.'
+              : 'Theo ngày nộp bài (giờ Việt Nam). Lượt hết giờ được thống kê riêng, không tính vào điểm và tỷ lệ đạt.'}
+          </p>
+        </details>
+      )}
+      {year && tab === 'COMPLETION' && (
+        <p className="text-xs text-[var(--text-secondary)]">
+          Kết quả đến nay của nhóm được giao trong{' '}
+          {quarter ? quarterNames[Number(quarter) - 1] + ' năm ' : 'năm '}
+          {year}, gồm cả lượt đã dừng.
+        </p>
+      )}
 
       {tab === 'COMPLETION' ? (
         <>
@@ -248,7 +417,7 @@ export default function DetailedReportsPage() {
               )}
             </span>
             <span>
-              Quá hạn
+              {year ? 'Còn quá hạn' : 'Quá hạn'}
               {loading || !completion?.summary ? (
                 <Skeleton className="h-7 w-16" />
               ) : (
@@ -260,9 +429,16 @@ export default function DetailedReportsPage() {
               {loading || !completion?.summary ? (
                 <Skeleton className="h-7 w-20" />
               ) : (
-                <strong>{formatPercent(completion.summary.overallCompletionRate)}</strong>
+                <strong>
+                  {formatPercent(completion.summary.overallCompletionRate)}
+                </strong>
               )}
             </span>
+            {year && (
+              <span>
+                Đã dừng<strong>{completion?.summary.totalStopped ?? '—'}</strong>
+              </span>
+            )}
           </div>
           {(completion?.byDepartment?.length ?? 0) > 0 && (
             <details className="rounded border border-[var(--border-default)] bg-white px-3 py-2">
@@ -331,6 +507,8 @@ export default function DetailedReportsPage() {
           {/* Employee Completion Table */}
           <DataTable
             key={JSON.stringify([
+              year,
+              quarter,
               courseId,
               position,
               department,
@@ -353,9 +531,7 @@ export default function DetailedReportsPage() {
                     <p className="font-semibold text-[var(--text-primary)]">
                       {r.fullName}
                     </p>
-                    <p className="text-xs text-[var(--text-muted)]">
-                      {r.email}
-                    </p>
+                    <p className="text-xs text-[var(--text-muted)]">{r.email}</p>
                   </div>
                 ),
               },
@@ -382,6 +558,7 @@ export default function DetailedReportsPage() {
                 render: (r) => {
                   const state = employeeStatus(r);
                   const count = {
+                    STOPPED: r.stopped,
                     OVERDUE: r.overdue,
                     COMPLETED: r.completed,
                     IN_PROGRESS: r.inProgress,
@@ -390,8 +567,7 @@ export default function DetailedReportsPage() {
                     <span
                       className={`text-xs tabular-nums ${state === 'OVERDUE' ? 'font-medium text-rose-700' : ''}`}
                     >
-                      {ENROLLMENT_STATUS_LABELS[state]} ({count}/
-                      {r.totalEnrollments})
+                      {statusLabels[state]} ({count}/{r.totalEnrollments})
                     </span>
                   );
                 },
@@ -401,11 +577,7 @@ export default function DetailedReportsPage() {
                 header: 'Tiến độ TB',
                 className: 'w-44 whitespace-nowrap',
                 render: (r) => (
-                  <ProgressBar
-                    value={r.avgProgressPercentage}
-                    size="sm"
-                    showLabel
-                  />
+                  <ProgressBar value={r.avgProgressPercentage} size="sm" showLabel />
                 ),
               },
               {
@@ -435,19 +607,38 @@ export default function DetailedReportsPage() {
           <div className="staff-summary">
             <span>
               Đề kiểm tra
-              {loading || !quizScores ? <Skeleton className="h-7 w-16" /> : <strong>{quizScores.totalQuizzes}</strong>}
+              {loading || !quizScores ? (
+                <Skeleton className="h-7 w-16" />
+              ) : (
+                <strong>{quizScores.totalQuizzes}</strong>
+              )}
             </span>
             <span>
               Lượt nộp bài
-              {loading || !quizScores ? <Skeleton className="h-7 w-16" /> : <strong>{quizScores.totalAttempts}</strong>}
+              {loading || !quizScores ? (
+                <Skeleton className="h-7 w-16" />
+              ) : (
+                <strong>{quizScores.totalAttempts}</strong>
+              )}
+            </span>
+            <span>
+              Hết giờ<strong>{quizScores?.totalExpired ?? '—'}</strong>
             </span>
             <span>
               Điểm trung bình
-              {loading || !quizScores ? <Skeleton className="h-7 w-20" /> : <strong>{formatScore(quizScores.overallAvgScore)}%</strong>}
+              {loading || !quizScores ? (
+                <Skeleton className="h-7 w-20" />
+              ) : (
+                <strong>
+                  {quizScores.totalAttempts
+                    ? formatPercent(quizScores.overallAvgScore)
+                    : '—'}
+                </strong>
+              )}
             </span>
           </div>
           <DataTable
-            key={JSON.stringify([courseId, keyword])}
+            key={JSON.stringify([year, quarter, courseId, keyword])}
             label="Kết quả đề kiểm tra"
             tableClassName="md:min-w-[990px]"
             loading={loading}
@@ -469,6 +660,11 @@ export default function DetailedReportsPage() {
                       className="text-xs text-[var(--text-secondary)] md:truncate"
                     >
                       <span className="font-mono text-[var(--accent)]">
+                        {q.courseDeleted
+                          ? 'Khóa đã xóa · '
+                          : q.moduleDeleted
+                            ? 'Học phần đã xóa · '
+                            : ''}
                         {q.courseCode}
                       </span>{' '}
                       · {q.courseTitle} · {q.moduleTitle}
@@ -495,6 +691,11 @@ export default function DetailedReportsPage() {
                 render: (q) => (
                   <span className="text-xs tabular-nums">
                     {q.totalAttempts} lượt · {q.uniqueLearners} học viên
+                    {q.expiredAttempts > 0 && (
+                      <span className="block text-[var(--text-muted)]">
+                        {q.expiredAttempts} hết giờ
+                      </span>
+                    )}
                   </span>
                 ),
               },
@@ -505,7 +706,7 @@ export default function DetailedReportsPage() {
                 className: 'whitespace-nowrap',
                 render: (q) => (
                   <span className="font-semibold tabular-nums">
-                    {formatScore(q.avgScore)}%
+                    {q.totalAttempts ? formatPercent(q.avgScore) : '—'}
                   </span>
                 ),
               },
@@ -531,7 +732,7 @@ export default function DetailedReportsPage() {
                         q.passRate >= 70 ? 'text-emerald-700' : 'text-amber-800'
                       }`}
                     >
-                      {formatPercent(q.passRate)}
+                      {q.totalAttempts ? formatPercent(q.passRate) : '—'}
                     </span>
                   </div>
                 ),

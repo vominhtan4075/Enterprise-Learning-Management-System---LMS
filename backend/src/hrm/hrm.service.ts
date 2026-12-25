@@ -9,6 +9,9 @@ import { COMPETENCY_CACHE_PREFIX } from '../competency/competency.constants.js';
 import {
   computeEffectiveStatus,
   computeEndOfDayDeadlineVn,
+  activePathEnrollment,
+  reportableCourseEnrollment,
+  reportablePathEnrollment,
 } from '../enrollments/enrollment.helpers.js';
 import { formatVnDate } from '../notifications/reminder.helper.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -389,6 +392,7 @@ export class HrmService {
           isActive: true,
           startDate: true,
           pathEnrollments: {
+            where: reportablePathEnrollment,
             orderBy: { createdAt: 'desc' },
             select: {
               id: true,
@@ -409,6 +413,7 @@ export class HrmService {
             },
           },
           courseEnrollments: {
+            where: reportableCourseEnrollment,
             orderBy: { createdAt: 'desc' },
             select: {
               id: true,
@@ -917,7 +922,7 @@ export class HrmService {
     targetPosition: PositionLevel,
   ): Promise<string> {
     const matchedPath = await this.prisma.learningPath.findFirst({
-      where: { targetPosition, archivedAt: null },
+      where: { targetPosition, ...activePathEnrollment.learningPath },
       orderBy: [{ isMandatory: 'desc' }, { createdAt: 'asc' }],
     });
 
