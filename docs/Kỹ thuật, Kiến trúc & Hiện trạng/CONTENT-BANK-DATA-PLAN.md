@@ -7,7 +7,7 @@
 | **Dự án** | Corporate LMS — NovaTech Solutions (`DT02`) |
 | **Mục tiêu tài liệu** | Chuẩn hóa quy cách kỹ thuật, cấu trúc bàn giao và phân chia kế hoạch sản xuất **bộ dữ liệu khóa học thật** (`.md`, `.pdf`, link YouTube, Quiz `.xlsx`, lộ trình) để Backend nạp vào hệ thống phục vụ Demo hoàn chỉnh |
 | **Căn cứ đối chiếu** | Khung đào tạo Excel (`Tong_Quan`, `Khung_Khoa_Hoc`, `Chi_Tiet_Hoc_Phan`, `Sap_Xep_Lo_Trinh`), mã nguồn Backend (`schema.prisma`, `courses`, `modules`, `lessons`, `files`, `quiz`, `learning-paths`, `hrm`, `competency`, `ai/rag-ingestion`), Frontend (`courses/[id]`, `lib/formatters.ts`) và kế hoạch nhân sự dự án (`VaiTro&Roadmap.docx`, `tuan8.docx`) |
-| **Phiên bản / Ngày lập** | `v1.2` — `24/12/2026` *(Đã chốt 100% nhân sự đảm nhận 4/4 gói + Hoàn thiện Khóa Pilot `ONB-L1-01` & khung `backend/prisma/content-bank/` sẵn sàng giao Backend nạp thử End-to-End)* |
+| **Phiên bản / Ngày lập** | `v1.3` — `25/12/2026` *(Đã cập nhật Data Contract theo phản hồi trực tiếp của Backend Quang Hưng: Video lưu duy nhất 1 link YouTube trong file `.txt`; xóa cột thừa `Bài học liên quan` khỏi file mẫu Quiz Excel)* |
 | **Người điều phối** | Đức Huy (`SV01` — BA / Full-stack Lead) |
 | **Đầu mối tiếp nhận dữ liệu** | Quang Hưng (`SV02` — Backend Developer) |
 
@@ -76,31 +76,12 @@ Mọi quy tắc kỹ thuật dưới đây được trích xuất **trực tiế
 | **Định dạng URL** | **CHỈ chấp nhận 3 dạng URL sau:**<br>1. `https://www.youtube.com/watch?v=<VIDEO_ID>` *(Khuyến nghị chuẩn)*<br>2. `https://youtu.be/<VIDEO_ID>`<br>3. `https://www.youtube.com/embed/<VIDEO_ID>` | `frontend/src/lib/formatters.ts` (`getYoutubeEmbedUrl`) & `backend/src/lessons/lessons.service.ts` (`validateHttpUrl`) |
 | **Các loại link BỊ CẤM** | - **KHÔNG** dùng YouTube Shorts (`youtube.com/shorts/...`), link Playlist (`playlist?list=...`), link kênh.<br>- **KHÔNG** chọn video bị chủ kênh khóa nhúng (**Embed disabled**), video Private/Unlisted dễ mất quyền xem, hoặc video giới hạn độ tuổi. | Nếu không khớp 3 mẫu trên, Frontend rơi về thẻ `<video>` HTML5 và **không phát được video YouTube**. |
 | **Tiêu chí chọn Video thật** | - Nội dung đúng chủ đề bài học, âm thanh rõ, hình ảnh tối thiểu `720p`.<br>- Thời lượng hợp lý: **5 – 25 phút** (tránh video quá dài > 1 tiếng; nếu dài chỉ chọn khi thật sự khớp bài chuyên sâu L3/L4).<br>- Ưu tiên video tiếng Việt chất lượng hoặc video tiếng Anh kỹ thuật uy tín có phụ đề rõ (`freeCodeCamp`, `Fireship`, `Amigoscode`, `TechWorld with Nana`, `ByteByteGo`, `Web Dev Simplified`, `Hỏi Dân IT`, `HoleTex`, `28Tech`, `F8`, `KubeCraft`...).<br>- Ghi rõ thời lượng thật làm tròn phút (`durationMinutes`, số nguyên `>= 1`). | `CreateLessonDto.durationMinutes` |
-| **Ghi chú tóm tắt đi kèm (`contentText`) — KHUYẾN NGHỊ BẮT BUỘC** | Mỗi bài Video đi kèm **1 file `.md` tóm tắt ngắn (150–300 từ)** đặt cùng thư mục khóa học (chứa: Link YouTube, Thời lượng phút, Mục tiêu video, 3–5 ý chính rút ra). | **Cực kỳ quan trọng:**<br>1. Frontend (`courses/[id]/page.tsx`) tự động render `contentText` ngay dưới khung video.<br>2. **AI Tutor RAG** (`rag-ingestion.service.ts`) CHỈ lập chỉ mục bài `VIDEO` nếu có `contentText`! Nếu để trống, AI Tutor không trả lời được câu hỏi về bài Video. |
+| **Cách lưu tệp (Chốt với Backend)** | Mỗi bài Video là **1 tệp `.txt` chỉ chứa duy nhất 1 dòng URL YouTube chuẩn** (UTF-8, không thêm YAML frontmatter hay văn bản thừa). | Chốt trực tiếp với Backend (`Quang Hưng`): `LessonsService` đọc thẳng nội dung `.txt` làm `contentUrl`, `durationMinutes` lấy từ `LMS_Content_Master.xlsx` và `contentText = null` *(AI Tutor RAG sẽ lập chỉ mục toàn bộ 23 bài `.md` + 20 bài `.pdf` phủ đủ 20/20 khóa học)*. |
 
-**Mẫu chuẩn file mô tả cho bài học Video (`.video.md`):**
+**Mẫu chuẩn nội dung tệp Video (`.txt`) — chỉ duy nhất 1 dòng link:**
 
-```markdown
----
-contentType: VIDEO
-youtubeUrl: https://www.youtube.com/watch?v=XXXXXXXXXXX
-durationMinutes: 14
-channel: Tên kênh YouTube
----
-
-# Tóm tắt bài giảng: <Tên bài học>
-
-## Mục tiêu sau khi xem video
-- Hiểu rõ ...
-- Áp dụng được ...
-
-## Nội dung trọng tâm
-1. **Ý chính 1:** ...
-2. **Ý chính 2:** ...
-3. **Ý chính 3:** ...
-
-## Ghi chú áp dụng tại NovaTech
-- Liên hệ với dự án nội bộ / quy chuẩn của công ty...
+```text
+https://www.youtube.com/watch?v=qwYxjoZfiQg
 ```
 
 ---
@@ -171,7 +152,7 @@ Hệ thống **đã triển khai sẵn** API tải mẫu (`GET /api/v1/quizzes/q
 |---|---|---|
 | **Định dạng & giới hạn** | - Tệp `.xlsx` chuẩn (không dùng `.xls` cũ hay `.csv`), **không đặt mật khẩu**, dung lượng **`<= 5 MB`**, tối đa `500` câu/file.<br>- Mỗi bài Quiz là **1 file `.xlsx` riêng** (tổng **28 file `.xlsx`**). | `QuizService.importQuestionsFromExcel` (`MAX_EXCEL_BYTES = 5MB`, ZIP magic bytes `50 4B 03 04`) |
 | **Tên Sheet & dòng dữ liệu** | - Sheet chứa câu hỏi đặt tên chính xác là **`Cau_Hoi`** (đặt ở vị trí đầu tiên).<br>- Dòng 1 là dòng tiêu đề cột; dữ liệu câu hỏi bắt đầu từ **dòng 2**; không để dòng ghi chú xen giữa các câu hỏi. | `QuizService` ưu tiên tìm sheet có tên chuẩn hóa `cau_hoi`, đọc từ dòng `2..rowCount` |
-| **Cấu trúc cột chuẩn (9–10 cột)** | Phải dùng đúng tiêu đề cột sau để `detectExcelColumns` nhận diện tự động 100%:<br>1. `Nội dung câu hỏi (*)` *(bắt buộc)*<br>2. `Đáp án A (*)` *(bắt buộc)*<br>3. `Đáp án B (*)` *(bắt buộc)*<br>4. `Đáp án C` *(bắt buộc với MCQ 4 phương án)*<br>5. `Đáp án D` *(bắt buộc với MCQ 4 phương án)*<br>6. `Đáp án E` *(để trống)*<br>7. `Đáp án F` *(để trống)*<br>8. `Đáp án đúng (*)` *(bắt buộc: chỉ điền **1 chữ cái in hoa** `A`, `B`, `C`, `D` khớp phương án có nội dung)*<br>9. `Giải thích` *(**Khuyến nghị bắt buộc** — Backend **đã có code tự động đọc cột này** lưu vào `Question.explanation`!)*<br>10. `Bài học liên quan` *(Tùy chọn cho script seed — ghi mã file bài học VD `HP1_01` để Backend map `relatedLessonId` phục vụ BR-03; API import-excel hiện tại bỏ qua cột lạ không gây lỗi).* | `QuizService.detectExcelColumns` (`backend/src/quiz/quiz.service.ts` L1760–L1859) |
+| **Cấu trúc cột chuẩn (9 cột — đã chốt với Backend)** | Phải dùng đúng tiêu đề cột sau để `detectExcelColumns` nhận diện tự động 100% (**KHÔNG thêm cột `Bài học liên quan`**):<br>1. `Nội dung câu hỏi (*)` *(bắt buộc)*<br>2. `Đáp án A (*)` *(bắt buộc)*<br>3. `Đáp án B (*)` *(bắt buộc)*<br>4. `Đáp án C` *(bắt buộc với MCQ 4 phương án)*<br>5. `Đáp án D` *(bắt buộc với MCQ 4 phương án)*<br>6. `Đáp án E` *(để trống)*<br>7. `Đáp án F` *(để trống)*<br>8. `Đáp án đúng (*)` *(bắt buộc: chỉ điền **1 chữ cái in hoa** `A`, `B`, `C`, `D` khớp phương án có nội dung)*<br>9. `Giải thích` *(Khuyến nghị điền — Backend **đã có code tự động đọc cột này** lưu vào `Question.explanation`!)* | `QuizService.detectExcelColumns` (`backend/src/quiz/quiz.service.ts` L1760–L1859) & chốt trực tiếp với Backend (`Quang Hưng`) |
 | **Cột `Kỹ năng`** | **KHÔNG cần điền cột `Kỹ năng`** trong file Quiz (hoặc để trống). Backend tự động kế thừa `Course.skillName` để gom điểm Ma trận Năng lực đồng nhất. | `QuizService`: `skillName: skillName ? ... : courseSkill` & ghi chú số 5 trong file mẫu của hệ thống |
 | **Số lượng câu hỏi mỗi file** | - Khóa **Quiz cuối khóa** (12 khóa): 1 file `.xlsx` ở HP2 gồm đúng **10 câu hỏi**.<br>- Khóa **Quiz cuối học phần** (8 khóa): 2 file `.xlsx` (HP1: đúng **5 câu**, HP2: đúng **5 câu**). | Khớp 100% với sheet `Chi_Tiet_Hoc_Phan` (tổng đúng **200 câu**) |
 | **Chất lượng sư phạm (`DEC-QUIZ-01`)** | - Chỉ soạn **trắc nghiệm 1 đáp án đúng (MCQ 4 lựa chọn A–D)** (khớp `DEC-QUIZ-01`).<br>- **100% câu hỏi phải bám sát nội dung bài học thật** (`.md`, `.pdf`, tóm tắt video) của chính khóa học/học phần đó.<br>- Phân bổ đáp án đúng cân đối giữa A, B, C, D (tránh 8/10 câu đều là đáp án A).<br>- Các phương án nhiễu (distractors) hợp lý, độ dài tương đương, không dùng lỗi chính tả hay kiểu mẹo dễ đoán.<br>- Mỗi câu có **1–2 câu `Giải thích`** ngắn gọn vì sao đáp án đó đúng. | `QUIZ-STATUS-AND-DECISIONS.md` (`DEC-QUIZ-01`) |
@@ -260,29 +241,29 @@ Thư mục gốc: `backend/prisma/content-bank/01-onboarding/<MA-KHOA-HOC>/`
 
 | STT Excel | Mã khóa | HP | Tên học phần | Định dạng | Tên bài giảng / Quiz | Số câu | Tên tệp bàn giao chuẩn |
 |---:|---|---|---|:-:|---|---:|---|
-| 1 | `ONB-L1-01` | HP1 | Giới thiệu công ty & Văn hóa làm việc | YouTube | Video chào mừng từ Ban Giám đốc & Tổng quan hệ sinh thái sản phẩm | 0 | `HP1_01_chao-mung-he-sinh-thai.video.md` |
+| 1 | `ONB-L1-01` | HP1 | Giới thiệu công ty & Văn hóa làm việc | YouTube | Video chào mừng từ Ban Giám đốc & Tổng quan hệ sinh thái sản phẩm | 0 | `HP1_01_chao-mung-he-sinh-thai.txt` |
 | 2 | `ONB-L1-01` | HP1 | Giới thiệu công ty & Văn hóa làm việc | PDF | Sổ tay nhân viên (Employee Handbook) & Sơ đồ tổ chức | 0 | `HP1_02_so-tay-nhan-vien-so-do-to-chuc.pdf` |
 | 3 | `ONB-L1-01` | HP2 | Nội quy lao động & Bảo mật thông tin (ISMS) | MD | Quy định chấm công, nghỉ phép, bảo mật mã nguồn và thiết bị công ty | 0 | `HP2_01_noi-quy-lao-dong-bao-mat-isms.md` |
 | 4 | `ONB-L1-01` | HP2 | Nội quy lao động & Bảo mật thông tin (ISMS) | Quiz | Quiz cuối khóa: Văn hóa & An toàn thông tin | 10 | `HP2_quiz_ONB-L1-01.xlsx` |
 | 5 | `ONB-L1-02` | HP1 | Hệ thống giao tiếp & Quản lý công việc | MD | Hướng dẫn cấu hình Email, Slack/Teams và VPN nội bộ | 0 | `HP1_01_cau-hinh-email-slack-vpn.md` |
-| 6 | `ONB-L1-02` | HP1 | Hệ thống giao tiếp & Quản lý công việc | YouTube | Demo tạo ticket, log work và cập nhật trạng thái trên Jira/Confluence | 0 | `HP1_02_demo-jira-confluence.video.md` |
+| 6 | `ONB-L1-02` | HP1 | Hệ thống giao tiếp & Quản lý công việc | YouTube | Demo tạo ticket, log work và cập nhật trạng thái trên Jira/Confluence | 0 | `HP1_02_demo-jira-confluence.txt` |
 | 7 | `ONB-L1-02` | HP1 | Hệ thống giao tiếp & Quản lý công việc | Quiz | Quiz Học phần 1: Công cụ giao tiếp & Jira | 5 | `HP1_quiz_ONB-L1-02.xlsx` |
 | 8 | `ONB-L1-02` | HP2 | Chuẩn hóa môi trường lập trình (Dev Setup) | PDF | Tài liệu cài đặt IDE, SSH Key và phân quyền GitLab/GitHub tổ chức | 0 | `HP2_01_cai-dat-ide-ssh-git.pdf` |
 | 9 | `ONB-L1-02` | HP2 | Chuẩn hóa môi trường lập trình (Dev Setup) | MD | Checklist kiểm tra môi trường trước khi nhận task đầu tiên | 0 | `HP2_02_checklist-moi-truong-dev.md` |
 | 10 | `ONB-L1-02` | HP2 | Chuẩn hóa môi trường lập trình (Dev Setup) | Quiz | Quiz Học phần 2: Môi trường Dev | 5 | `HP2_quiz_ONB-L1-02.xlsx` |
-| 11 | `ONB-L2-01` | HP1 | Vận hành Agile/Scrum & GitFlow công ty | YouTube | Một Sprint 2 tuần tại công ty diễn ra như thế nào? | 0 | `HP1_01_sprint-2-tuan-agile.video.md` |
+| 11 | `ONB-L2-01` | HP1 | Vận hành Agile/Scrum & GitFlow công ty | YouTube | Một Sprint 2 tuần tại công ty diễn ra như thế nào? | 0 | `HP1_01_sprint-2-tuan-agile.txt` |
 | 12 | `ONB-L2-01` | HP1 | Vận hành Agile/Scrum & GitFlow công ty | MD | Quy ước đặt tên branch, Conventional Commits & Template Pull Request | 0 | `HP1_02_gitflow-conventional-commits-pr.md` |
 | 13 | `ONB-L2-01` | HP1 | Vận hành Agile/Scrum & GitFlow công ty | Quiz | Quiz Học phần 1: Agile/Scrum & GitFlow | 5 | `HP1_quiz_ONB-L2-01.xlsx` |
 | 14 | `ONB-L2-01` | HP2 | Giao tiếp kỹ thuật, Báo cáo & Đọc tài liệu | PDF | Hướng dẫn đọc SRS/User Story, viết Bug Report & mẫu Daily Report | 0 | `HP2_01_doc-srs-bug-report-daily-report.pdf` |
-| 15 | `ONB-L2-01` | HP2 | Giao tiếp kỹ thuật, Báo cáo & Đọc tài liệu | YouTube | Tình huống thực tế: Cách đặt câu hỏi & xử lý khi gặp blocker | 0 | `HP2_02_dat-cau-hoi-xu-ly-blocker.video.md` |
+| 15 | `ONB-L2-01` | HP2 | Giao tiếp kỹ thuật, Báo cáo & Đọc tài liệu | YouTube | Tình huống thực tế: Cách đặt câu hỏi & xử lý khi gặp blocker | 0 | `HP2_02_dat-cau-hoi-xu-ly-blocker.txt` |
 | 16 | `ONB-L2-01` | HP2 | Giao tiếp kỹ thuật, Báo cáo & Đọc tài liệu | Quiz | Quiz Học phần 2: Giao tiếp & Đọc tài liệu | 5 | `HP2_quiz_ONB-L2-01.xlsx` |
 | 17 | `ONB-L3-01` | HP1 | Clean Code, SonarQube & Văn hóa Code Review | PDF | Bộ quy tắc Coding Convention nội bộ & Checklist Code Review | 0 | `HP1_01_coding-convention-code-review.pdf` |
 | 18 | `ONB-L3-01` | HP1 | Clean Code, SonarQube & Văn hóa Code Review | MD | Cách đọc báo cáo SonarQube & nghệ thuật góp ý xây dựng (Constructive Feedback) | 0 | `HP1_02_sonarqube-constructive-feedback.md` |
-| 19 | `ONB-L3-01` | HP2 | Viết Technical Spec & Mentoring | YouTube | Cách viết tài liệu thiết kế RFC/ADR và hướng dẫn nhân sự cấp dưới | 0 | `HP2_01_viet-rfc-adr-mentoring.video.md` |
+| 19 | `ONB-L3-01` | HP2 | Viết Technical Spec & Mentoring | YouTube | Cách viết tài liệu thiết kế RFC/ADR và hướng dẫn nhân sự cấp dưới | 0 | `HP2_01_viet-rfc-adr-mentoring.txt` |
 | 20 | `ONB-L3-01` | HP2 | Viết Technical Spec & Mentoring | Quiz | Quiz cuối khóa: Clean Code, Review & Tech Spec | 10 | `HP2_quiz_ONB-L3-01.xlsx` |
 | 21 | `ONB-L4-01` | HP1 | Technical Leadership & Quản lý nợ kỹ thuật | PDF | Khung đánh giá năng lực (Competency Matrix) nội bộ | 0 | `HP1_01_khung-nang-luc-competency-matrix.pdf` |
 | 22 | `ONB-L4-01` | HP1 | Technical Leadership & Quản lý nợ kỹ thuật | MD | Phương pháp định lượng & thương lượng xử lý Tech Debt với Product/Business | 0 | `HP1_02_dinh-luong-xu-ly-tech-debt.md` |
-| 23 | `ONB-L4-01` | HP2 | Kỹ năng phỏng vấn & Đánh giá ứng viên | YouTube | Thiết kế bài test kỹ thuật và phỏng vấn đánh giá ứng viên | 0 | `HP2_01_thiet-ke-test-phong-van-ung-vien.video.md` |
+| 23 | `ONB-L4-01` | HP2 | Kỹ năng phỏng vấn & Đánh giá ứng viên | YouTube | Thiết kế bài test kỹ thuật và phỏng vấn đánh giá ứng viên | 0 | `HP2_01_thiet-ke-test-phong-van-ung-vien.txt` |
 | 24 | `ONB-L4-01` | HP2 | Kỹ năng phỏng vấn & Đánh giá ứng viên | Quiz | Quiz cuối khóa: Quản trị kỹ thuật & Tuyển dụng | 10 | `HP2_quiz_ONB-L4-01.xlsx` |
 
 ---
@@ -293,28 +274,28 @@ Thư mục gốc: `backend/prisma/content-bank/02-java/<MA-KHOA-HOC>/`
 
 | STT Excel | Mã khóa | HP | Tên học phần | Định dạng | Tên bài giảng / Quiz | Số câu | Tên tệp bàn giao chuẩn |
 |---:|---|---|---|:-:|---|---:|---|
-| 25 | `JAV-L1-01` | HP1 | OOP, SOLID & Modern Java (Java 17+) | YouTube | Áp dụng 4 tính chất OOP và nguyên lý SOLID trong dự án thực tế | 0 | `HP1_01_oop-solid-thuc-te.video.md` |
+| 25 | `JAV-L1-01` | HP1 | OOP, SOLID & Modern Java (Java 17+) | YouTube | Áp dụng 4 tính chất OOP và nguyên lý SOLID trong dự án thực tế | 0 | `HP1_01_oop-solid-thuc-te.txt` |
 | 26 | `JAV-L1-01` | HP1 | OOP, SOLID & Modern Java (Java 17+) | MD | Ghi chú thực hành Record, Optional, Stream API và Lambda Expression | 0 | `HP1_02_modern-java-record-optional-stream.md` |
 | 27 | `JAV-L1-01` | HP1 | OOP, SOLID & Modern Java (Java 17+) | Quiz | Quiz Học phần 1: OOP & Modern Java | 5 | `HP1_quiz_JAV-L1-01.xlsx` |
 | 28 | `JAV-L1-01` | HP2 | Collections Framework & Exception Handling | PDF | Sơ đồ Java Collections & So sánh hiệu năng List, Set, Map | 0 | `HP2_01_so-do-java-collections-hieu-nang.pdf` |
 | 29 | `JAV-L1-01` | HP2 | Collections Framework & Exception Handling | MD | Quy chuẩn xử lý try-catch và thiết kế Custom Exception trong dự án | 0 | `HP2_02_try-catch-custom-exception.md` |
 | 30 | `JAV-L1-01` | HP2 | Collections Framework & Exception Handling | Quiz | Quiz Học phần 2: Collections & Exception | 5 | `HP2_quiz_JAV-L1-01.xlsx` |
-| 31 | `JAV-L2-01` | HP1 | Thiết kế CSDL (SQL) & Spring Data JPA | YouTube | Các loại JOIN, Index cơ bản, Execution Plan & xử lý N+1 Query | 0 | `HP1_01_sql-join-index-n-plus-1.video.md` |
+| 31 | `JAV-L2-01` | HP1 | Thiết kế CSDL (SQL) & Spring Data JPA | YouTube | Các loại JOIN, Index cơ bản, Execution Plan & xử lý N+1 Query | 0 | `HP1_01_sql-join-index-n-plus-1.txt` |
 | 32 | `JAV-L2-01` | HP1 | Thiết kế CSDL (SQL) & Spring Data JPA | MD | Mapping Entity, Transaction Management (@Transactional) & Pagination | 0 | `HP1_02_jpa-entity-transactional-pagination.md` |
 | 33 | `JAV-L2-01` | HP1 | Thiết kế CSDL (SQL) & Spring Data JPA | Quiz | Quiz Học phần 1: SQL & Spring Data JPA | 5 | `HP1_quiz_JAV-L2-01.xlsx` |
 | 34 | `JAV-L2-01` | HP2 | Xây dựng RESTful API chuẩn với Spring Boot | PDF | Quy chuẩn cấu trúc JSON Response, HTTP Status & tài liệu OpenAPI/Swagger | 0 | `HP2_01_chuan-rest-json-http-swagger.pdf` |
 | 35 | `JAV-L2-01` | HP2 | Xây dựng RESTful API chuẩn với Spring Boot | MD | Kiến trúc Controller–Service–Repository, DTO/MapStruct & Global Exception | 0 | `HP2_02_layered-architecture-dto-exception.md` |
 | 36 | `JAV-L2-01` | HP2 | Xây dựng RESTful API chuẩn với Spring Boot | Quiz | Quiz Học phần 2: RESTful API với Spring Boot | 5 | `HP2_quiz_JAV-L2-01.xlsx` |
-| 37 | `JAV-L2-02` | HP1 | Spring Security & Xác thực JWT | YouTube | Kiến trúc Filter Chain trong Spring Security | 0 | `HP1_01_spring-security-filter-chain.video.md` |
+| 37 | `JAV-L2-02` | HP1 | Spring Security & Xác thực JWT | YouTube | Kiến trúc Filter Chain trong Spring Security | 0 | `HP1_01_spring-security-filter-chain.txt` |
 | 38 | `JAV-L2-02` | HP1 | Spring Security & Xác thực JWT | PDF | Sơ đồ luồng Access Token, Refresh Token và phân quyền RBAC | 0 | `HP1_02_so-do-jwt-refresh-token-rbac.pdf` |
 | 39 | `JAV-L2-02` | HP1 | Spring Security & Xác thực JWT | Quiz | Quiz Học phần 1: Spring Security & JWT | 5 | `HP1_quiz_JAV-L2-02.xlsx` |
 | 40 | `JAV-L2-02` | HP2 | Unit Testing với JUnit 5 & Mockito | MD | Nguyên lý AAA (Arrange–Act–Assert), Mocking tầng Service & Code Coverage | 0 | `HP2_01_junit5-mockito-aaa-coverage.md` |
 | 41 | `JAV-L2-02` | HP2 | Unit Testing với JUnit 5 & Mockito | Quiz | Quiz Học phần 2: Unit Testing Java | 5 | `HP2_quiz_JAV-L2-02.xlsx` |
-| 42 | `JAV-L3-01` | HP1 | Đa luồng & Xử lý bất đồng bộ (Concurrency) | YouTube | CompletableFuture, ThreadPoolExecutor và Virtual Threads | 0 | `HP1_01_completablefuture-virtual-threads.video.md` |
+| 42 | `JAV-L3-01` | HP1 | Đa luồng & Xử lý bất đồng bộ (Concurrency) | YouTube | CompletableFuture, ThreadPoolExecutor và Virtual Threads | 0 | `HP1_01_completablefuture-virtual-threads.txt` |
 | 43 | `JAV-L3-01` | HP1 | Đa luồng & Xử lý bất đồng bộ (Concurrency) | MD | Phân tích Deadlock, Race Condition và Concurrent Collections | 0 | `HP1_02_deadlock-race-condition-concurrent.md` |
 | 44 | `JAV-L3-01` | HP2 | JVM Internals & Performance Tuning | PDF | Hướng dẫn Garbage Collector & đọc Heap/Thread Dump bằng VisualVM | 0 | `HP2_01_jvm-gc-heap-thread-dump-visualvm.pdf` |
 | 45 | `JAV-L3-01` | HP2 | JVM Internals & Performance Tuning | Quiz | Quiz cuối khóa: Concurrency & JVM Tuning | 10 | `HP2_quiz_JAV-L3-01.xlsx` |
-| 46 | `JAV-L4-01` | HP1 | Giao tiếp bất đồng bộ & Event-Driven | YouTube | Thiết kế hệ thống chịu tải cao với Apache Kafka | 0 | `HP1_01_event-driven-apache-kafka.video.md` |
+| 46 | `JAV-L4-01` | HP1 | Giao tiếp bất đồng bộ & Event-Driven | YouTube | Thiết kế hệ thống chịu tải cao với Apache Kafka | 0 | `HP1_01_event-driven-apache-kafka.txt` |
 | 47 | `JAV-L4-01` | HP1 | Giao tiếp bất đồng bộ & Event-Driven | MD | Áp dụng Saga Pattern và Outbox Pattern cho Distributed Transaction | 0 | `HP1_02_saga-outbox-distributed-transaction.md` |
 | 48 | `JAV-L4-01` | HP2 | Resilience & Observability hệ thống phân tán | PDF | Tài liệu chuẩn về Circuit Breaker & Distributed Tracing (OpenTelemetry) | 0 | `HP2_01_circuit-breaker-opentelemetry.pdf` |
 | 49 | `JAV-L4-01` | HP2 | Resilience & Observability hệ thống phân tán | Quiz | Quiz cuối khóa: Kiến trúc Microservices | 10 | `HP2_quiz_JAV-L4-01.xlsx` |
@@ -327,25 +308,25 @@ Thư mục gốc: `backend/prisma/content-bank/03-react/<MA-KHOA-HOC>/`
 
 | STT Excel | Mã khóa | HP | Tên học phần | Định dạng | Tên bài giảng / Quiz | Số câu | Tên tệp bàn giao chuẩn |
 |---:|---|---|---|:-:|---|---:|---|
-| 50 | `REA-L1-01` | HP1 | JSX, Components & Props | YouTube | Cách React hoạt động với Virtual DOM và luồng dữ liệu một chiều | 0 | `HP1_01_virtual-dom-unidirectional-flow.video.md` |
+| 50 | `REA-L1-01` | HP1 | JSX, Components & Props | YouTube | Cách React hoạt động với Virtual DOM và luồng dữ liệu một chiều | 0 | `HP1_01_virtual-dom-unidirectional-flow.txt` |
 | 51 | `REA-L1-01` | HP1 | JSX, Components & Props | MD | Hướng dẫn khởi tạo dự án chuẩn công ty với Vite + React | 0 | `HP1_02_khoi-tao-du-an-vite-react.md` |
 | 52 | `REA-L1-01` | HP2 | State, Event Handling & Form cơ bản | PDF | Cheatsheet quản lý State, Synthetic Events và Controlled Components | 0 | `HP2_01_cheatsheet-state-events-form.pdf` |
 | 53 | `REA-L1-01` | HP2 | State, Event Handling & Form cơ bản | Quiz | Quiz cuối khóa: React Fundamentals | 10 | `HP2_quiz_REA-L1-01.xlsx` |
-| 54 | `REA-L2-01` | HP1 | Làm chủ React Hooks & Custom Hooks | YouTube | Những lỗi thường gặp với useEffect và tư duy tách Custom Hook | 0 | `HP1_01_useeffect-pitfalls-custom-hooks.video.md` |
+| 54 | `REA-L2-01` | HP1 | Làm chủ React Hooks & Custom Hooks | YouTube | Những lỗi thường gặp với useEffect và tư duy tách Custom Hook | 0 | `HP1_01_useeffect-pitfalls-custom-hooks.txt` |
 | 55 | `REA-L2-01` | HP1 | Làm chủ React Hooks & Custom Hooks | MD | Mẫu Custom Hook gọi API tái sử dụng kèm trạng thái Loading/Error | 0 | `HP1_02_custom-hook-api-loading-error.md` |
 | 56 | `REA-L2-01` | HP1 | Làm chủ React Hooks & Custom Hooks | Quiz | Quiz Học phần 1: React Hooks | 5 | `HP1_quiz_REA-L2-01.xlsx` |
 | 57 | `REA-L2-01` | HP2 | React Router & Tích hợp API bằng Axios | PDF | Tài liệu chuẩn hóa Axios Interceptors, Protected Routes & Refresh Token | 0 | `HP2_01_axios-interceptors-protected-routes.pdf` |
 | 58 | `REA-L2-01` | HP2 | React Router & Tích hợp API bằng Axios | Quiz | Quiz Học phần 2: Routing & API | 5 | `HP2_quiz_REA-L2-01.xlsx` |
 | 59 | `REA-L2-02` | HP1 | TypeScript cho React Developer | MD | Generic Types, Utility Types và Typing cho Props/Events/API Response | 0 | `HP1_01_typescript-generics-utility-react.md` |
-| 60 | `REA-L2-02` | HP2 | Quản lý State phức tạp & Frontend Testing | YouTube | Phân biệt Server State (TanStack Query) và Client State (Redux Toolkit/Zustand) | 0 | `HP2_01_server-state-vs-client-state.video.md` |
+| 60 | `REA-L2-02` | HP2 | Quản lý State phức tạp & Frontend Testing | YouTube | Phân biệt Server State (TanStack Query) và Client State (Redux Toolkit/Zustand) | 0 | `HP2_01_server-state-vs-client-state.txt` |
 | 61 | `REA-L2-02` | HP2 | Quản lý State phức tạp & Frontend Testing | PDF | Kiến trúc tổ chức State & hướng dẫn test component với React Testing Library | 0 | `HP2_02_state-architecture-rtl-testing.pdf` |
 | 62 | `REA-L2-02` | HP2 | Quản lý State phức tạp & Frontend Testing | Quiz | Quiz cuối khóa: TypeScript, State & Testing | 10 | `HP2_quiz_REA-L2-02.xlsx` |
-| 63 | `REA-L3-01` | HP1 | Rendering Optimization & Profiling | YouTube | Profiling với React DevTools và cơ chế Reconciliation | 0 | `HP1_01_react-devtools-reconciliation.video.md` |
+| 63 | `REA-L3-01` | HP1 | Rendering Optimization & Profiling | YouTube | Profiling với React DevTools và cơ chế Reconciliation | 0 | `HP1_01_react-devtools-reconciliation.txt` |
 | 64 | `REA-L3-01` | HP1 | Rendering Optimization & Profiling | MD | Khi nào nên và không nên dùng useMemo, useCallback, React.memo | 0 | `HP1_02_usememo-usecallback-react-memo.md` |
 | 65 | `REA-L3-01` | HP2 | Bundle Size, Caching & Core Web Vitals | PDF | Kỹ thuật Code Splitting, Lazy Loading & tối ưu chỉ số LCP, INP, CLS | 0 | `HP2_01_code-splitting-core-web-vitals.pdf` |
 | 66 | `REA-L3-01` | HP2 | Bundle Size, Caching & Core Web Vitals | Quiz | Quiz cuối khóa: React Performance | 10 | `HP2_quiz_REA-L3-01.xlsx` |
 | 67 | `REA-L4-01` | HP1 | Monorepo & Design System dùng chung | MD | Xây dựng thư viện UI nội bộ và quản lý đa dự án với Turborepo/Nx | 0 | `HP1_01_monorepo-design-system-turborepo.md` |
-| 68 | `REA-L4-01` | HP2 | Micro-frontends & Bảo mật Frontend | YouTube | Module Federation và bài toán chia nhỏ team Frontend độc lập | 0 | `HP2_01_module-federation-microfrontends.video.md` |
+| 68 | `REA-L4-01` | HP2 | Micro-frontends & Bảo mật Frontend | YouTube | Module Federation và bài toán chia nhỏ team Frontend độc lập | 0 | `HP2_01_module-federation-microfrontends.txt` |
 | 69 | `REA-L4-01` | HP2 | Micro-frontends & Bảo mật Frontend | PDF | Checklist phòng chống XSS, CSRF, CSP và kiểm soát bảo mật Dependency | 0 | `HP2_02_frontend-security-xss-csrf-csp.pdf` |
 | 70 | `REA-L4-01` | HP2 | Micro-frontends & Bảo mật Frontend | Quiz | Quiz cuối khóa: Kiến trúc Frontend quy mô lớn | 10 | `HP2_quiz_REA-L4-01.xlsx` |
 
@@ -357,19 +338,19 @@ Thư mục gốc: `backend/prisma/content-bank/04-cloud/<MA-KHOA-HOC>/`
 
 | STT Excel | Mã khóa | HP | Tên học phần | Định dạng | Tên bài giảng / Quiz | Số câu | Tên tệp bàn giao chuẩn |
 |---:|---|---|---|:-:|---|---:|---|
-| 71 | `CLD-L1-01` | HP1 | Tổng quan Điện toán đám mây | YouTube | Phân biệt IaaS, PaaS, SaaS và mô hình Shared Responsibility | 0 | `HP1_01_iaas-paas-saas-shared-responsibility.video.md` |
+| 71 | `CLD-L1-01` | HP1 | Tổng quan Điện toán đám mây | YouTube | Phân biệt IaaS, PaaS, SaaS và mô hình Shared Responsibility | 0 | `HP1_01_iaas-paas-saas-shared-responsibility.txt` |
 | 72 | `CLD-L1-01` | HP1 | Tổng quan Điện toán đám mây | PDF | Bản đồ các dịch vụ Cloud và môi trường (Dev/Staging/Prod) công ty đang dùng | 0 | `HP1_02_ban-do-cloud-dev-staging-prod.pdf` |
 | 73 | `CLD-L1-01` | HP2 | Lệnh Linux thiết yếu cho Developer | MD | 20 lệnh Terminal bắt buộc (ls, grep, chmod, ssh, tail, journalctl, curl...) | 0 | `HP2_01_20-lenh-linux-thiet-yeu.md` |
 | 74 | `CLD-L1-01` | HP2 | Lệnh Linux thiết yếu cho Developer | Quiz | Quiz cuối khóa: Cloud & Linux cơ bản | 10 | `HP2_quiz_CLD-L1-01.xlsx` |
-| 75 | `CLD-L2-01` | HP1 | Container & Multi-stage Dockerfile | YouTube | Docker vs. Virtual Machine và cơ chế tối ưu Layer Caching | 0 | `HP1_01_docker-vs-vm-layer-caching.video.md` |
+| 75 | `CLD-L2-01` | HP1 | Container & Multi-stage Dockerfile | YouTube | Docker vs. Virtual Machine và cơ chế tối ưu Layer Caching | 0 | `HP1_01_docker-vs-vm-layer-caching.txt` |
 | 76 | `CLD-L2-01` | HP1 | Container & Multi-stage Dockerfile | MD | Viết Multi-stage Dockerfile chuẩn cho ứng dụng Java và React | 0 | `HP1_02_multi-stage-dockerfile-java-react.md` |
 | 77 | `CLD-L2-01` | HP2 | Docker Compose & Pipeline CI/CD cơ bản | PDF | Mẫu cấu hình GitHub Actions / GitLab CI tự động build, test & deploy môi trường Dev | 0 | `HP2_01_cicd-github-actions-gitlab-ci.pdf` |
 | 78 | `CLD-L2-01` | HP2 | Docker Compose & Pipeline CI/CD cơ bản | Quiz | Quiz cuối khóa: Docker & CI/CD cơ bản | 10 | `HP2_quiz_CLD-L2-01.xlsx` |
-| 79 | `CLD-L2-02` | HP1 | Compute, Storage & Networking trên Cloud | YouTube | Tổng quan VPC, Public/Private Subnet, Security Group và Load Balancer | 0 | `HP1_01_vpc-subnet-sg-load-balancer.video.md` |
+| 79 | `CLD-L2-02` | HP1 | Compute, Storage & Networking trên Cloud | YouTube | Tổng quan VPC, Public/Private Subnet, Security Group và Load Balancer | 0 | `HP1_01_vpc-subnet-sg-load-balancer.txt` |
 | 80 | `CLD-L2-02` | HP1 | Compute, Storage & Networking trên Cloud | PDF | Hướng dẫn lưu trữ và phân quyền file an toàn trên S3 / Cloud Storage | 0 | `HP1_02_s3-cloud-storage-phan-quyen.pdf` |
 | 81 | `CLD-L2-02` | HP2 | Managed Database & Centralized Logging | MD | Tra cứu log, lọc lỗi và theo dõi sự cố trên CloudWatch / Cloud Logging | 0 | `HP2_01_cloudwatch-cloud-logging-debug.md` |
 | 82 | `CLD-L2-02` | HP2 | Managed Database & Centralized Logging | Quiz | Quiz cuối khóa: Dịch vụ cốt lõi AWS/GCP | 10 | `HP2_quiz_CLD-L2-02.xlsx` |
-| 83 | `CLD-L3-01` | HP1 | Triển khai & Vận hành Kubernetes (K8s) | YouTube | Kiến trúc K8s: Pod, Deployment, Service, Ingress và ConfigMap/Secret | 0 | `HP1_01_kien-truc-k8s-co-ban.video.md` |
+| 83 | `CLD-L3-01` | HP1 | Triển khai & Vận hành Kubernetes (K8s) | YouTube | Kiến trúc K8s: Pod, Deployment, Service, Ingress và ConfigMap/Secret | 0 | `HP1_01_kien-truc-k8s-co-ban.txt` |
 | 84 | `CLD-L3-01` | HP1 | Triển khai & Vận hành Kubernetes (K8s) | MD | Cấu hình Autoscaling (HPA), Resource Limits và Liveness/Readiness Probes | 0 | `HP1_02_k8s-hpa-limits-probes.md` |
 | 85 | `CLD-L3-01` | HP1 | Triển khai & Vận hành Kubernetes (K8s) | Quiz | Quiz Học phần 1: Kubernetes | 5 | `HP1_quiz_CLD-L3-01.xlsx` |
 | 86 | `CLD-L3-01` | HP2 | Infrastructure as Code với Terraform | PDF | Cấu trúc Terraform Modules, quản lý Remote State và quy trình Plan/Apply | 0 | `HP2_01_terraform-modules-remote-state.pdf` |
@@ -377,7 +358,7 @@ Thư mục gốc: `backend/prisma/content-bank/04-cloud/<MA-KHOA-HOC>/`
 | 88 | `CLD-L4-01` | HP1 | High Availability & Disaster Recovery | PDF | Chiến lược Multi-AZ/Multi-Region, Backup tự động và RTO/RPO | 0 | `HP1_01_ha-dr-multi-az-rto-rpo.pdf` |
 | 89 | `CLD-L4-01` | HP1 | High Availability & Disaster Recovery | Quiz | Quiz Học phần 1: Cloud Architecture & DR | 5 | `HP1_quiz_CLD-L4-01.xlsx` |
 | 90 | `CLD-L4-01` | HP2 | Bảo mật IAM/Zero Trust & FinOps | MD | Áp dụng nguyên tắc Least Privilege trong IAM, KMS và Secret Management | 0 | `HP2_01_iam-least-privilege-kms-secrets.md` |
-| 91 | `CLD-L4-01` | HP2 | Bảo mật IAM/Zero Trust & FinOps | YouTube | Kiểm soát hóa đơn Cloud, tối ưu Reserved/Spot Instances & cảnh báo ngân sách | 0 | `HP2_02_finops-reserved-spot-budget.video.md` |
+| 91 | `CLD-L4-01` | HP2 | Bảo mật IAM/Zero Trust & FinOps | YouTube | Kiểm soát hóa đơn Cloud, tối ưu Reserved/Spot Instances & cảnh báo ngân sách | 0 | `HP2_02_finops-reserved-spot-budget.txt` |
 | 92 | `CLD-L4-01` | HP2 | Bảo mật IAM/Zero Trust & FinOps | Quiz | Quiz Học phần 2: Cloud Security & FinOps | 5 | `HP2_quiz_CLD-L4-01.xlsx` |
 
 ---
@@ -395,7 +376,7 @@ backend/prisma/content-bank/
 │   └── mau-nhap-cau-hoi-quiz.xlsx    # Tệp mẫu tải từ GET /api/v1/quizzes/questions-template
 ├── 01-onboarding/                    # Đức Huy (SV01)
 │   ├── ONB-L1-01/
-│   │   ├── HP1_01_chao-mung-he-sinh-thai.video.md
+│   │   ├── HP1_01_chao-mung-he-sinh-thai.txt
 │   │   ├── HP1_02_so-tay-nhan-vien-so-do-to-chuc.pdf
 │   │   ├── HP2_01_noi-quy-lao-dong-bao-mat-isms.md
 │   │   └── HP2_quiz_ONB-L1-01.xlsx
@@ -421,10 +402,10 @@ backend/prisma/content-bank/
 1. **Cơ chế nạp khuyến nghị (Seed/Importer Script đọc trực tiếp `backend/prisma/content-bank/`):**
    - Nâng cấp `backend/prisma/seed.ts` (hoặc tạo script `backend/prisma/seed-real-content.ts` được gọi trong `seed.ts`) đọc `backend/prisma/content-bank/00-master-metadata/LMS_Content_Master.xlsx` và 4 thư mục mảng:
      - **20 `Course` & 40 `Module`:** Tạo mới với `isPublished = true`. Phân bổ quyền sở hữu theo chốt `OQ-03`: **16–18 khóa cho `TR001` (`trainer@novatech.com`)** và **2–4 khóa cho `TR002` (`trainer2@novatech.com`)** để demo luôn cơ chế phân quyền RBAC giữa các Trainer (Trainer không sửa/xem nháp khóa của Trainer khác).
-     - **21 bài `VIDEO`:** Đọc `youtubeUrl` và `durationMinutes` từ frontmatter của file `.video.md` (lưu `contentUrl`), đọc phần thân Markdown sau frontmatter lưu vào `contentText` (phục vụ hiển thị & AI RAG).
+     - **21 bài `VIDEO`:** Đọc trực tiếp 1 dòng URL YouTube (`.trim()`) từ tệp `.txt` lưu vào `contentUrl` (`contentText = null`), lấy `durationMinutes` từ `LMS_Content_Master.xlsx`.
      - **23 bài `MARKDOWN`:** Đọc nội dung UTF-8 của file `.md` lưu vào `contentText`, gán `contentUrl = /api/v1/lessons/<lessonId>`.
      - **20 bài `PDF` (Chống phình ổ đĩa khi re-seed):** Copy file `.pdf` từ `backend/prisma/content-bank/` vào `UPLOAD_DIR` (`./backend/uploads/`) dùng **tên cố định theo mã bài hoặc theo checksum** (VD: `seed-<courseCode>-<slug>.pdf` hoặc `<sha256>.pdf`) thay vì sinh `randomUUID()` mới mỗi lần seed — đảm bảo re-seed nhiều lần sẽ ghi đè idempotent, **không tạo file rác làm phình ổ đĩa Azure VM**; đồng thời ghi đủ bản ghi vào bảng `files` (`SHA-256 checksum`, `sizeBytes`) và gắn `Lesson.fileId = file.id`, `Lesson.contentUrl = /api/v1/files/<file.id>`.
-     - **28 `Quiz` & 200 `Question`:** Đọc 28 file `.xlsx` bằng `exceljs` dùng chung parser của `QuizService.importQuestionsFromExcel`, tạo `Quiz` (`passingScore = 70`, `maxAttempts = 3`, `timeLimitMin = 10/15`, `isPublished = true`) và `Question` (có `explanation`, kế thừa `Course.skillName`, ánh xạ `relatedLessonId` nếu có cột `Bài học liên quan`).
+     - **28 `Quiz` & 200 `Question`:** Đọc 28 file `.xlsx` bằng `exceljs` dùng chung parser của `QuizService.importQuestionsFromExcel`, tạo `Quiz` (`passingScore = 70`, `maxAttempts = 3`, `timeLimitMin = 10/15`, `isPublished = true`) và `Question` (có `explanation`, tự kế thừa `Course.skillName`; BR-03 dùng cơ chế fallback bài học của học phần đã chốt ở `DEC-QUIZ-04`).
      - **13 `LearningPath` & `PathCourse`:** Tạo đúng mã chữ thường `lp-int-01`..`lp-led-02`, đặt `isMandatory = true` cho 5 lộ trình mặc định của 5 cấp bậc (`lp-int-01`, `lp-frs-01`, `lp-jun-01`, `lp-sen-01`, `lp-led-01`) trước các lộ trình còn lại.
 2. **Bảo toàn dữ liệu Demo 100 Users, Dashboard & CI/E2E Tests (Lưu ý đỏ CI từ DevOps/QA):**
    - Giữ nguyên **100 tài khoản** (`admin@novatech.com`, `hr@novatech.com`, `trainer@novatech.com`, `fresher.java@novatech.com`, `huan.nguyen@novatech.com`...).
@@ -436,7 +417,8 @@ backend/prisma/content-bank/
    - **Giải pháp bắt buộc:**
      - **Cách 1 (Khuyến nghị):** Bổ sung `delay` nhẹ (VD: `1.5–2 giây` giữa các bài hoặc retry backoff khi gặp `429`) trong `RagIngestionService.rebuildAllLessons`.
      - **Cách 2 (Vận hành ngay không cần sửa code):** Gọi `POST /api/v1/ai/index/rebuild` **theo từng `courseId`** (endpoint đã hỗ trợ sẵn `{ "courseId": "<id>" }`) chia thành từng đợt 4–5 khóa cách nhau 1 phút.
-   - Kiểm tra log trả về cho từng đợt: `errors.length === 0` và `skippedEmptyLessons === 0`.
+   - Gọi `POST /api/v1/ai/index/rebuild` theo từng `courseId` (hoặc thêm delay nhẹ) để lập chỉ mục toàn bộ **23 file MD + 20 file PDF** (phủ đủ 20/20 khóa học) vào bảng `document_chunks` (`pgvector 768` chiều).
+   - Lưu ý: 21 bài `VIDEO` lưu bằng file `.txt` (`contentText = null`) sẽ được `RagIngestionService` tự động bỏ qua an toàn (`skippedEmptyLessons = 21`, `errors.length === 0`), còn 43 bài đọc MD/PDF được index đầy đủ cho AI Tutor.
 4. **Kiểm chứng chức năng Import Excel trên UI trực tiếp khi Demo:**
    - Giữ sẵn 1 file Quiz `.xlsx` (ví dụ `HP2_quiz_ONB-L1-01.xlsx`) trong máy Demo để trình diễn tính năng `Tải mẫu Excel` → `Nhập câu hỏi từ Excel` trực tiếp trên màn hình Course Builder cho Hội đồng xem.
 
@@ -462,7 +444,7 @@ Trước khi cả nhóm nhân bản đồng loạt cho 19 khóa còn lại, **Qu
 | # | Tiêu chí kiểm chứng End-to-End | Cách kiểm tra thực tế | Kết quả kỳ vọng (PASS) |
 |---:|---|---|---|
 | **1** | **Script đọc file có nhận đúng không?** | Chạy script đọc `00-master-metadata/LMS_Content_Master.xlsx` và thư mục `01-onboarding/ONB-L1-01/` | Tạo đủ 1 Course `ONB-L1-01`, 2 Modules (`HP1`, `HP2`), 3 Lessons (`VIDEO`, `PDF`, `MARKDOWN`), 1 Quiz (`10` câu), re-seed lần 2 không sinh file PDF trùng trong `uploads/` |
-| **2** | **Video YouTube có phát được trên web không?** | Mở bài `HP1_01` trên UI Phòng học (`/courses/:id`) | Trình phát YouTube `iframe` tải & phát được bình thường (không báo lỗi "Video unavailable / Embed disabled"), hiển thị kèm phần tóm tắt Markdown phía dưới |
+| **2** | **Video YouTube có phát được trên web không?** | Mở bài `HP1_01` trên UI Phòng học (`/courses/:id`) | Trình phát YouTube `iframe` tải & phát được bình thường từ file `.txt` (không báo lỗi "Video unavailable / Embed disabled") |
 | **3** | **File PDF mở lên có nét và AI Tutor có đọc được chữ không?** | Mở bài `HP1_02` trong PDF viewer + chạy `POST /api/v1/ai/index/rebuild` (cho riêng `ONB-L1-01`) + hỏi AI Tutor về *giá trị cốt lõi / sơ đồ tổ chức NovaTech* | PDF hiển thị sắc nét, không lỗi font tiếng Việt, bôi đen copy chữ chuẩn; AI Tutor trả lời chính xác và trích dẫn đúng nguồn bài PDF (`skippedEmptyLessons = 0`) |
 | **4** | **File `.md` hiển thị có đẹp không?** | Mở bài `HP2_01` trên UI Phòng học (Desktop + Mobile) | Heading `#/##/###`, bảng GFM, khối lưu ý blockquote, danh sách checklist `- [ ]` render rõ ràng, không lộ mã HTML thô hay lỗi vỡ khung |
 | **5** | **File Excel Quiz nạp vào có bị lỗi cột/font không?** | Nạp `HP2_quiz_ONB-L1-01.xlsx` qua Script hoặc trực tiếp qua UI `Import Excel` (`POST /api/v1/quizzes/:id/questions/import-excel`) | Nạp thành công **10/10 câu hỏi**, `0` lỗi dòng, tiếng Việt không lỗi font, đọc đủ cột `Đáp án đúng (*)` và `Giải thích`, làm bài & chấm điểm hoạt động đúng BR-01/BR-03 |
@@ -482,7 +464,7 @@ Mỗi thành viên **bắt buộc tự tick đạt 100%** các mục sau trướ
 ### B. Kiểm tra Video YouTube (21 bài)
 - [ ] Link thuộc đúng 1 trong 3 định dạng `youtube.com/watch?v=...`, `youtu.be/...` hoặc `youtube.com/embed/...` (không dùng Shorts/Playlist).
 - [ ] Đã mở thử link ẩn danh: video còn sống, không Private, **cho phép nhúng (Embed)** (test nhanh bằng cách mở link `https://www.youtube.com/embed/<VIDEO_ID>` trên trình duyệt — nếu phát được là ĐẠT!).
-- [ ] Có file `.video.md` tóm tắt `150–300` từ đi kèm để AI Tutor RAG đọc được.
+- [ ] Tệp `.txt` chỉ chứa **duy nhất 1 dòng đường dẫn YouTube hợp lệ**, không có khoảng trắng/ký tự thừa hay nội dung khác.
 
 ### C. Kiểm tra bài đọc Markdown (23 file)
 - [ ] File mã hóa UTF-8, mở xem trước tiếng Việt không lỗi font.
