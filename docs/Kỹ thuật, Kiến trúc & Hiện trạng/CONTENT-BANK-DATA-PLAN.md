@@ -7,7 +7,7 @@
 | **Dự án** | Corporate LMS — NovaTech Solutions (`DT02`) |
 | **Mục tiêu tài liệu** | Chuẩn hóa quy cách kỹ thuật, cấu trúc bàn giao và phân chia kế hoạch sản xuất **bộ dữ liệu khóa học thật** (`.md`, `.pdf`, link YouTube, Quiz `.xlsx`, lộ trình) để Backend nạp vào hệ thống phục vụ Demo hoàn chỉnh |
 | **Căn cứ đối chiếu** | Khung đào tạo Excel (`Tong_Quan`, `Khung_Khoa_Hoc`, `Chi_Tiet_Hoc_Phan`, `Sap_Xep_Lo_Trinh`), mã nguồn Backend (`schema.prisma`, `courses`, `modules`, `lessons`, `files`, `quiz`, `learning-paths`, `hrm`, `competency`, `ai/rag-ingestion`), Frontend (`courses/[id]`, `lib/formatters.ts`) và kế hoạch nhân sự dự án (`VaiTro&Roadmap.docx`, `tuan8.docx`) |
-| **Phiên bản / Ngày lập** | `v1.3` — `25/12/2026` *(Đã cập nhật Data Contract theo phản hồi trực tiếp của Backend Quang Hưng: Video lưu duy nhất 1 link YouTube trong file `.txt`; xóa cột thừa `Bài học liên quan` khỏi file mẫu Quiz Excel)* |
+| **Phiên bản / Ngày lập** | `v1.5` — `25/12/2026` *(Gộp toàn bộ về **1 thư mục duy nhất `backend/prisma/content-bank/`** — sẵn 4 khóa `READY_TEST` đại diện đúng **4 kỹ năng duy nhất** `Onboarding`, `Java Backend`, `React Frontend`, `Cloud & DevOps` cho Quang Hưng test ngay, không còn thư mục trùng lặp)* |
 | **Người điều phối** | Đức Huy (`SV01` — BA / Full-stack Lead) |
 | **Đầu mối tiếp nhận dữ liệu** | Quang Hưng (`SV02` — Backend Developer) |
 
@@ -17,6 +17,16 @@
 - **Đã xác nhận**: Khớp trực tiếp với file khung Excel đầu vào của nhóm.
 - **Giả định (Assumption)**: Đề xuất quy chuẩn nội bộ cần cả nhóm thống nhất nhanh tại buổi Kick-off.
 - **Cần xác nhận (`TBC`)**: Điểm mở cần BA + Backend chốt trước khi sản xuất hàng loạt (tổng hợp tại Mục 9).
+
+### Quyết định Kiến trúc Khởi tạo Dữ liệu (ADR — Full-stack Lead chốt `25/12/2026`)
+
+1. **Không tự động seed các khóa học / lộ trình mẫu giả lập cũ:** `backend/prisma/seed.ts` **KHÔNG** tự động tạo 20 khóa gốc giả lập (`INTERN_GIT_01..LEAD_MGMT_04`), **KHÔNG** gọi `seedAdvancedQuestions` chèn câu hỏi ngoài đề, và **KHÔNG** tạo thêm kỹ năng ngoài phạm vi (như `Giao tiếp & Làm việc nhóm`).
+2. **Tách rạch ròi 2 lớp khởi tạo:**
+   - **Lớp 1 — Base Seed (bắt buộc):** Chỉ khởi tạo `4 Roles` (`EMPLOYEE`, `TRAINER`, `HR`, `ADMIN`) và `100 Users` mẫu (`admin@novatech.com`, `hr@novatech.com`, `trainer@novatech.com`, `trainer2@novatech.com`, `fresher.java@novatech.com`, ...).
+   - **Lớp 2 — Content Bank Ingestion (1 thư mục duy nhất `backend/prisma/content-bank/`):** Toàn bộ khóa học, học phần, bài giảng, Quiz và lộ trình chỉ được nạp từ `backend/prisma/content-bank/` thông qua `00-master-metadata/LMS_Content_Master.xlsx`:
+     - **Giai đoạn Test Backend (`Quang Hưng`):** Lọc nạp đúng **4 khóa `status = READY_TEST`** (`ONB-L1-01`, `JAV-L1-01`, `REA-L1-01`, `CLD-L1-01` — đại diện đủ 4 kỹ năng, 2 kiểu Quiz, 2 Trainer `TR001`/`TR002`, 40 câu hỏi).
+     - **Giai đoạn Chính thức (Demo/Staging):** Chạy lại cùng 1 script để nạp trọn bộ `20 khóa / 40 HP / 92 mục / 200 câu / 13 lộ trình` sau khi nhóm hoàn tất 16 khóa `TODO`.
+3. **Chuẩn hóa Ma trận Năng lực về ĐÚNG 4 KỸ NĂNG DUY NHẤT:** Mọi khóa học chỉ được gán `Course.skillName` thuộc đúng 1 trong 4 nhãn chuẩn: **`Onboarding`**, **`Java Backend`**, **`React Frontend`**, **`Cloud & DevOps`**.
 
 ### Bối cảnh & Yêu cầu từ Backend
 
@@ -38,17 +48,15 @@ Hiện tại trong `backend/prisma/seed.ts` (**Đã triển khai**), toàn bộ 
 
 Bám sát cơ cấu 5 thành viên dự án (**Đã xác nhận** từ `VaiTro&Roadmap.docx` & `tuan8.docx`), **Quang Hưng (Backend)** tập trung làm đầu mối kỹ thuật tiếp nhận & nạp dữ liệu, còn **4 thành viên còn lại** chia đúng theo **4 mảng đào tạo độc lập** khớp trực tiếp với thế mạnh chuyên môn của từng người. Khối lượng giữa 4 gói rất cân bằng (**5 khóa học, 50 câu Quiz, 21–25 mục/người**).
 
-### 2.1 Bảng phân bổ 4 gói sản xuất nội dung & vai trò kỹ thuật (**Đã chốt nhân sự 4/4 gói**)
+### 2.1 Phân công công việc chi tiết theo 5 Role dự án (**Đã chốt `25/12/2026`**)
 
-| Gói / Vai trò | Thành viên phụ trách | Trạng thái nhận gói | Phạm vi phụ trách chính | Khối lượng chi tiết | Vai trò chéo / Hỗ trợ chung |
-|---|---|:---:|---|---|---|
-| **Gói 1 — Mảng Onboarding** | **Đức Huy (`SV01`)** *(BA / Full-stack Lead)* | **Đã chốt** *(Đã xong Pilot `ONB-L1-01`)* | 5 khóa `ONB-L1-01` → `ONB-L4-01` (Văn hóa, ISMS, Công cụ nội bộ, Agile/GitFlow, Clean Code/RFC, Tech Leadership) | **24 mục:** 6 YouTube, 6 MD, 5 PDF, **7 Quiz (50 câu)** | Điều phối tổng, quản lý `LMS_Content_Master.xlsx`, Review chéo mảng **Java** |
-| **Gói 2 — Mảng Java** | **Ngọc Trâm (`SV04`)** *(Assessment / Quiz Dev)* | **Đã chốt** | 5 khóa `JAV-L1-01` → `JAV-L4-01` (Java 17+, SQL/JPA/REST, Spring Security/JWT/Test, Concurrency/JVM, Microservices) | **25 mục:** 5 YouTube, 7 MD, 5 PDF, **8 Quiz (50 câu)** | Quét chuẩn định dạng **28 file Excel Quiz** trước bàn giao, Review chéo mảng **Onboarding** |
-| **Gói 3 — Mảng React** | **Thanh Trọng (`SV03`)** *(Frontend Developer)* | **Đã chốt** | 5 khóa `REA-L1-01` → `REA-L4-01` (React Core, Hooks/Routing/Axios, TypeScript/State/Testing, Performance/CWV, Large-scale FE) | **21 mục:** 5 YouTube, 5 MD, 5 PDF, **6 Quiz (50 câu)** | Kiểm thử hiển thị thực tế YouTube/MD/PDF trên UI Phòng học, Review chéo mảng **Cloud** |
-| **Gói 4 — Mảng Cloud** | **Minh Tân (`SV05`)** *(DevOps / QA / Integration)* | **Đã chốt** | 5 khóa `CLD-L1-01` → `CLD-L4-01` (Cloud/Linux, Docker/CI-CD, AWS/GCP Core, K8s/Terraform, HA/DR/IAM/FinOps) | **22 mục:** 5 YouTube, 5 MD, 5 PDF, **7 Quiz (50 câu)** | Chạy QA kiểm định file & verify sau khi nạp lên Staging Azure VM, Review chéo mảng **React** |
-| **Đầu mối Nạp hệ thống (Ingestion)** | **Quang Hưng (`SV02`)** *(Backend Developer)* | **Đầu mối BE** | Chốt Data Contract, viết Script nạp tự động từ `backend/prisma/content-bank/`, upload PDF storage, chạy RAG vector index, cập nhật seed tiến độ Demo | Nạp **20 khóa, 40 HP, 64 bài, 28 Quiz (200 câu), 13 lộ trình** | Không soạn nội dung bài giảng; nạp thử Pilot `ONB-L1-01` End-to-End trước khi nạp 19 khóa còn lại |
-
-> **Xác nhận phân công (`24/12/2026`):** Cả 4 thành viên làm nội dung (**Đức Huy**, **Ngọc Trâm**, **Thanh Trọng**, **Minh Tân**) đã chính thức chốt đúng 4 mảng như bảng trên. Khung thư mục `backend/prisma/content-bank/` và toàn bộ 4 tệp dữ liệu thật của khóa Pilot **`ONB-L1-01`** đã được tạo sẵn trong repository để Quang Hưng chạy kiểm chứng End-to-End ngay.
+| Role & Thành viên | Nhiệm vụ kỹ thuật (Code / Hệ thống) | Nhiệm vụ nội dung Content Bank | Định nghĩa Hoàn thành (DoD) |
+|---|---|---|---|
+| **Full-stack Lead / BA**<br>**Đức Huy (`SV01`)** | - Chốt ADR khởi tạo dữ liệu & chuẩn **4 kỹ năng duy nhất**.<br>- Bàn giao sẵn **4 khóa `READY_TEST`** trong `backend/prisma/content-bank/` cho BE test ngay.<br>- Review PR của BE/FE/Content, kiểm soát không phát sinh khóa ngoài đề. | **Gói 1 — `Onboarding`** (`ONB-L1-01` → `L4-01`): **24 mục** (6 `.txt`, 6 `.md`, 5 `.pdf`, 7 Quiz / 50 câu) + Review chéo `Java Backend`. | - 4 khóa `READY_TEST` verified 100% sẵn sàng cho BE test.<br>- 5/5 khóa `Onboarding` đạt Checklist QA.<br>- Mọi PR gộp vào `develop` sạch, CI xanh. |
+| **Backend Developer**<br>**Quang Hưng (`SV02`)** | - **Gỡ bỏ auto-seed 20 khóa mẫu gốc cũ** & gỡ `seedAdvancedQuestions` khỏi `seed.ts`; giữ lại Base Seed (`4 Roles` + `100 Users`).<br>- Viết Importer/Seed đọc `backend/prisma/content-bank/00-master-metadata/LMS_Content_Master.xlsx` (hỗ trợ lọc `status = READY_TEST` khi test 4 kỹ năng, và nạp trọn 20 khóa khi đủ file).<br>- Đảm bảo `CompetencyService` tổng hợp đúng **4 kỹ năng duy nhất**.<br>- Copy PDF bằng tên cố định/checksum vào `uploads/`; đồng bộ `ONBOARDING_PATH_CODE` + `hrm.service` + E2E; thêm delay/index RAG theo `courseId`. | Không làm content bài giảng. | - Nạp sạch 4 khóa `READY_TEST` trên Local & Staging.<br>- Ma trận Năng lực hiện đúng **4 cột kỹ năng**.<br>- `210` Unit Tests + `19` E2E Tests PASS 100%.<br>- AI Tutor RAG trả lời đúng nguồn PDF/MD trên cả 4 kỹ năng. |
+| **Frontend Developer**<br>**Thanh Trọng (`SV03`)** | - Cập nhật `SUGGESTED_COURSE_SKILLS` tại `frontend/src/app/(portal)/courses/[id]/builder/page.tsx` về đúng **4 kỹ năng duy nhất** (`Onboarding`, `Java Backend`, `React Frontend`, `Cloud & DevOps`).<br>- Kiểm thử hiển thị Video `.txt` (iframe), PDF viewer, Markdown GFM và Ma trận Năng lực 4 cột (Desktop + Mobile). | **Gói 3 — `React Frontend`** (`REA-L1-01` → `L4-01`): **21 mục** (5 `.txt`, 5 `.md`, 5 `.pdf`, 6 Quiz / 50 câu) + Review chéo `Cloud & DevOps`. | - Course Builder gợi ý đúng 4 kỹ năng chuẩn.<br>- 0 lỗi hiển thị trên phòng học & Ma trận Năng lực.<br>- 5/5 khóa `React Frontend` đạt Checklist QA. |
+| **Assessment / Quiz**<br>**Ngọc Trâm (`SV04`)** | - Rà soát chuẩn 9 cột cho toàn bộ **28 file Quiz `.xlsx`** (và 5 file Quiz trong bản Data Test).<br>- Kiểm chứng chấm điểm `BR-01`, gợi ý ôn tập `BR-03` và công thức `bestScore` cộng dồn vào đúng 4 kỹ năng trên Ma trận Năng lực. | **Gói 2 — `Java Backend`** (`JAV-L1-01` → `L4-01`): **25 mục** (5 `.txt`, 7 `.md`, 5 `.pdf`, 8 Quiz / 50 câu) + Review chéo `Onboarding`. | - 28/28 file Quiz `.xlsx` pass `QuizService.importQuestionsFromExcel` (`0` lỗi dòng).<br>- 5/5 khóa `Java Backend` đạt Checklist QA. |
+| **DevOps / QA**<br>**Minh Tân (`SV05`)** | - Xác nhận `backend/Dockerfile` đóng gói đúng `prisma/content-bank*` khi build & CD lên Azure VM.<br>- Verify re-seed nhiều lần không phình đĩa `uploads/`.<br>- Chạy Smoke Test 4 vai trò trên Staging Azure sau khi nạp Data Test & Data chính thức. | **Gói 4 — `Cloud & DevOps`** (`CLD-L1-01` → `L4-01`): **22 mục** (5 `.txt`, 5 `.md`, 5 `.pdf`, 7 Quiz / 50 câu) + Review chéo `React Frontend`. | - Pipeline CI/CD Azure xanh, Staging ổn định.<br>- 5/5 khóa `Cloud & DevOps` đạt Checklist QA. |
 
 ### 2.2 Ma trận RACI quy trình sản xuất & nạp dữ liệu
 
@@ -162,22 +170,16 @@ Hệ thống **đã triển khai sẵn** API tải mẫu (`GET /api/v1/quizzes/q
 
 ## 4. Chuẩn Hóa Metadata 20 Khóa Học, Ma Trận Năng Lực & 13 Lộ Trình
 
-### 4.1 Chuẩn hóa `Course.skillName` cho Ma trận Năng lực (**Đã thống nhất sơ bộ `OQ-01` — Chờ Quang Hưng xác nhận cuối**)
+### 4.1 Chuẩn hóa `Course.skillName` về ĐÚNG 4 KỸ NĂNG DUY NHẤT (**Đã chốt chính thức `OQ-01`**)
 
-Trong `backend/src/competency/competency.service.ts` (**Đã triển khai**), hệ thống gom cột trên bảng **Ma trận Năng lực** theo trường `Course.skillName`. Nếu để 20 khóa mang 20 tên kỹ năng khác nhau, bảng Ma trận Năng lực sẽ có 20 cột rất dàn trải khi Demo.
+Trong `backend/src/competency/competency.service.ts` (**Đã triển khai**), hệ thống gom cột trên bảng **Ma trận Năng lực** theo trường `Course.skillName`. Để bám sát yêu cầu gốc của đề bài và giữ bảng Ma trận Năng lực cực gọn, rõ nét khi Demo & xuất Excel, toàn bộ 20 khóa học chỉ sử dụng **đúng 4 nhãn kỹ năng duy nhất**:
 
-**Đề xuất chuẩn hóa về 8 nhóm kỹ năng cốt lõi (hiển thị cực gọn và trực quan trên Dashboard HR & Xuất Excel):**
-
-| STT | Nhãn `skillName` chuẩn (gán vào `Course.skillName`) | Các khóa học áp dụng | Mảng |
+| STT | Nhãn `skillName` chuẩn duy nhất (`Course.skillName`) | Các khóa học áp dụng (5 khóa/kỹ năng) | Mảng |
 |---:|---|---|---|
-| 1 | `Onboarding & Quy chuẩn NovaTech` | `ONB-L1-01`, `ONB-L1-02` | Onboarding |
-| 2 | `Agile, Clean Code & Leadership` | `ONB-L2-01`, `ONB-L3-01`, `ONB-L4-01` | Onboarding |
-| 3 | `Java Core, SQL & Spring Boot` | `JAV-L1-01`, `JAV-L2-01` | Java |
-| 4 | `Java Security, Performance & Microservices` | `JAV-L2-02`, `JAV-L3-01`, `JAV-L4-01` | Java |
-| 5 | `React & TypeScript Frontend` | `REA-L1-01`, `REA-L2-01`, `REA-L2-02` | React |
-| 6 | `Frontend Performance & Architecture` | `REA-L3-01`, `REA-L4-01` | React |
-| 7 | `Cloud Fundamentals, Docker & CI/CD` | `CLD-L1-01`, `CLD-L2-01`, `CLD-L2-02` | Cloud |
-| 8 | `Kubernetes, IaC & Cloud Architecture` | `CLD-L3-01`, `CLD-L4-01` | Cloud |
+| 1 | **`Onboarding`** | `ONB-L1-01`, `ONB-L1-02`, `ONB-L2-01`, `ONB-L3-01`, `ONB-L4-01` | Onboarding |
+| 2 | **`Java Backend`** | `JAV-L1-01`, `JAV-L2-01`, `JAV-L2-02`, `JAV-L3-01`, `JAV-L4-01` | Java |
+| 3 | **`React Frontend`** | `REA-L1-01`, `REA-L2-01`, `REA-L2-02`, `REA-L3-01`, `REA-L4-01` | React |
+| 4 | **`Cloud & DevOps`** | `CLD-L1-01`, `CLD-L2-01`, `CLD-L2-02`, `CLD-L3-01`, `CLD-L4-01` | Cloud |
 
 ### 4.2 Bảng Metadata chuẩn 20 khóa học
 
@@ -185,26 +187,26 @@ Trong `backend/src/competency/competency.service.ts` (**Đã triển khai**), h�
 
 | STT | Mã khóa (`code`) | Mảng | Cấp | Tên khóa học (`title`) | `skillName` đề xuất | Giờ ước tính (`estimatedHours`) | Vị trí Quiz | Owner |
 |---:|---|---|:-:|---|---|---:|---|---|
-| 1 | `ONB-L1-01` | Onboarding | L1 | Văn hóa, Nội quy & An toàn thông tin (ISMS) | Onboarding & Quy chuẩn NovaTech | 3 | Cuối khóa (10) | Đức Huy |
-| 2 | `ONB-L1-02` | Onboarding | L1 | Công cụ nội bộ & Chuẩn hóa môi trường Dev | Onboarding & Quy chuẩn NovaTech | 4 | Cuối HP (5+5) | Đức Huy |
-| 3 | `ONB-L2-01` | Onboarding | L2 | Quy trình Agile/Scrum, GitFlow & Giao tiếp kỹ thuật | Agile, Clean Code & Leadership | 4 | Cuối HP (5+5) | Đức Huy |
-| 4 | `ONB-L3-01` | Onboarding | L3 | Clean Code, Code Review & Technical Spec | Agile, Clean Code & Leadership | 4 | Cuối khóa (10) | Đức Huy |
-| 5 | `ONB-L4-01` | Onboarding | L4 | Quản trị đội nhóm kỹ thuật, Tech Debt & Tuyển dụng | Agile, Clean Code & Leadership | 5 | Cuối khóa (10) | Đức Huy |
-| 6 | `JAV-L1-01` | Java | L1 | Java Core, OOP & Modern Java (17+) | Java Core, SQL & Spring Boot | 6 | Cuối HP (5+5) | Ngọc Trâm |
-| 7 | `JAV-L2-01` | Java | L2 | SQL, Spring Data JPA & RESTful API | Java Core, SQL & Spring Boot | 8 | Cuối HP (5+5) | Ngọc Trâm |
-| 8 | `JAV-L2-02` | Java | L2 | Spring Security, JWT & Unit Testing | Java Security, Performance & Microservices | 6 | Cuối HP (5+5) | Ngọc Trâm |
-| 9 | `JAV-L3-01` | Java | L3 | Java Concurrency, JVM Tuning & Performance | Java Security, Performance & Microservices | 6 | Cuối khóa (10) | Ngọc Trâm |
-| 10 | `JAV-L4-01` | Java | L4 | Kiến trúc Microservices & Hệ thống phân tán | Java Security, Performance & Microservices | 8 | Cuối khóa (10) | Ngọc Trâm |
-| 11 | `REA-L1-01` | React | L1 | React Fundamentals | React & TypeScript Frontend | 5 | Cuối khóa (10) | Thanh Trọng |
-| 12 | `REA-L2-01` | React | L2 | React Hooks, Routing & Tích hợp API | React & TypeScript Frontend | 6 | Cuối HP (5+5) | Thanh Trọng |
-| 13 | `REA-L2-02` | React | L2 | TypeScript, State Management & Testing | React & TypeScript Frontend | 6 | Cuối khóa (10) | Thanh Trọng |
-| 14 | `REA-L3-01` | React | L3 | Tối ưu hiệu năng React & Core Web Vitals | Frontend Performance & Architecture | 5 | Cuối khóa (10) | Thanh Trọng |
-| 15 | `REA-L4-01` | React | L4 | Kiến trúc Frontend quy mô lớn | Frontend Performance & Architecture | 6 | Cuối khóa (10) | Thanh Trọng |
-| 16 | `CLD-L1-01` | Cloud | L1 | Nhập môn Cloud Computing & Linux cơ bản | Cloud Fundamentals, Docker & CI/CD | 5 | Cuối khóa (10) | Minh Tân |
-| 17 | `CLD-L2-01` | Cloud | L2 | Docker hóa ứng dụng & CI/CD cơ bản | Cloud Fundamentals, Docker & CI/CD | 6 | Cuối khóa (10) | Minh Tân |
-| 18 | `CLD-L2-02` | Cloud | L2 | Dịch vụ cốt lõi trên Cloud (AWS/GCP) | Cloud Fundamentals, Docker & CI/CD | 6 | Cuối khóa (10) | Minh Tân |
-| 19 | `CLD-L3-01` | Cloud | L3 | Kubernetes & Infrastructure as Code | Kubernetes, IaC & Cloud Architecture | 8 | Cuối HP (5+5) | Minh Tân |
-| 20 | `CLD-L4-01` | Cloud | L4 | Cloud Architecture, Security & FinOps | Kubernetes, IaC & Cloud Architecture | 8 | Cuối HP (5+5) | Minh Tân |
+| 1 | `ONB-L1-01` | Onboarding | L1 | Văn hóa, Nội quy & An toàn thông tin (ISMS) | Onboarding | 3 | Cuối khóa (10) | Đức Huy |
+| 2 | `ONB-L1-02` | Onboarding | L1 | Công cụ nội bộ & Chuẩn hóa môi trường Dev | Onboarding | 4 | Cuối HP (5+5) | Đức Huy |
+| 3 | `ONB-L2-01` | Onboarding | L2 | Quy trình Agile/Scrum, GitFlow & Giao tiếp kỹ thuật | Onboarding | 4 | Cuối HP (5+5) | Đức Huy |
+| 4 | `ONB-L3-01` | Onboarding | L3 | Clean Code, Code Review & Technical Spec | Onboarding | 4 | Cuối khóa (10) | Đức Huy |
+| 5 | `ONB-L4-01` | Onboarding | L4 | Quản trị đội nhóm kỹ thuật, Tech Debt & Tuyển dụng | Onboarding | 5 | Cuối khóa (10) | Đức Huy |
+| 6 | `JAV-L1-01` | Java | L1 | Java Core, OOP & Modern Java (17+) | Java Backend | 6 | Cuối HP (5+5) | Ngọc Trâm |
+| 7 | `JAV-L2-01` | Java | L2 | SQL, Spring Data JPA & RESTful API | Java Backend | 8 | Cuối HP (5+5) | Ngọc Trâm |
+| 8 | `JAV-L2-02` | Java | L2 | Spring Security, JWT & Unit Testing | Java Backend | 6 | Cuối HP (5+5) | Ngọc Trâm |
+| 9 | `JAV-L3-01` | Java | L3 | Java Concurrency, JVM Tuning & Performance | Java Backend | 6 | Cuối khóa (10) | Ngọc Trâm |
+| 10 | `JAV-L4-01` | Java | L4 | Kiến trúc Microservices & Hệ thống phân tán | Java Backend | 8 | Cuối khóa (10) | Ngọc Trâm |
+| 11 | `REA-L1-01` | React | L1 | React Fundamentals | React Frontend | 5 | Cuối khóa (10) | Thanh Trọng |
+| 12 | `REA-L2-01` | React | L2 | React Hooks, Routing & Tích hợp API | React Frontend | 6 | Cuối HP (5+5) | Thanh Trọng |
+| 13 | `REA-L2-02` | React | L2 | TypeScript, State Management & Testing | React Frontend | 6 | Cuối khóa (10) | Thanh Trọng |
+| 14 | `REA-L3-01` | React | L3 | Tối ưu hiệu năng React & Core Web Vitals | React Frontend | 5 | Cuối khóa (10) | Thanh Trọng |
+| 15 | `REA-L4-01` | React | L4 | Kiến trúc Frontend quy mô lớn | React Frontend | 6 | Cuối khóa (10) | Thanh Trọng |
+| 16 | `CLD-L1-01` | Cloud | L1 | Nhập môn Cloud Computing & Linux cơ bản | Cloud & DevOps | 5 | Cuối khóa (10) | Minh Tân |
+| 17 | `CLD-L2-01` | Cloud | L2 | Docker hóa ứng dụng & CI/CD cơ bản | Cloud & DevOps | 6 | Cuối khóa (10) | Minh Tân |
+| 18 | `CLD-L2-02` | Cloud | L2 | Dịch vụ cốt lõi trên Cloud (AWS/GCP) | Cloud & DevOps | 6 | Cuối khóa (10) | Minh Tân |
+| 19 | `CLD-L3-01` | Cloud | L3 | Kubernetes & Infrastructure as Code | Cloud & DevOps | 8 | Cuối HP (5+5) | Minh Tân |
+| 20 | `CLD-L4-01` | Cloud | L4 | Cloud Architecture, Security & FinOps | Cloud & DevOps | 8 | Cuối HP (5+5) | Minh Tân |
 
 ### 4.3 Bảng Metadata 13 Lộ trình học tập & Lưu ý tương thích HRM / Validator
 
@@ -491,7 +493,7 @@ Cập nhật ngày `24/12/2026` sau góp ý DevOps/QA từ **Minh Tân (`SV05`)*
 
 | Mã | Nội dung | Quyết định cập nhật (sau góp ý DevOps/QA) | Trạng thái |
 |---|---|---|---|
-| **OQ-01** | **Tên kỹ năng (`Course.skillName`) cho Ma trận Năng lực** | Chốt **8 nhóm kỹ năng chuẩn** (Mục 4.1) để Ma trận Năng lực gọn đẹp khi Demo & xuất Excel. | **Đã đồng thuận BA + QA** *(Chờ BE confirm)* |
+| **OQ-01** | **Tên kỹ năng (`Course.skillName`) cho Ma trận Năng lực** | **ĐÃ CHỐT:** Gói gọn về **đúng 4 kỹ năng duy nhất**: `Onboarding`, `Java Backend`, `React Frontend`, `Cloud & DevOps` (không thêm kỹ năng ngoài đề). | **Đã chốt chính thức** |
 | **OQ-02** | **Vị trí lưu thư mục `content-bank/` & chống phình ổ đĩa** | Đặt tại **`backend/prisma/content-bank/`** (giữ PDF **`<= 2 MB/file`**) để khớp sẵn `COPY prisma ./prisma` trong `backend/Dockerfile` cho CI/CD Azure VM; lúc seed copy PDF vào `uploads/` dùng **tên cố định/checksum** để re-seed không sinh file rác. | **Đã đồng thuận BA + DevOps** *(Chờ BE confirm)* |
 | **OQ-03** | **Quyền sở hữu khóa học (`Course.createdById`)** | Gán **16–18 khóa cho `TR001` (`trainer@novatech.com`)**, để **2–4 khóa cho `TR002` (`trainer2@novatech.com`)** để demo luôn phân quyền RBAC giữa các Trainer. | **Đã đồng thuận BA + QA** *(Chờ BE confirm)* |
 | **OQ-04** | **Mã lộ trình mới & tương thích CI/E2E** | Đổi sang `lp-int-01`..`lp-led-02` và `ONBOARDING_PATH_CODE=lp-frs-01`; đồng bộ đồng thời `hrm.service.ts`, `hrm.service.spec.ts` và `e2e/tests/lms-e2e.spec.ts` (đang check cứng `path-onboarding-java-30days`) để không đỏ CI. | **Đã đồng thuận BA + DevOps** *(Chờ BE confirm)* |
