@@ -309,7 +309,7 @@ export function Input({
         } ${className}`}
         {...rest}
       />
-      {error && <p className="mt-1 text-xs text-rose-700">{error}</p>}
+      {error && <p id={inputId ? `${inputId}-error` : undefined} className="mt-1 text-xs text-rose-700">{error}</p>}
       {!error && hint && (
         <p className="mt-1 text-xs text-[var(--text-muted)]">{hint}</p>
       )}

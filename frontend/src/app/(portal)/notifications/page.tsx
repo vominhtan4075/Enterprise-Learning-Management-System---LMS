@@ -39,6 +39,7 @@ export default function NotificationsCenterPage() {
 
   const fetchNotifications = useCallback(async () => {
     setLoading(true);
+    setList(null);
     try {
       const res = await notificationsService.getAll({
         page,
@@ -96,6 +97,7 @@ export default function NotificationsCenterPage() {
     try {
       const res = await notificationsService.markAllRead();
       success(`Đã đánh dấu đọc ${res.updatedCount} thông báo.`);
+      setPage(1);
       await fetchNotifications();
     } catch (err) {
       showError(
