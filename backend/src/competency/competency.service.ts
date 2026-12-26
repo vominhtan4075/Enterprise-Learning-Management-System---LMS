@@ -83,19 +83,23 @@ export class CompetencyService {
 
   // Rebuild groups from quiz results, not averages of old per-skill averages.
   // A changed course group must also move its earlier quiz scores.
-  private async groupScores(userIds?: string[], learningPathId?: string) {
+  private async groupScores(userIds?: string[], learningPathId?: string, timestamps?: Map<string, Date>, trainerId?: string) {
     const attempts = await this.prisma.quizAttempt.findMany({
       where: {
         ...(userIds ? { userId: { in: userIds } } : {}),
         OR: [{ status: 'SUBMITTED' }, { status: null }],
-        ...(learningPathId
-          ? { quiz: { module: { course: { pathCourses: { some: { pathId: learningPathId } } } } } }
-          : {}),
+        ...(learningPathId || trainerId ? {
+          quiz: { module: { course: {
+            ...(trainerId ? { createdById: trainerId } : {}),
+            ...(learningPathId ? { pathCourses: { some: { pathId: learningPathId } } } : {}),
+          } } },
+        } : {}),
       },
       select: {
         userId: true,
         quizId: true,
         score: true,
+        createdAt: true,
         quiz: {
           select: {
             module: {
@@ -111,6 +115,11 @@ export class CompetencyService {
       if (!attempt.quiz?.module) continue;
       const group = this.resolveSkillFromModule(attempt.quiz.module);
       if (!group) continue;
+      if (timestamps) {
+        const key = attempt.userId + ':' + group;
+        const last = timestamps.get(key);
+        if (!last || last < attempt.createdAt) timestamps.set(key, attempt.createdAt);
+      }
       const groups = best.get(attempt.userId) ?? new Map<CourseSkill, Map<string, number>>();
       const quizzes = groups.get(group) ?? new Map<string, number>();
       quizzes.set(attempt.quizId, Math.max(quizzes.get(attempt.quizId) ?? 0, Number(attempt.score)));
@@ -128,6 +137,17 @@ export class CompetencyService {
       result.set(userId, scores);
     }
     return result;
+  }
+
+  async getTrainingScores(userIds: string[]) {
+    const timestamps = new Map<string, Date>();
+    const scores = await this.groupScores(userIds, undefined, timestamps);
+    return new Map([...scores].map(([id, groups]) => [
+      id,
+      [...groups].map(([skillName, proficiencyScore]) => ({
+        skillName, proficiencyScore, updatedAt: timestamps.get(id + ':' + skillName),
+      })),
+    ]));
   }
 
   private saveScore(userId: string, skillName: CourseSkill, proficiencyScore: number) {
@@ -190,8 +210,8 @@ export class CompetencyService {
     return { processedUsers: scores.size, updatedRecords };
   }
 
-  async getCompetencyMatrix(query: CompetencyMatrixQueryDto = {}) {
-    const cacheKey = `${COMPETENCY_CACHE_PREFIX}:groups:${query.departmentId ?? 'all'}:${query.learningPathId ?? 'all'}:${query.position ?? 'all'}`;
+  async getCompetencyMatrix(query: CompetencyMatrixQueryDto = {}, trainerId?: string) {
+    const cacheKey = `${COMPETENCY_CACHE_PREFIX}:employees:${trainerId ?? 'all'}:${query.departmentId ?? 'all'}:${query.learningPathId ?? 'all'}:${query.position ?? 'all'}`;
 
     if (this.redis) {
       const cached = await this.redis.get(cacheKey);
@@ -205,6 +225,12 @@ export class CompetencyService {
       where: {
         isActive: true,
         deletedAt: null,
+        role: { code: 'EMPLOYEE' },
+        ...(trainerId ? {
+          courseEnrollments: { some: {
+            OR: [{ assignedById: trainerId }, { course: { createdById: trainerId } }],
+          } },
+        } : {}),
         ...(query.departmentId ? { department: query.departmentId } : {}),
         ...(query.position ? { position: query.position } : {}),
         ...(query.learningPathId
@@ -225,7 +251,7 @@ export class CompetencyService {
       orderBy: { fullName: 'asc' },
     });
 
-    const scores = await this.groupScores(users.map(user => user.id), query.learningPathId);
+    const scores = await this.groupScores(users.map(user => user.id), query.learningPathId, undefined, trainerId);
     const employees = users.map((user) => {
       const competencies = this.assess(scores.get(user.id), user.position);
       const assessedItems = competencies.filter((item) => item.score !== null);

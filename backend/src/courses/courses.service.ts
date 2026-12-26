@@ -1,3 +1,4 @@
+import { requiredLessons } from '../progress/unlock-engine.js';
 import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { createHash } from 'node:crypto';
@@ -289,58 +290,62 @@ export class CoursesService {
               lockedReason: courseLockedReason,
             }
           : {}),
-        modules: course.modules.map((mod) => ({
-          ...mod,
-          ...(snapshot
-            ? {
-                state:
-                  courseState === 'LOCKED'
-                    ? 'LOCKED'
-                    : (snapshot.modules.get(mod.id) ?? 'LOCKED'),
-              }
-            : {}),
-          lessons: mod.lessons.map(
-            ({
-              contentUrl: _u,
-              contentText: _t,
-              fileId: _f,
-              ...lessonRest
-            }) => {
-              const lInfo = snapshot?.lessons.get(lessonRest.id);
-              return {
-                ...lessonRest,
-                ...(snapshot
-                  ? {
-                      state:
-                        courseState === 'LOCKED'
-                          ? 'LOCKED'
-                          : (lInfo?.state ?? 'LOCKED'),
-                      lockedReason:
-                        lInfo?.lockedReason ?? courseLockedReason ?? null,
-                    }
-                  : {}),
-              };
-            },
-          ),
-          quiz: mod.quiz
-            ? {
-                ...mod.quiz,
-                ...(snapshot
-                  ? {
-                      state:
-                        courseState === 'LOCKED'
-                          ? 'LOCKED'
-                          : (snapshot.quizzes.get(mod.quiz.id)?.state ??
-                            'LOCKED'),
-                      lockedReason:
-                        snapshot.quizzes.get(mod.quiz.id)?.lockedReason ??
-                        courseLockedReason ??
-                        null,
-                    }
-                  : {}),
-              }
-            : null,
-        })),
+        modules: course.modules.map((mod) => {
+          const required = new Set(requiredLessons(mod.lessons, !!mod.quiz?.isPublished).map(l => l.id));
+          return {
+            ...mod,
+            ...(snapshot
+              ? {
+                  state:
+                    courseState === 'LOCKED'
+                      ? 'LOCKED'
+                      : (snapshot.modules.get(mod.id) ?? 'LOCKED'),
+                }
+              : {}),
+            lessons: mod.lessons.map(
+              ({
+                contentUrl: _u,
+                contentText: _t,
+                fileId: _f,
+                ...lessonRest
+              }) => {
+                const lInfo = snapshot?.lessons.get(lessonRest.id);
+                return {
+                  ...lessonRest,
+                  isRequired: required.has(lessonRest.id),
+                  ...(snapshot
+                    ? {
+                        state:
+                          courseState === 'LOCKED'
+                            ? 'LOCKED'
+                            : (lInfo?.state ?? 'LOCKED'),
+                        lockedReason:
+                          lInfo?.lockedReason ?? courseLockedReason ?? null,
+                      }
+                    : {}),
+                };
+              },
+            ),
+            quiz: mod.quiz
+              ? {
+                  ...mod.quiz,
+                  ...(snapshot
+                    ? {
+                        state:
+                          courseState === 'LOCKED'
+                            ? 'LOCKED'
+                            : (snapshot.quizzes.get(mod.quiz.id)?.state ??
+                              'LOCKED'),
+                        lockedReason:
+                          snapshot.quizzes.get(mod.quiz.id)?.lockedReason ??
+                          courseLockedReason ??
+                          null,
+                      }
+                    : {}),
+                }
+              : null,
+          };
+        }),
       };
     }
 

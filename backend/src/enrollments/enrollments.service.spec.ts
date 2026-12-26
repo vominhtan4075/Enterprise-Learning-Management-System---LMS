@@ -46,6 +46,7 @@ describe('WP7 – EnrollmentsService & Helpers', () => {
   describe('EnrollmentsService', () => {
     let service: EnrollmentsService;
     let prismaMock: {
+      userAuditLog: { createMany: ReturnType<typeof jest.fn> };
       user: {
         findMany: ReturnType<typeof jest.fn>;
         findFirst: ReturnType<typeof jest.fn>;
@@ -61,6 +62,7 @@ describe('WP7 – EnrollmentsService & Helpers', () => {
         delete: ReturnType<typeof jest.fn>;
       };
       pathEnrollment: {
+        updateMany: ReturnType<typeof jest.fn>;
         findMany: ReturnType<typeof jest.fn>;
         findUnique: ReturnType<typeof jest.fn>;
         count: ReturnType<typeof jest.fn>;
@@ -121,6 +123,7 @@ describe('WP7 – EnrollmentsService & Helpers', () => {
 
     beforeEach(() => {
       prismaMock = {
+        userAuditLog: { createMany: jest.fn() },
         user: {
           findMany: jest.fn().mockResolvedValue([
             { id: 'emp-1', email: 'emp1@novatech.com', fullName: 'Emp 1' },
@@ -150,6 +153,7 @@ describe('WP7 – EnrollmentsService & Helpers', () => {
           delete: jest.fn(),
         },
         pathEnrollment: {
+          updateMany: jest.fn(),
           findMany: jest.fn().mockResolvedValue([] as never),
           findUnique: jest.fn(),
           count: jest.fn().mockResolvedValue(0 as never),
@@ -220,6 +224,9 @@ describe('WP7 – EnrollmentsService & Helpers', () => {
       expect(res.skippedCount).toBe(0);
       expect(res.enrollmentId).toBeDefined();
       expect(prismaMock.courseEnrollment.createMany).toHaveBeenCalled();
+      expect(prismaMock.userAuditLog.createMany).toHaveBeenCalledWith({
+        data: [expect.objectContaining({ action: 'ENROLL', targetId: 'emp-1' })],
+      });
       expect(prismaMock.notification.createMany).toHaveBeenCalled();
       expect(eventEmitterMock.emit).toHaveBeenCalled();
     });
@@ -355,12 +362,80 @@ describe('WP7 – EnrollmentsService & Helpers', () => {
       });
     });
 
+    it('lọc ngày giao theo giờ Việt Nam cho cả khóa học và lộ trình', async () => {
+      await service.findAll(hrUser, { from: '2026-04-01', to: '2026-06-30', department: 'IT' });
+      for (const model of [prismaMock.courseEnrollment, prismaMock.pathEnrollment]) {
+        expect(model.findMany).toHaveBeenCalledWith(expect.objectContaining({
+          where: expect.objectContaining({
+            createdAt: { gte: new Date('2026-03-31T17:00:00Z'), lte: new Date('2026-06-30T16:59:59.999Z') },
+            user: expect.objectContaining({ department: { equals: 'IT', mode: 'insensitive' } }),
+          }),
+        }));
+      }
+      await expect(service.findAll(hrUser, { from: '2026-06-01', to: '2026-05-01' })).rejects.toMatchObject({ status: 400 });
+    });
+
+    it('không cho rút ngắn, lưu trùng hạn, chọn ngày không tồn tại hoặc đổi hạn đã hoàn thành', async () => {
+      const row = { id: 'e', deadline: new Date('2099-03-01T16:59:59.999Z'), status: 'IN_PROGRESS' };
+      prismaMock.courseEnrollment.findUnique.mockResolvedValue(row as never);
+      for (const deadline of ['2099-02-01', '2099-03-01', '2099-02-31']) {
+        await expect(service.updateDeadline('e', { deadline }, hrUser)).rejects.toMatchObject({ status: 400 });
+      }
+      row.status = 'COMPLETED';
+      await expect(service.updateDeadline('e', { deadline: '2099-04-01' }, hrUser)).rejects.toMatchObject({ status: 400 });
+      expect(prismaMock.userAuditLog.createMany).not.toHaveBeenCalled();
+    });
+
+    it('từ chối gia hạn nhóm nếu có ghi danh ngoài phạm vi hoặc hạn đã thay đổi', async () => {
+      const input = {
+        type: 'COURSE' as const, targetId: 'course-1',
+        changes: [{ id: 'e', previousDeadline: '2099-02-01T16:59:59.999Z', deadline: '2099-03-01' }],
+      };
+      await expect(service.extendProgram(input, trainerB)).rejects.toMatchObject({ status: 409 });
+      prismaMock.courseEnrollment.findMany.mockResolvedValue([{
+        id: 'e', deadline: new Date('2099-02-15T16:59:59.999Z'), status: 'IN_PROGRESS',
+      }] as never);
+      await expect(service.extendProgram(input, hrUser)).rejects.toMatchObject({ status: 409 });
+      await expect(service.extendProgram({ ...input, type: 'PATH' }, trainerB)).rejects.toMatchObject({ status: 403 });
+      expect(prismaMock.userAuditLog.createMany).not.toHaveBeenCalled();
+      expect(prismaMock.notification.createMany).not.toHaveBeenCalled();
+    });
+
+    it('gia hạn lộ trình gửi từng học viên đúng hạn cũ và mới, không gửi khi có xung đột', async () => {
+      const rows = ['2026-12-31T17:00:00Z', '2027-02-14T16:59:59.999Z'].map((date, i) => ({
+        id: 'e' + i, userId: 'u' + i, user: { id: 'u' + i, fullName: 'Test', email: 'test@example.org' },
+        learningPath: { id: 'p', title: 'Hội nhập', code: 'HN' },
+        createdAt: new Date(), updatedAt: new Date(), deadline: new Date(date),
+        status: EnrollmentStatus.IN_PROGRESS, progressPercentage: 25, source: 'MANUAL',
+      }));
+      const input = {
+        type: 'PATH' as const, targetId: 'p',
+        changes: rows.map(r => ({ id: r.id, previousDeadline: r.deadline.toISOString(), deadline: '2099-03-01' })),
+      };
+      prismaMock.pathEnrollment.findMany.mockResolvedValue(rows as never);
+      prismaMock.pathEnrollment.updateMany.mockResolvedValueOnce({ count: 1 } as never);
+      await expect(service.extendProgram(input, hrUser)).rejects.toMatchObject({ status: 409 });
+      expect(prismaMock.notification.createMany).not.toHaveBeenCalled();
+      prismaMock.pathEnrollment.updateMany.mockResolvedValueOnce({ count: 2 } as never);
+      await expect(service.extendProgram(input, hrUser)).resolves.toEqual({ updatedCount: 2 });
+      expect(prismaMock.notification.createMany).toHaveBeenCalledTimes(1);
+      expect(prismaMock.notification.createMany).toHaveBeenCalledWith({
+        data: ['01/01/2027', '14/02/2027'].map((oldDate, i) => expect.objectContaining({
+          userId: 'u' + i, type: 'DEADLINE_REMINDER', refType: 'path', refId: 'p',
+          title: expect.stringContaining('Hội nhập'),
+          body: expect.stringContaining(`từ ${oldDate} đến 01/03/2099`),
+          dedupeKey: `extension:PATH:e${i}:2099-03-01T16:59:59.999Z`,
+        })),
+      });
+    });
+
     it('Trainer được phép gia hạn deadline cho học viên đang học khóa học của chính mình (dù HR là người giao)', async () => {
       prismaMock.courseEnrollment.findUnique.mockResolvedValue({
         id: 'enr-own-course',
+        createdAt: new Date(), user: { id: 'emp-1', fullName: 'Emp 1', email: 'e@example.org' },
         userId: 'emp-1',
         assignedById: 'hr-1',
-        course: { id: 'course-b', createdById: trainerB.id },
+        course: { id: 'course-b', title: 'Java', createdById: trainerB.id },
         status: EnrollmentStatus.OVERDUE,
         deadline: new Date('2026-01-01T00:00:00.000Z'),
         progressPercentage: 40,
@@ -379,6 +454,49 @@ describe('WP7 – EnrollmentsService & Helpers', () => {
       );
       expect(updated.id).toBe('enr-own-course');
       expect(prismaMock.courseEnrollment.update).toHaveBeenCalled();
+      expect(prismaMock.notification.createMany).toHaveBeenCalledWith({
+        data: [expect.objectContaining({
+          userId: 'emp-1', refType: 'course', refId: 'course-b',
+          title: 'Khóa học đã được gia hạn: Java',
+          body: expect.stringContaining('từ 01/01/2026 đến 01/01/2028'),
+        })],
+      });
+    });
+
+    it('hủy ghi danh lưu tiến độ và hạn chót trước khi gỡ khỏi danh sách', async () => {
+      const entry = {
+        id: 'e', userId: 'emp-1', user: { id: 'emp-1', fullName: 'An', email: 'a@example.com' },
+        course: { id: 'c', code: 'C-1', title: 'Java' },
+        progressPercentage: 75, createdAt: new Date(), deadline: new Date(futureDeadline),
+        status: EnrollmentStatus.IN_PROGRESS, source: 'MANUAL',
+      };
+      prismaMock.courseEnrollment.findUnique.mockResolvedValue(entry as never);
+      prismaMock.courseEnrollment.delete.mockResolvedValue(entry as never);
+      await service.remove(entry.id, hrUser);
+      expect(prismaMock.userAuditLog.createMany).toHaveBeenCalledWith({
+        data: [expect.objectContaining({
+          action: 'UNENROLL', actorId: hrUser.id, targetId: entry.user.id,
+          previousValue: futureDeadline, newValue: null,
+          enrollment: expect.objectContaining({ id: entry.id, progressPercentage: 75, code: 'C-1' }),
+        })],
+      });
+    });
+
+    it('học phần chỉ có bài tự chọn tính tiến độ khi không có quiz, bỏ qua nếu đã có quiz', async () => {
+      const lessons = [{ id: 'a', isRequired: false }, { id: 'b', isRequired: false }];
+      prismaMock.courseEnrollment.findMany.mockResolvedValue([{
+        id: 'e', status: EnrollmentStatus.IN_PROGRESS, deadline: new Date(futureDeadline),
+        course: { modules: [{ lessons, quiz: null }, {
+          lessons: [{ id: 'c', isRequired: false }], quiz: { id: 'q', isPublished: true },
+        }] },
+      }] as never);
+      prismaMock.pathEnrollment.findMany.mockResolvedValue([] as never);
+      prismaMock.userProgress.findMany.mockResolvedValue([{ lessonId: 'a' }, { lessonId: 'b' }] as never);
+      prismaMock.quizAttempt.findMany.mockResolvedValue([{ quizId: 'q' }] as never);
+      await service.refreshUserEnrollmentsProgress('emp-1');
+      expect(prismaMock.courseEnrollment.update).toHaveBeenCalledWith({
+        where: { id: 'e' }, data: expect.objectContaining({ progressPercentage: 100, status: 'COMPLETED' }),
+      });
     });
 
     it('refreshUserEnrollmentsProgress: nên hạ trạng thái COMPLETED của CourseEnrollment về IN_PROGRESS / OVERDUE và xóa completedAt khi thêm học liệu bắt buộc mới', async () => {
@@ -453,7 +571,7 @@ describe('WP7 – EnrollmentsService & Helpers', () => {
             course: {
               modules: [
                 {
-                  lessons: [{ id: 'les-1' }],
+                  lessons: [{ id: 'les-1', isRequired: true }],
                   quiz: { id: 'quiz-new', isPublished: true },
                 },
               ],

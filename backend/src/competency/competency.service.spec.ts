@@ -358,6 +358,22 @@ describe('CompetencyService & CompetencyConstants', () => {
   });
 
   describe('getCompetencyMatrix & aggregateByFivePositions', () => {
+    it('chỉ đánh giá nhân viên hoạt động và tính điểm đúng phạm vi Trainer', async () => {
+      prisma.user.findMany.mockResolvedValue([]);
+      prisma.quizAttempt.findMany.mockResolvedValue([]);
+      await service.getCompetencyMatrix({}, 'trainer-1');
+      expect(prisma.user.findMany.mock.calls[0][0].where).toMatchObject({
+        deletedAt: null, isActive: true, role: { code: 'EMPLOYEE' },
+        courseEnrollments: { some: { OR: [
+          { assignedById: 'trainer-1' }, { course: { createdById: 'trainer-1' } },
+        ] } },
+      });
+      expect(prisma.quizAttempt.findMany.mock.calls[0][0].where.quiz.module.course)
+        .toEqual({ createdById: 'trainer-1' });
+      await service.getCompetencyMatrix({});
+      expect(redis.get.mock.calls[0][0]).not.toEqual(redis.get.mock.calls[1][0]);
+    });
+
     it('trả về dữ liệu trực tiếp từ Redis nếu Cache Hit', async () => {
       const cachedPayload = {
         success: true,

@@ -2,6 +2,10 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
+  IsISO8601,
+  ArrayNotEmpty,
+  ArrayUnique,
+  ValidateNested,
   IsBoolean,
   IsEnum,
   IsIn,
@@ -9,6 +13,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Matches,
   Max,
   Min,
 } from 'class-validator';
@@ -133,6 +138,18 @@ export class AssignPathDto {
 }
 
 export class QueryEnrollmentsDto {
+  @ApiPropertyOptional({ description: 'Ngày giao từ (YYYY-MM-DD, giờ Việt Nam)' })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  from?: string;
+
+  @ApiPropertyOptional({ description: 'Ngày giao đến (YYYY-MM-DD, giờ Việt Nam)' })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  to?: string;
+
   @ApiPropertyOptional({ default: 1, minimum: 1 })
   @IsOptional()
   @Type(() => Number)
@@ -198,11 +215,37 @@ export class QueryEnrollmentsDto {
 }
 
 export class UpdateEnrollmentDto {
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  previousDeadline?: string;
+
   @ApiProperty({
     example: '2027-01-15T23:59:59.000Z',
     description: 'Hạn chót mới (Phải lớn hơn thời điểm hiện tại)',
   })
-  @IsString()
+  @IsISO8601({ strict: true }, { message: 'Ngày hạn mới không hợp lệ.' })
   @IsNotEmpty({ message: 'Hạn chót mới (deadline) không được để trống.' })
   deadline: string;
+}
+
+class DeadlineChangeDto extends UpdateEnrollmentDto {
+  @IsString()
+  @IsNotEmpty()
+  id: string;
+}
+
+export class ExtendProgramDto {
+  @IsIn(['COURSE', 'PATH'])
+  type: 'COURSE' | 'PATH';
+
+  @IsString()
+  @IsNotEmpty()
+  targetId: string;
+
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayUnique((item: DeadlineChangeDto) => item?.id)
+  @ValidateNested({ each: true })
+  @Type(() => DeadlineChangeDto)
+  changes: DeadlineChangeDto[];
 }
