@@ -10,6 +10,8 @@ import {
   X,
 } from 'lucide-react';
 import { ActionMenu } from './action-menu';
+import { usersService } from '@/services/users.service';
+import type { Department } from '@/types/api.types';
 import { Button, EmptyState, Skeleton } from './primitives';
 
 export function departmentName(value: string | null) {
@@ -17,7 +19,38 @@ export function departmentName(value: string | null) {
   return name === 'Unassigned' ? '' : name;
 }
 
-export function useDepartmentFilter(onChange?: () => void) {
+export function useDepartmentCatalog(enabled = true) {
+  const [departments, setDepartments] = React.useState<Department[] | null>(
+    null,
+  );
+  const [failed, setFailed] = React.useState(false);
+  const [revision, reload] = React.useReducer((n: number) => n + 1, 0);
+  React.useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    usersService
+      .getDepartments()
+      .then((items) => {
+        if (!active) return;
+        if (!Array.isArray(items)) throw new Error('Invalid department list');
+        setDepartments(items);
+        setFailed(false);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [enabled, revision]);
+  return { departments, failed, reload };
+}
+
+export function useDepartmentFilter(
+  onChange?: () => void,
+  source: 'catalog' | 'hrm' = 'catalog',
+) {
+  const { departments } = useDepartmentCatalog(source === 'catalog');
   const [department, setDepartment] = React.useState('');
   const [options, setOptions] = React.useState<string[]>([]);
   const updateDepartments = React.useCallback(
@@ -46,7 +79,7 @@ export function useDepartmentFilter(onChange?: () => void) {
       aria-label="Lọc theo phòng ban"
     >
       <option value="">Tất cả phòng ban</option>
-      {options.map((name) => (
+      {(departments?.map((item) => item.name) ?? options).map((name) => (
         <option key={name} value={name}>
           {name}
         </option>

@@ -254,7 +254,7 @@ export class EnrollmentsService {
     const userFilter: Prisma.UserWhereInput = { deletedAt: null };
     if (query.department?.trim()) {
       userFilter.department = {
-        contains: query.department.trim(),
+        equals: query.department.trim(),
         mode: 'insensitive',
       };
     }

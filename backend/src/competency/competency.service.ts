@@ -19,6 +19,9 @@ import {
   CompetencyStatus,
   evaluateCompetency,
   normalizeSkillName,
+  courseSkillGroup,
+  COURSE_SKILLS,
+  type CourseSkill,
   POSITION_REQUIRED_SCORES,
   PositionEnum,
   roundScore,
@@ -70,23 +73,89 @@ export class CompetencyService {
     }
   }
 
-  private resolveSkillFromModule(mod?: {
-    title?: string;
-    course?: { skillName?: string | null; title?: string } | null;
-  } | null): string {
-    const courseSkill = mod?.course?.skillName?.trim();
-    if (courseSkill) {
-      return courseSkill;
+  private resolveSkillFromModule(mod: {
+    title: string;
+    course?: { skillName?: string | null };
+  }) {
+    const name = mod.course?.skillName?.trim();
+    return courseSkillGroup(name || normalizeSkillName(mod.title));
+  }
+
+  // Rebuild groups from quiz results, not averages of old per-skill averages.
+  // A changed course group must also move its earlier quiz scores.
+  private async groupScores(userIds?: string[], learningPathId?: string) {
+    const attempts = await this.prisma.quizAttempt.findMany({
+      where: {
+        ...(userIds ? { userId: { in: userIds } } : {}),
+        OR: [{ status: 'SUBMITTED' }, { status: null }],
+        ...(learningPathId
+          ? { quiz: { module: { course: { pathCourses: { some: { pathId: learningPathId } } } } } }
+          : {}),
+      },
+      select: {
+        userId: true,
+        quizId: true,
+        score: true,
+        quiz: {
+          select: {
+            module: {
+              select: { title: true, course: { select: { skillName: true } } },
+            },
+          },
+        },
+      },
+    });
+
+    const best = new Map<string, Map<CourseSkill, Map<string, number>>>();
+    for (const attempt of attempts) {
+      if (!attempt.quiz?.module) continue;
+      const group = this.resolveSkillFromModule(attempt.quiz.module);
+      if (!group) continue;
+      const groups = best.get(attempt.userId) ?? new Map<CourseSkill, Map<string, number>>();
+      const quizzes = groups.get(group) ?? new Map<string, number>();
+      quizzes.set(attempt.quizId, Math.max(quizzes.get(attempt.quizId) ?? 0, Number(attempt.score)));
+      groups.set(group, quizzes);
+      best.set(attempt.userId, groups);
     }
-    return normalizeSkillName(mod?.title ?? mod?.course?.title ?? '');
+
+    const result = new Map<string, Map<CourseSkill, number>>();
+    for (const [userId, groups] of best) {
+      const scores = new Map<CourseSkill, number>();
+      for (const [group, quizzes] of groups) {
+        const total = [...quizzes.values()].reduce((sum, score) => sum + score, 0);
+        scores.set(group, roundScore(total / quizzes.size));
+      }
+      result.set(userId, scores);
+    }
+    return result;
+  }
+
+  private saveScore(userId: string, skillName: CourseSkill, proficiencyScore: number) {
+    return this.prisma.competencyMatrix.upsert({
+      where: { userId_skillName: { userId, skillName } },
+      update: { proficiencyScore },
+      create: { userId, skillName, proficiencyScore },
+    });
+  }
+
+  private assess(scores: Map<CourseSkill, number> | undefined, position: PositionEnum) {
+    return COURSE_SKILLS.map(skillName => {
+      const score = scores?.get(skillName) ?? null;
+      return { skillName, score, ...evaluateCompetency(score, position) };
+    });
+  }
+
+  async getUserCompetencies(userId: string, position: PositionEnum) {
+    const scores = await this.groupScores([userId]);
+    return this.assess(scores.get(userId), position);
   }
 
   async syncCompetencyFromQuiz(userId: string, quizId: string) {
     const quiz = await this.prisma.quiz.findUnique({
       where: { id: quizId },
-      include: {
+      select: {
         module: {
-          include: { course: true },
+          select: { title: true, course: { select: { skillName: true } } },
         },
       },
     });
@@ -99,158 +168,30 @@ export class CompetencyService {
 
     const skillName = this.resolveSkillFromModule(quiz.module);
 
-    // Lấy toàn bộ lượt thi của user để tính MAX(score) trên từng Quiz thuộc cùng nhóm kỹ năng của Khóa học
-    const attempts: Array<{
-      quizId?: string;
-      score: unknown;
-      quiz?: {
-        module?: {
-          title?: string;
-          course?: { skillName?: string | null; title?: string } | null;
-        } | null;
-      } | null;
-    }> = await this.prisma.quizAttempt.findMany({
-      where: { userId },
-      include: {
-        quiz: {
-          include: {
-            module: {
-              include: { course: true },
-            },
-          },
-        },
-      },
-    });
-
-    if (!attempts || attempts.length === 0) {
-      return null;
-    }
-
-    const maxScoreByQuiz = new Map<string, number>();
-
-    for (const attempt of attempts) {
-      const attemptMod = attempt.quiz?.module;
-      // Hỗ trợ cả dữ liệu đầy đủ lẫn mock đơn giản chỉ trả về { score } cho quiz hiện tại
-      if (attemptMod && this.resolveSkillFromModule(attemptMod) !== skillName) {
-        continue;
-      }
-
-      const targetQuizId = attempt.quizId ?? quizId;
-      const numericScore = Number(attempt.score);
-      const currentMax = maxScoreByQuiz.get(targetQuizId);
-      if (currentMax === undefined || numericScore > currentMax) {
-        maxScoreByQuiz.set(targetQuizId, numericScore);
-      }
-    }
-
-    if (maxScoreByQuiz.size === 0) {
-      return null;
-    }
-
-    const quizBestScores = Array.from(maxScoreByQuiz.values());
-    const avgBestScore = roundScore(
-      quizBestScores.reduce((sum, s) => sum + s, 0) / quizBestScores.length,
-    );
-
-    const record = await this.prisma.competencyMatrix.upsert({
-      where: {
-        userId_skillName: {
-          userId,
-          skillName,
-        },
-      },
-      update: {
-        proficiencyScore: avgBestScore,
-      },
-      create: {
-        userId,
-        skillName,
-        proficiencyScore: avgBestScore,
-      },
-    });
-
+    if (!skillName) return null;
+    const scores = await this.groupScores([userId]);
+    const score = scores.get(userId)?.get(skillName);
+    if (score === undefined) return null;
+    const record = await this.saveScore(userId, skillName, score);
     await this.invalidateMatrixCache();
     return record;
   }
 
-  async recalculateAllCompetencies(): Promise<{
-    processedUsers: number;
-    updatedRecords: number;
-  }> {
-    const attempts = await this.prisma.quizAttempt.findMany({
-      include: {
-        quiz: {
-          include: {
-            module: {
-              include: { course: true },
-            },
-          },
-        },
-      },
-    });
-
-    // userId -> skillName -> quizId -> maxScore
-    const userSkillQuizBest = new Map<string, Map<string, Map<string, number>>>();
-
-    for (const attempt of attempts) {
-      if (!attempt.quiz?.module) continue;
-      const skillName = this.resolveSkillFromModule(attempt.quiz.module);
-      const numericScore = Number(attempt.score);
-
-      if (!userSkillQuizBest.has(attempt.userId)) {
-        userSkillQuizBest.set(attempt.userId, new Map());
-      }
-      const skillMap = userSkillQuizBest.get(attempt.userId)!;
-
-      if (!skillMap.has(skillName)) {
-        skillMap.set(skillName, new Map());
-      }
-      const quizMap = skillMap.get(skillName)!;
-
-      const existingMax = quizMap.get(attempt.quizId);
-      if (existingMax === undefined || numericScore > existingMax) {
-        quizMap.set(attempt.quizId, numericScore);
-      }
-    }
-
-    const uniqueUsers = new Set<string>();
+  async recalculateAllCompetencies() {
+    const scores = await this.groupScores();
     let updatedRecords = 0;
-
-    for (const [userId, skillMap] of userSkillQuizBest.entries()) {
-      uniqueUsers.add(userId);
-      for (const [skillName, quizMap] of skillMap.entries()) {
-        const scores = Array.from(quizMap.values());
-        const finalScore = roundScore(
-          scores.reduce((sum, s) => sum + s, 0) / scores.length,
-        );
-
-        await this.prisma.competencyMatrix.upsert({
-          where: {
-            userId_skillName: {
-              userId,
-              skillName,
-            },
-          },
-          update: { proficiencyScore: finalScore },
-          create: {
-            userId,
-            skillName,
-            proficiencyScore: finalScore,
-          },
-        });
+    for (const [userId, groups] of scores) {
+      for (const [group, score] of groups) {
+        await this.saveScore(userId, group, score);
         updatedRecords++;
       }
     }
-
     await this.invalidateMatrixCache();
-    return {
-      processedUsers: uniqueUsers.size,
-      updatedRecords,
-    };
+    return { processedUsers: scores.size, updatedRecords };
   }
 
   async getCompetencyMatrix(query: CompetencyMatrixQueryDto = {}) {
-    const cacheKey = `${COMPETENCY_CACHE_PREFIX}:${query.departmentId ?? 'all'}:${query.learningPathId ?? 'all'}:${query.position ?? 'all'}`;
+    const cacheKey = `${COMPETENCY_CACHE_PREFIX}:groups:${query.departmentId ?? 'all'}:${query.learningPathId ?? 'all'}:${query.position ?? 'all'}`;
 
     if (this.redis) {
       const cached = await this.redis.get(cacheKey);
@@ -259,41 +200,8 @@ export class CompetencyService {
       }
     }
 
-    const modules: Array<{
-      title: string;
-      course?: { skillName?: string | null; title?: string } | null;
-    }> = await this.prisma.module.findMany({
-      where: query.learningPathId
-        ? {
-            course: {
-              pathCourses: {
-                some: { pathId: query.learningPathId },
-              },
-            },
-          }
-        : undefined,
-      orderBy: { moduleOrder: 'asc' },
-      select: {
-        title: true,
-        course: {
-          select: { skillName: true, title: true },
-        },
-      },
-    });
-
-    const skills: string[] = Array.from(
-      new Set<string>(modules.map((m) => this.resolveSkillFromModule(m))),
-    );
-
-    const users: Array<{
-      id: string;
-      fullName: string;
-      email: string;
-      position: PositionEnum;
-      department: string | null;
-      competencyMatrices?: Array<{ skillName: string; proficiencyScore: unknown }>;
-      competencies?: Array<{ skillName: string; proficiencyScore: unknown }>;
-    }> = await this.prisma.user.findMany({
+    const skills = [...COURSE_SKILLS];
+    const users = await this.prisma.user.findMany({
       where: {
         isActive: true,
         deletedAt: null,
@@ -313,46 +221,13 @@ export class CompetencyService {
         email: true,
         position: true,
         department: true,
-        competencyMatrices: {
-          select: {
-            skillName: true,
-            proficiencyScore: true,
-          },
-        },
       },
       orderBy: { fullName: 'asc' },
     });
 
+    const scores = await this.groupScores(users.map(user => user.id), query.learningPathId);
     const employees = users.map((user) => {
-      const rawCompetencyRows =
-        user.competencyMatrices ?? user.competencies ?? [];
-      const scoreBySkill = new Map<string, number>(
-        rawCompetencyRows.map(
-          (c: { skillName: string; proficiencyScore: unknown }) => [
-            c.skillName,
-            Number(c.proficiencyScore),
-          ],
-        ),
-      );
-
-      const targetSkills: string[] =
-        skills.length > 0 ? skills : Array.from(scoreBySkill.keys());
-
-      const competencies: EmployeeSkillItem[] = targetSkills.map((skillName: string) => {
-        const hasScore = scoreBySkill.has(skillName);
-        const rawScore = hasScore ? scoreBySkill.get(skillName)! : null;
-        const evaluation = evaluateCompetency(rawScore, user.position);
-
-        return {
-          skillName,
-          score: rawScore !== null ? roundScore(rawScore) : null,
-          requiredScore: evaluation.requiredScore,
-          status: evaluation.status,
-          level: evaluation.level,
-          gapDelta: evaluation.gapDelta,
-        };
-      });
-
+      const competencies = this.assess(scores.get(user.id), user.position);
       const assessedItems = competencies.filter((item) => item.score !== null);
       const avgScore =
         assessedItems.length > 0

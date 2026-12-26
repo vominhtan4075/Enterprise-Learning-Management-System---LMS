@@ -1,12 +1,7 @@
-import {
-  apiDelete,
-  apiGet,
-  apiPatch,
-  apiPost,
-  apiPut,
-} from '@/lib/api-client';
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '@/lib/api-client';
 import type {
   CreateUserPayload,
+  Department,
   PaginatedResponse,
   QueryUsersParams,
   RoleCode,
@@ -15,6 +10,25 @@ import type {
 } from '@/types/api.types';
 
 export const usersService = {
+  getDepartments: () => apiGet<Department[]>('/users/departments'),
+  createDepartment: (name: string) =>
+    apiPost<Department>('/users/departments', { name }),
+  renameDepartment: (id: string, name: string) =>
+    apiPatch<Department>(`/users/departments/${id}`, { name }),
+  deleteDepartment: (id: string) =>
+    apiDelete<Department>(`/users/departments/${id}`),
+  transferDepartment(
+    id: string,
+    payload: { targetDepartmentId: string; expectedCount: number } & (
+      { scope: 'ALL' } | { scope: 'SELECTED'; userIds: string[] }
+    ),
+  ) {
+    return apiPost<{ movedCount: number; source: string; target: string }>(
+      `/users/departments/${id}/transfer`,
+      payload,
+    );
+  },
+
   async getAll(
     params: QueryUsersParams = {},
   ): Promise<PaginatedResponse<UserSummary>> {

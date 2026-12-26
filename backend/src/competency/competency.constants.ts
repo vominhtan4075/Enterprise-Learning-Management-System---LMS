@@ -27,6 +27,50 @@ export const ALL_POSITIONS: PositionEnum[] = [
   PositionEnum.LEAD,
 ];
 
+export const COURSE_SKILLS = [
+  'Onboarding',
+  'Java Backend',
+  'React Frontend',
+  'Cloud & DevOps',
+] as const;
+
+export type CourseSkill = (typeof COURSE_SKILLS)[number];
+
+// Match whole legacy labels only. A course combining Java and Cloud must not
+// be classified by whichever keyword appears first.
+const legacySkills: Record<CourseSkill, string[]> = {
+  Onboarding: [
+    'Onboarding & Quy chuẩn NovaTech',
+    'Agile, Clean Code & Leadership',
+  ],
+  'Java Backend': [
+    'Java Core, SQL & Spring Boot',
+    'Java Security, Performance & Microservices',
+    'Java Core', 'Java Core & OOP', 'Java Core & Spring Boot', 'Spring Boot',
+    'Spring Boot & REST API', 'PostgreSQL & RESTful API', 'PostgreSQL & REST',
+  ],
+  'React Frontend': [
+    'React & TypeScript Frontend',
+    'Frontend Performance & Architecture',
+    'React & Next.js Frontend', 'Frontend & TypeScript', 'React',
+  ],
+  'Cloud & DevOps': [
+    'Cloud Fundamentals, Docker & CI/CD',
+    'Kubernetes, IaC & Cloud Architecture',
+    'Cloud & Kubernetes', 'Cloud Infrastructure & DevOps', 'Docker & CI/CD',
+  ],
+};
+
+const groupByLabel = new Map(
+  COURSE_SKILLS.flatMap(group =>
+    [group, ...legacySkills[group]].map(label => [label.toLowerCase(), group] as const),
+  ),
+);
+
+export function courseSkillGroup(name?: string | null): CourseSkill | undefined {
+  return groupByLabel.get(name?.trim().toLowerCase() ?? '');
+}
+
 export const COMPETENCY_CACHE_TTL_SECONDS = 900; // 15 phút
 export const COMPETENCY_CACHE_PREFIX = 'lms:reports:competency-matrix';
 

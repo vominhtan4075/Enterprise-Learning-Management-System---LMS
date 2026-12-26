@@ -113,12 +113,18 @@ export interface CreateUserPayload {
   employeeCode?: string;
 }
 
+export interface Department {
+  id: string;
+  name: string;
+  userCount?: number;
+}
+
 export interface UpdateUserPayload {
   email?: string;
   fullName?: string;
   position?: PositionLevel;
   jobTitle?: string;
-  department?: string;
+  department?: string | null;
   employeeCode?: string;
   password?: string;
 }
@@ -244,7 +250,7 @@ export interface CreateCoursePayload {
   code: string;
   title: string;
   description?: string;
-  skillName?: string;
+  skillName: string;
   estimatedHours?: number;
 }
 
@@ -252,7 +258,7 @@ export interface UpdateCoursePayload {
   code?: string;
   title?: string;
   description?: string;
-  skillName?: string | null;
+  skillName?: string;
   estimatedHours?: number;
 }
 

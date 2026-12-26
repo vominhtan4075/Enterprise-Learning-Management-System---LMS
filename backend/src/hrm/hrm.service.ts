@@ -182,6 +182,8 @@ export class HrmService {
   async syncUsers(payload: SyncHrmUsersDto) {
     const rawItems = this.extractEmployeeItems(payload);
     const validatedItems = rawItems.map((item, idx) => this.validateEmployeeItem(item, idx));
+    const catalog = await this.prisma.department.findMany({ select: { name: true } });
+    const departments = new Map(catalog.map(({ name }) => [name.toLowerCase(), name]));
 
     const defaultHashedPassword = await this.passwordService.hash(
       process.env.SEED_DEMO_PASSWORD || 'Password123!',
@@ -216,6 +218,11 @@ export class HrmService {
           continue;
         }
 
+        const department = departments.get(emp.department.replace(/\s+/g, ' ').toLowerCase());
+        if (!department) {
+          throw new Error(`Phòng ban “${emp.department}” chưa có trong danh mục. Vui lòng liên hệ Admin.`);
+        }
+        emp.department = department;
         const safeEmployeeCode = await this.resolveSafeEmployeeCode(
           emp.employeeCode,
           existingUser?.id,
@@ -737,7 +744,7 @@ export class HrmService {
       where: { id: existingUser.id },
       data: {
         fullName: emp.fullName,
-        department: emp.department,
+        // A retired department must never block offboarding. Keep the last assignment.
         jobTitle: emp.position,
         position: mappedPosition,
         isActive: false,
@@ -853,7 +860,7 @@ export class HrmService {
         email: emp.email,
         password: defaultHashedPassword,
         fullName: emp.fullName,
-        department: emp.department,
+        departmentRef: { connect: { name: emp.department } },
         jobTitle: emp.position,
         position: mappedPosition,
         isActive: true,

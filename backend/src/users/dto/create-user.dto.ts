@@ -1,18 +1,62 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  ArrayNotEmpty,
+  ArrayUnique,
+  IsArray,
   IsBoolean,
   IsEmail,
   IsEnum,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   Matches,
+  MaxLength,
+  Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 import { PositionLevel, RoleCode } from '../../generated/prisma/client.js';
 import { PaginationQueryDto } from '../../common/utils/pagination.util.js';
+
+export class DepartmentDto {
+  @ApiProperty({ example: 'Phát triển phần mềm', maxLength: 120 })
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value,
+  )
+  @IsString()
+  @IsNotEmpty({ message: 'Vui lòng nhập tên phòng ban.' })
+  @MaxLength(120)
+  @Matches(/^(?!unassigned$).+$/i, { message: 'Tên phòng ban không hợp lệ.' })
+  name: string;
+}
+
+export class TransferDepartmentDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  targetDepartmentId: string;
+
+  @ApiProperty({ enum: ['ALL', 'SELECTED'] })
+  @IsIn(['ALL', 'SELECTED'])
+  scope: 'ALL' | 'SELECTED';
+
+  @ApiProperty({ description: 'Số tài khoản Admin đã xác nhận chuyển' })
+  @IsInt()
+  @Min(1)
+  expectedCount: number;
+
+  @ApiPropertyOptional({ type: [String], description: 'Bắt buộc khi chọn từng nhân viên' })
+  @ValidateIf((dto: TransferDepartmentDto) => dto.scope === 'SELECTED' || dto.userIds !== undefined)
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayUnique()
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  userIds?: string[];
+}
 
 export class CreateUserDto {
   @ApiProperty({
@@ -77,7 +121,7 @@ export class CreateUserDto {
   })
   @IsOptional()
   @IsString()
-  department?: string;
+  department?: string | null;
 
   @ApiPropertyOptional({
     example: 'NV003',

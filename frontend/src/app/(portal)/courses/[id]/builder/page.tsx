@@ -27,7 +27,7 @@ import { useAuth } from '@/context/auth-context';
 import { useToast } from '@/context/toast-context';
 import { ApiError } from '@/lib/api-client';
 import { CONTENT_TYPE_LABELS, formatFileSize } from '@/lib/formatters';
-import { coursesService } from '@/services/courses.service';
+import { courseSkillOptions, coursesService } from '@/services/courses.service';
 import type {
   ContentType,
   CourseDetail,
@@ -40,20 +40,12 @@ import {
   PageHeader,
   EmptyState,
   Input,
+  Select,
   Skeleton,
   Textarea,
 } from '@/components/ui/primitives';
 import { ConfirmDialog } from '@/components/ui/overlays';
 import { QuizManagerPanel } from '@/components/features/quiz-manager-panel';
-
-const SUGGESTED_COURSE_SKILLS = [
-  'Java Core & OOP',
-  'Spring Boot & REST API',
-  'PostgreSQL & SQL',
-  'Git & CI/CD',
-  'System Architecture',
-  'Frontend & TypeScript',
-];
 
 type ActiveBuilderView = 'SETTINGS' | 'MODULE';
 type ModuleWorkspaceTab = 'LESSONS' | 'QUIZ' | 'CONFIG';
@@ -127,7 +119,9 @@ export default function CourseBuilderStudioPage() {
   const syncCourseForm = useCallback((detail: CourseDetail) => {
     setCode(detail.code);
     setTitle(detail.title);
-    setSkillName(detail.skillName || '');
+    setSkillName(
+      courseSkillOptions.find(option => option.value === detail.skillName)?.value ?? '',
+    );
     setDescription(detail.description || '');
     setEstimatedHours(String(detail.estimatedHours ?? 0));
   }, []);
@@ -232,7 +226,7 @@ export default function CourseBuilderStudioPage() {
       await coursesService.update(course.id, {
         code: code.trim().toUpperCase(),
         title: title.trim(),
-        skillName: skillName.trim() || null,
+        skillName: skillName || undefined,
         description: description.trim(),
         estimatedHours: Number(estimatedHours) || 0,
       });
@@ -969,29 +963,22 @@ export default function CourseBuilderStudioPage() {
                   />
                 </div>
 
-                <div className="space-y-1.5">
-                  <Input
-                    label="Kỹ năng đánh giá (Ma trận năng lực)"
-                    placeholder="VD: Java Core & OOP"
+                <div>
+                  <Select
+                    id="course-skill"
+                    label="Nhóm kỹ năng"
+                    options={courseSkillOptions}
                     value={skillName}
                     onChange={(e) => setSkillName(e.target.value)}
+                    required={courseSkillOptions.some(
+                      option => option.value !== '' && option.value === course.skillName,
+                    )}
                   />
-                  <div className="flex flex-wrap gap-1.5">
-                    {SUGGESTED_COURSE_SKILLS.map((sk) => (
-                      <button
-                        key={sk}
-                        type="button"
-                        onClick={() => setSkillName(sk)}
-                        className={`rounded-[4px] border px-2 py-0.5 text-[11px] transition-colors cursor-pointer ${
-                          skillName === sk
-                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-semibold text-[var(--accent-text)]'
-                            : 'border-[var(--border-default)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--accent)]'
-                        }`}
-                      >
-                        {sk}
-                      </button>
-                    ))}
-                  </div>
+                  {!skillName && course.skillName && (
+                    <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                      Kỹ năng cũ “{course.skillName}” được giữ nguyên đến khi chọn nhóm mới.
+                    </p>
+                  )}
                 </div>
 
                 <Textarea

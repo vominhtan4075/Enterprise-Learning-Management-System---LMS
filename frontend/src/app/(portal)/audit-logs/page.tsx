@@ -60,11 +60,13 @@ function Change({ entry }: { entry: AuditEntry }) {
   const [name, tone] = actions[entry.action];
   const before = entry.previousValue;
   const after = entry.newValue;
+  const isTransfer = entry.action === 'PROFILE_UPDATE' &&
+    entry.changedFields.includes('department') && before && after;
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <Badge tone={tone}>{name}</Badge>
+      <Badge tone={tone}>{isTransfer ? 'Chuyển phòng ban' : name}</Badge>
       <div className="flex flex-wrap items-center gap-x-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-        {before && <span>{labels[before] ?? before}</span>}
+        {before && <span>{isTransfer ? before : labels[before] ?? before}</span>}
         {before && after && (
           <>
             <ArrowRight aria-hidden className="size-3.5" />
@@ -73,10 +75,10 @@ function Change({ entry }: { entry: AuditEntry }) {
         )}
         {after && (
           <span className="font-medium text-[var(--text-primary)]">
-            {labels[after] ?? after}
+            {isTransfer ? after : labels[after] ?? after}
           </span>
         )}
-        {entry.changedFields.map((key) => labels[key] ?? key).join(' · ')}
+        {!isTransfer && entry.changedFields.map((key) => labels[key] ?? key).join(' · ')}
       </div>
     </div>
   );
