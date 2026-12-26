@@ -86,7 +86,7 @@ export default function DetailedReportsPage() {
     reportsService
       .getCourseOptions()
       .then((res) => {
-        if (!cancelled) setCourses(res);
+        if (!cancelled) setCourses(Array.isArray(res) ? res : []);
       })
       .catch(() => {
         if (!cancelled) showError('Không thể tải danh sách khóa học.');

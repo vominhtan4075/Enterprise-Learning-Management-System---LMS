@@ -497,6 +497,8 @@ test('Báo cáo chỉ xếp mỗi nhân viên vào một trạng thái học t�
     await page.route('**/api/v1/**', (route) => {
       const { pathname } = new URL(route.request().url());
       if (pathname.endsWith('/auth/me')) return route.fulfill({ json: user });
+      if (pathname.endsWith('/reports/course-options'))
+        return route.fulfill({ json: [] });
       if (pathname.endsWith('/reports/completion'))
         return route.fulfill({
           json: {
