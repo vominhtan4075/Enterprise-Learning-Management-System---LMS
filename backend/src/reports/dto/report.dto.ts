@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
-import { IsEnum, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { IsEnum, IsIn, IsInt, Max, Min, IsOptional, IsString, MaxLength } from 'class-validator';
 import type { CompetencyStatus } from '../../competency/competency.constants.js';
 import { PositionLevel } from '../../generated/prisma/enums.js';
 
@@ -66,6 +66,24 @@ export class QueryReportsDto {
   )
   @IsEnum(PositionLevel)
   position?: PositionLevel;
+}
+
+export class TrainingReportDto extends QueryReportsDto {
+  @ApiPropertyOptional({ example: 2026, description: 'Năm báo cáo theo giờ Việt Nam' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1900)
+  @Max(9999)
+  year?: number;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 4, description: 'Quý trong năm đã chọn' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(4)
+  quarter?: number;
 }
 
 const competencyStatuses: CompetencyStatus[] = ['PASSED', 'GAP', 'NOT_ASSESSED'];

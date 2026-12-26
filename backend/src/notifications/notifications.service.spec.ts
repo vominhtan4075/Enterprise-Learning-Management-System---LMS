@@ -173,6 +173,22 @@ describe('WP10 – Notifications & Deadline Reminders', () => {
 
       const res = await service.runDeadlineRemindersJob(now);
 
+      expect(prismaMock.courseEnrollment.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { status: 'IN_PROGRESS', course: { deletedAt: null } },
+        }),
+      );
+      expect(prismaMock.pathEnrollment.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            status: 'IN_PROGRESS',
+            learningPath: {
+              archivedAt: null,
+              pathCourses: { some: { course: { deletedAt: null } } },
+            },
+          },
+        }),
+      );
       expect(res.overdueMarked).toBe(1);
       expect(prismaMock.pathEnrollment.update).toHaveBeenCalledWith({
         where: { id: 'pe-1' },

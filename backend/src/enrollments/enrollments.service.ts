@@ -30,6 +30,8 @@ import {
 } from './dto/enrollment.dto.js';
 import { formatVnDate } from '../notifications/reminder.helper.js';
 import {
+  activeCourseEnrollment,
+  activePathEnrollment,
   calculateProgressPercentage,
   computeEffectiveStatus,
   computeEndOfDayDeadlineVn,
@@ -164,13 +166,13 @@ export class EnrollmentsService {
 
     const targetCode = positionToCode[user.position];
     let path = await this.prisma.learningPath.findFirst({
-      where: { code: targetCode, archivedAt: null },
+      where: { code: targetCode, ...activePathEnrollment.learningPath },
       select: { id: true, code: true, title: true, estimatedDays: true },
     });
 
     if (!path) {
       path = await this.prisma.learningPath.findFirst({
-        where: { targetPosition: user.position, archivedAt: null },
+        where: { targetPosition: user.position, ...activePathEnrollment.learningPath },
         orderBy: [{ isMandatory: 'desc' }, { createdAt: 'asc' }],
         select: { id: true, code: true, title: true, estimatedDays: true },
       });
@@ -281,6 +283,7 @@ export class EnrollmentsService {
         ? this.prisma.courseEnrollment.findMany({
             where: {
               ...courseScope,
+              ...activeCourseEnrollment,
               ...(query.courseId ? { courseId: query.courseId } : {}),
               user: userFilter,
             },
@@ -313,6 +316,7 @@ export class EnrollmentsService {
         ? this.prisma.pathEnrollment.findMany({
             where: {
               ...pathScope,
+              ...activePathEnrollment,
               ...(query.pathId ? { pathId: query.pathId } : {}),
               user: userFilter,
             },
@@ -513,7 +517,7 @@ export class EnrollmentsService {
     const [courseEnrollments, pathEnrollments, completedLessons, passedQuizzes] =
       await Promise.all([
         this.prisma.courseEnrollment.findMany({
-          where: { userId },
+          where: { userId, ...activeCourseEnrollment },
           include: {
             course: {
               include: {
@@ -534,7 +538,7 @@ export class EnrollmentsService {
           },
         }),
         this.prisma.pathEnrollment.findMany({
-          where: { userId },
+          where: { userId, ...activePathEnrollment },
           include: {
             learningPath: {
               include: {
@@ -1200,7 +1204,7 @@ export class EnrollmentsService {
     entry: any;
   }> {
     const courseEnroll = await this.prisma.courseEnrollment.findUnique({
-      where: { id },
+      where: { id, ...activeCourseEnrollment },
       include: {
         user: {
           select: {
@@ -1231,7 +1235,7 @@ export class EnrollmentsService {
     }
 
     const pathEnroll = await this.prisma.pathEnrollment.findUnique({
-      where: { id },
+      where: { id, ...activePathEnrollment },
       include: {
         user: {
           select: {

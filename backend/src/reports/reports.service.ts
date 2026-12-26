@@ -16,7 +16,11 @@ import {
   roundScore,
   type PositionEnum,
 } from '../competency/competency.constants.js';
-import { computeEffectiveStatus } from '../enrollments/enrollment.helpers.js';
+import {
+  computeEffectiveStatus,
+  reportableCourseEnrollment,
+  reportablePathEnrollment,
+} from '../enrollments/enrollment.helpers.js';
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
 import {
   EnrollmentStatus,
@@ -27,9 +31,43 @@ import {
   ExportCompetencyMatrixDto,
   QueryDashboardDto,
   QueryReportsDto,
+  TrainingReportDto,
 } from './dto/report.dto.js';
 
 const DASHBOARD_CACHE_TTL = 60;
+
+// Vietnam has a fixed UTC+7 offset. Use half-open intervals for quarter boundaries.
+const ICT_OFFSET = 7 * 60 * 60 * 1000;
+
+function reportYear({ year, quarter }: TrainingReportDto) {
+  if (!year) {
+    if (quarter) {
+      throw new BusinessException(ErrorCode.BAD_REQUEST, 'Vui lòng chọn năm khi lọc theo quý.', HttpStatus.BAD_REQUEST);
+    }
+    return null;
+  }
+  const gte = new Date(Date.UTC(year, 0, 1) - ICT_OFFSET);
+  const lt = new Date(Date.UTC(year + 1, 0, 1) - ICT_OFFSET);
+  return {
+    range: { gte, lt },
+    quarterOf(date: Date | null) {
+      if (!date || date < gte || date >= lt) return 0;
+      return 1 + Math.floor(new Date(date.getTime() + ICT_OFFSET).getUTCMonth() / 3);
+    },
+  };
+}
+
+function attemptWindow(range: Prisma.DateTimeFilter): Prisma.QuizAttemptWhereInput {
+  return { OR: [{ submittedAt: range }, { submittedAt: null, createdAt: range }] };
+}
+
+// Older scored attempts may have neither a status nor a submission timestamp.
+const scoredAttempt: Prisma.QuizAttemptWhereInput = {
+  OR: [{ status: 'SUBMITTED' }, { status: null }],
+};
+const finishedAttempt: Prisma.QuizAttemptWhereInput = {
+  OR: [scoredAttempt, { status: 'EXPIRED' }],
+};
 
 interface ParsedDashboardRange {
   fromRaw: string | null;
@@ -55,12 +93,9 @@ export class ReportsService {
    * - TRAINER: Tổng quan các khóa học do mình phụ trách và học viên được mình giao bài.
    * - EMPLOYEE: Tổng quan tiến độ học tập cá nhân, số kỹ năng đạt chuẩn và phân bố điểm quiz.
    */
-  async getDashboard(
-    actor: AuthenticatedUser,
-    query: QueryDashboardDto = {},
-  ) {
+  async getDashboard(actor: AuthenticatedUser, query: QueryDashboardDto = {}) {
     const range = this.parseDateRange(query);
-    const cacheKey = `lms:dash:${actor.role}:${actor.id}:${range.fromRaw ?? 'all'}:${range.toRaw ?? 'all'}`;
+    const cacheKey = `lms:dash:v3:${actor.role}:${actor.id}:${range.fromRaw ?? 'all'}:${range.toRaw ?? 'all'}`;
 
     return this.redis.remember(cacheKey, DASHBOARD_CACHE_TTL, async () => {
       if (actor.role === RoleCode.EMPLOYEE) {
@@ -95,8 +130,7 @@ export class ReportsService {
       const filteredEmployees = allEmployees.filter((e: { userId: string }) =>
         scopedUserIds.has(e.userId),
       );
-      const positionSummary =
-        this.competencyService.aggregateByFivePositions(filteredEmployees);
+      const positionSummary = this.competencyService.aggregateByFivePositions(filteredEmployees);
 
       return {
         ...matrixResult,
@@ -243,22 +277,15 @@ export class ReportsService {
       };
     });
 
-    const assessedScores = competencies
-      .map((c) => c.score)
-      .filter((s): s is number => s !== null);
+    const assessedScores = competencies.map((c) => c.score).filter((s): s is number => s !== null);
     const avgScore =
       assessedScores.length > 0
-        ? roundScore(
-            assessedScores.reduce((sum, s) => sum + s, 0) /
-              assessedScores.length,
-          )
+        ? roundScore(assessedScores.reduce((sum, s) => sum + s, 0) / assessedScores.length)
         : 0;
 
     const passedCount = competencies.filter((c) => c.status === 'PASSED').length;
     const gapCount = competencies.filter((c) => c.status === 'GAP').length;
-    const notAssessedCount = competencies.filter(
-      (c) => c.status === 'NOT_ASSESSED',
-    ).length;
+    const notAssessedCount = competencies.filter((c) => c.status === 'NOT_ASSESSED').length;
 
     return {
       userId: actor.id,
@@ -275,25 +302,47 @@ export class ReportsService {
     };
   }
 
+  getCourseOptions(actor: AuthenticatedUser) {
+    const trainer = actor.role === RoleCode.TRAINER;
+    return this.prisma.course.findMany({
+      where: {
+        ...(trainer
+          ? {
+              OR: [
+                { createdById: actor.id },
+                { courseEnrollments: { some: { assignedById: actor.id } } },
+              ],
+            }
+          : {}),
+        AND: {
+          OR: [
+            { deletedAt: null },
+            { courseEnrollments: { some: {} } },
+            { modules: { some: { quiz: { quizAttempts: { some: finishedAttempt } } } } },
+          ],
+        },
+      },
+      select: { id: true, code: true, title: true, deletedAt: true, createdAt: true },
+      orderBy: { code: 'asc' },
+    });
+  }
+
   /**
    * GET /api/v1/reports/completion (Báo cáo tỷ lệ hoàn thành theo phòng ban & cá nhân – [OV] §9)
    */
-  async getCompletionReport(
-    actor: AuthenticatedUser,
-    query: QueryReportsDto,
-  ) {
+  async getCompletionReport(actor: AuthenticatedUser, query: TrainingReportDto) {
+    const period = reportYear(query);
     const queryHash = createHash('md5')
       .update(JSON.stringify({ role: actor.role, id: actor.id, query }))
       .digest('hex');
-    const cacheKey = `lms:dash:completion:${queryHash}`;
+    const cacheKey = `lms:dash:completion:v3:${queryHash}`;
 
     return this.redis.remember(cacheKey, DASHBOARD_CACHE_TTL, async () => {
       const now = new Date();
       const departmentFilter = query.department ?? query.departmentId;
 
       const userWhere: Prisma.UserWhereInput = {
-        deletedAt: null,
-        isActive: true,
+        ...(period ? {} : { deletedAt: null, isActive: true }),
         role: { code: RoleCode.EMPLOYEE },
         ...(departmentFilter
           ? {
@@ -311,56 +360,74 @@ export class ReportsService {
       const trainerCourseScope: Prisma.CourseEnrollmentWhereInput =
         actor.role === RoleCode.TRAINER
           ? {
-              OR: [
-                { assignedById: actor.id },
-                { course: { createdById: actor.id } },
-              ],
+              OR: [{ assignedById: actor.id }, { course: { createdById: actor.id } }],
             }
           : {};
 
+      // A March assignment completed in April belongs to Q1's cohort and Q2's activity.
+      const events = period
+        ? {
+            AND: {
+              OR: [
+                { createdAt: period.range },
+                { completedAt: period.range },
+                { deadline: period.range },
+              ],
+            },
+          }
+        : null;
       const [pathEnrollments, courseEnrollments] = await Promise.all([
-        this.prisma.pathEnrollment.findMany({
-          where: {
-            ...trainerScope,
-            user: userWhere,
-            ...(query.learningPathId ? { pathId: query.learningPathId } : {}),
-          },
-          include: {
-            user: {
-              select: {
-                id: true,
-                fullName: true,
-                email: true,
-                department: true,
-                position: true,
+        query.courseId
+          ? []
+          : this.prisma.pathEnrollment.findMany({
+              where: {
+                ...trainerScope,
+                ...(events ?? reportablePathEnrollment),
+                user: userWhere,
+                ...(query.learningPathId ? { pathId: query.learningPathId } : {}),
               },
-            },
-            learningPath: {
-              select: { id: true, code: true, title: true },
-            },
-          },
-        }),
-        this.prisma.courseEnrollment.findMany({
-          where: {
-            ...trainerCourseScope,
-            user: userWhere,
-            ...(query.courseId ? { courseId: query.courseId } : {}),
-          },
-          include: {
-            user: {
-              select: {
-                id: true,
-                fullName: true,
-                email: true,
-                department: true,
-                position: true,
+              include: {
+                user: {
+                  select: {
+                    id: true,
+                    fullName: true,
+                    email: true,
+                    department: true,
+                    position: true,
+                  },
+                },
+                learningPath: {
+                  select: {
+                    archivedAt: true,
+                    pathCourses: { select: { course: { select: { deletedAt: true } } } },
+                  },
+                },
               },
-            },
-            course: {
-              select: { id: true, code: true, title: true },
-            },
-          },
-        }),
+            }),
+        query.learningPathId
+          ? []
+          : this.prisma.courseEnrollment.findMany({
+              where: {
+                ...trainerCourseScope,
+                ...(events ?? reportableCourseEnrollment),
+                user: userWhere,
+                ...(query.courseId ? { courseId: query.courseId } : {}),
+              },
+              include: {
+                user: {
+                  select: {
+                    id: true,
+                    fullName: true,
+                    email: true,
+                    department: true,
+                    position: true,
+                  },
+                },
+                course: {
+                  select: { deletedAt: true },
+                },
+              },
+            }),
       ]);
 
       const deptStatsMap = new Map<
@@ -369,6 +436,7 @@ export class ReportsService {
           department: string;
           totalEnrollments: number;
           completed: number;
+          stopped: number;
           inProgress: number;
           overdue: number;
           sumProgress: number;
@@ -385,12 +453,20 @@ export class ReportsService {
           position: string;
           totalEnrollments: number;
           completed: number;
+          stopped: number;
           inProgress: number;
           overdue: number;
           sumProgress: number;
         }
       >();
 
+      const quarters = Array.from({ length: 4 }, (_, i) => ({
+        quarter: i + 1,
+        assigned: 0,
+        completed: 0,
+        completionsInPeriod: 0,
+        missedDeadlines: 0,
+      }));
       const recordItem = (
         u: {
           id: string;
@@ -399,17 +475,44 @@ export class ReportsService {
           department: string | null;
           position: string;
         },
-        rawStatus: EnrollmentStatus,
-        deadline: Date,
-        progressPct: number,
+        item: {
+          status: EnrollmentStatus;
+          deadline: Date;
+          createdAt: Date;
+          completedAt: Date | null;
+          progressPercentage: Prisma.Decimal;
+        },
+        stoppedAt: Date | null,
       ) => {
-        const effStatus = computeEffectiveStatus(rawStatus, deadline, now);
+        const done = item.status === EnrollmentStatus.COMPLETED;
+        if (period) {
+          const completed = period.quarterOf(item.completedAt);
+          if (done && completed) quarters[completed - 1].completionsInPeriod++;
+          const due = period.quarterOf(item.deadline);
+          if (
+            due &&
+            item.deadline < now &&
+            (!stoppedAt || item.deadline < stoppedAt) &&
+            (!done || (item.completedAt && item.completedAt > item.deadline))
+          ) {
+            quarters[due - 1].missedDeadlines++;
+          }
+          const assigned = period.quarterOf(item.createdAt);
+          if (!assigned) return;
+          quarters[assigned - 1].assigned++;
+          if (done) quarters[assigned - 1].completed++;
+          if (query.quarter && query.quarter !== assigned) return;
+        }
+        const progressPct = Number(item.progressPercentage);
+        const effStatus =
+          !done && stoppedAt ? 'STOPPED' : computeEffectiveStatus(item.status, item.deadline, now);
         const deptName = u.department ?? 'Unassigned';
 
         const dStat = deptStatsMap.get(deptName) ?? {
           department: deptName,
           totalEnrollments: 0,
           completed: 0,
+          stopped: 0,
           inProgress: 0,
           overdue: 0,
           sumProgress: 0,
@@ -418,6 +521,7 @@ export class ReportsService {
         dStat.sumProgress += progressPct;
         if (effStatus === EnrollmentStatus.COMPLETED) dStat.completed++;
         else if (effStatus === EnrollmentStatus.OVERDUE) dStat.overdue++;
+        else if (effStatus === 'STOPPED') dStat.stopped++;
         else dStat.inProgress++;
         deptStatsMap.set(deptName, dStat);
 
@@ -429,6 +533,7 @@ export class ReportsService {
           position: u.position,
           totalEnrollments: 0,
           completed: 0,
+          stopped: 0,
           inProgress: 0,
           overdue: 0,
           sumProgress: 0,
@@ -437,42 +542,41 @@ export class ReportsService {
         uStat.sumProgress += progressPct;
         if (effStatus === EnrollmentStatus.COMPLETED) uStat.completed++;
         else if (effStatus === EnrollmentStatus.OVERDUE) uStat.overdue++;
+        else if (effStatus === 'STOPPED') uStat.stopped++;
         else uStat.inProgress++;
         userStatsMap.set(u.id, uStat);
       };
 
       for (const pe of pathEnrollments) {
-        recordItem(
-          pe.user,
-          pe.status,
-          pe.deadline,
-          Number(pe.progressPercentage),
-        );
+        const path = pe.learningPath;
+        const steps = path.pathCourses ?? [];
+        const lastRemoval =
+          steps.length && steps.every((pc) => pc.course.deletedAt)
+            ? new Date(Math.max(...steps.map((pc) => pc.course.deletedAt!.getTime())))
+            : null;
+        const stopped =
+          path.archivedAt && (!lastRemoval || path.archivedAt < lastRemoval)
+            ? path.archivedAt
+            : lastRemoval;
+        // A path with no remaining links has no reliable removal timestamp.
+        recordItem(pe.user, pe, stopped ?? (period && !steps.length ? pe.createdAt : null));
       }
 
       for (const ce of courseEnrollments) {
-        recordItem(
-          ce.user,
-          ce.status,
-          ce.deadline,
-          Number(ce.progressPercentage),
-        );
+        recordItem(ce.user, ce, ce.course.deletedAt);
       }
 
       const byDepartment = [...deptStatsMap.values()].map((d) => ({
         department: d.department,
         totalEnrollments: d.totalEnrollments,
         completed: d.completed,
+        stopped: d.stopped,
         inProgress: d.inProgress,
         overdue: d.overdue,
         completionRate:
-          d.totalEnrollments > 0
-            ? Math.round((d.completed / d.totalEnrollments) * 1000) / 10
-            : 0,
+          d.totalEnrollments > 0 ? Math.round((d.completed / d.totalEnrollments) * 1000) / 10 : 0,
         avgProgressPercentage:
-          d.totalEnrollments > 0
-            ? Math.round((d.sumProgress / d.totalEnrollments) * 10) / 10
-            : 0,
+          d.totalEnrollments > 0 ? Math.round((d.sumProgress / d.totalEnrollments) * 10) / 10 : 0,
       }));
 
       const byEmployee = [...userStatsMap.values()].map((u) => ({
@@ -483,34 +587,28 @@ export class ReportsService {
         position: u.position,
         totalEnrollments: u.totalEnrollments,
         completed: u.completed,
+        stopped: u.stopped,
         inProgress: u.inProgress,
         overdue: u.overdue,
         completionRate:
-          u.totalEnrollments > 0
-            ? Math.round((u.completed / u.totalEnrollments) * 1000) / 10
-            : 0,
+          u.totalEnrollments > 0 ? Math.round((u.completed / u.totalEnrollments) * 1000) / 10 : 0,
         avgProgressPercentage:
-          u.totalEnrollments > 0
-            ? Math.round((u.sumProgress / u.totalEnrollments) * 10) / 10
-            : 0,
+          u.totalEnrollments > 0 ? Math.round((u.sumProgress / u.totalEnrollments) * 10) / 10 : 0,
       }));
 
-      const totalEnrollments = byDepartment.reduce(
-        (s, d) => s + d.totalEnrollments,
-        0,
-      );
+      const totalEnrollments = byDepartment.reduce((s, d) => s + d.totalEnrollments, 0);
       const totalCompleted = byDepartment.reduce((s, d) => s + d.completed, 0);
       const totalOverdue = byDepartment.reduce((s, d) => s + d.overdue, 0);
 
       return {
+        quarters: period ? quarters : [],
         summary: {
+          totalStopped: byDepartment.reduce((sum, d) => sum + d.stopped, 0),
           totalEnrollments,
           totalCompleted,
           totalOverdue,
           overallCompletionRate:
-            totalEnrollments > 0
-              ? Math.round((totalCompleted / totalEnrollments) * 1000) / 10
-              : 0,
+            totalEnrollments > 0 ? Math.round((totalCompleted / totalEnrollments) * 1000) / 10 : 0,
         },
         byDepartment,
         byEmployee,
@@ -521,75 +619,101 @@ export class ReportsService {
   /**
    * GET /api/v1/reports/quiz-scores (Báo cáo điểm trung bình & tỷ lệ đỗ Quiz – [OV] §9)
    */
-  async getQuizScoresReport(
-    actor: AuthenticatedUser,
-    query: QueryReportsDto,
-  ) {
+  async getQuizScoresReport(actor: AuthenticatedUser, query: TrainingReportDto) {
+    const period = reportYear(query);
+    const finished = period
+      ? { AND: [finishedAttempt, attemptWindow(period.range)] }
+      : finishedAttempt;
     const quizzes = await this.prisma.quiz.findMany({
       where: {
         module: {
-          deletedAt: null,
           course: {
-            deletedAt: null,
             ...(query.courseId ? { id: query.courseId } : {}),
-            ...(actor.role === RoleCode.TRAINER
-              ? { createdById: actor.id }
-              : {}),
+            ...(actor.role === RoleCode.TRAINER ? { createdById: actor.id } : {}),
             ...(query.learningPathId
-              ? {
-                  pathCourses: {
-                    some: { pathId: query.learningPathId },
-                  },
-                }
+              ? { pathCourses: { some: { pathId: query.learningPathId } } }
               : {}),
           },
         },
+        OR: [
+          { quizAttempts: { some: finished } },
+          ...(period ? [] : [{ module: { deletedAt: null, course: { deletedAt: null } } }]),
+        ],
       },
       include: {
         module: {
           select: {
             id: true,
             title: true,
-            moduleOrder: true,
-            course: {
-              select: { id: true, code: true, title: true },
-            },
+            deletedAt: true,
+            course: { select: { id: true, code: true, title: true, deletedAt: true } },
           },
         },
         quizAttempts: {
+          where: finished,
           select: {
-            id: true,
             userId: true,
             score: true,
             isPassed: true,
-            attemptNumber: true,
+            status: true,
+            submittedAt: true,
+            createdAt: true,
           },
         },
       },
       orderBy: { createdAt: 'asc' },
     });
 
-    const items = quizzes.map((q) => {
-      const attempts = q.quizAttempts;
-      const totalAttempts = attempts.length;
-      const passedAttempts = attempts.filter((a) => a.isPassed).length;
-      const uniqueLearners = new Set(attempts.map((a) => a.userId)).size;
-      const avgScore =
-        totalAttempts > 0
-          ? Math.round(
-              (attempts.reduce((s, a) => s + Number(a.score), 0) /
-                totalAttempts) *
-                10,
-            ) / 10
-          : 0;
+    const quarters = Array.from({ length: 4 }, (_, i) => ({
+      quarter: i + 1,
+      submitted: 0,
+      expired: 0,
+      passed: 0,
+      scoreSum: 0,
+    }));
+    let scoreSum = 0;
+    const items = quizzes.flatMap((q) => {
+      let expiredAttempts = 0;
+      let passedAttempts = 0;
+      let totalAttempts = 0;
+      let totalScore = 0;
+      const learners = new Set<string>();
+      for (const a of q.quizAttempts) {
+        const expired = a.status === 'EXPIRED';
+        if (period) {
+          const quarter = period.quarterOf(a.submittedAt ?? a.createdAt);
+          if (!quarter) continue;
+          const stats = quarters[quarter - 1];
+          if (expired) stats.expired++;
+          else {
+            stats.submitted++;
+            if (a.isPassed) stats.passed++;
+            stats.scoreSum += Number(a.score);
+          }
+          if (query.quarter && query.quarter !== quarter) continue;
+        }
+        learners.add(a.userId);
+        if (expired) {
+          expiredAttempts++;
+          continue;
+        }
+        totalAttempts++;
+        totalScore += Number(a.score);
+        if (a.isPassed) passedAttempts++;
+      }
+      if (period && !totalAttempts && !expiredAttempts) return [];
+      scoreSum += totalScore;
+      const uniqueLearners = learners.size;
+      const avgScore = totalAttempts ? Math.round((totalScore / totalAttempts) * 10) / 10 : 0;
       const passRate =
-        totalAttempts > 0
-          ? Math.round((passedAttempts / totalAttempts) * 1000) / 10
-          : 0;
+        totalAttempts > 0 ? Math.round((passedAttempts / totalAttempts) * 1000) / 10 : 0;
 
       return {
         quizId: q.id,
         quizTitle: q.title,
+        courseDeleted: Boolean(q.module.course.deletedAt),
+        moduleDeleted: Boolean(q.module.deletedAt),
+        expiredAttempts,
         quizType: q.quizType,
         passingScore: Number(q.passingScore),
         moduleId: q.module.id,
@@ -606,17 +730,18 @@ export class ReportsService {
     });
 
     const totalAttemptsAll = items.reduce((s, i) => s + i.totalAttempts, 0);
-    const attemptedItems = items.filter((i) => i.totalAttempts > 0);
-    const overallAvgScore =
-      attemptedItems.length > 0
-        ? Math.round(
-            (attemptedItems.reduce((s, i) => s + i.avgScore, 0) /
-              attemptedItems.length) *
-              10,
-          ) / 10
-        : 0;
+    const overallAvgScore = totalAttemptsAll
+      ? Math.round((scoreSum / totalAttemptsAll) * 10) / 10
+      : 0;
 
     return {
+      quarters: period
+        ? quarters.map(({ scoreSum, ...row }) => ({
+            ...row,
+            avgScore: row.submitted ? Math.round((scoreSum / row.submitted) * 10) / 10 : 0,
+          }))
+        : [],
+      totalExpired: items.reduce((sum, item) => sum + item.expiredAttempts, 0),
       totalQuizzes: items.length,
       totalAttempts: totalAttemptsAll,
       overallAvgScore,
@@ -662,9 +787,10 @@ export class ReportsService {
         (employee.department ?? '').toLowerCase().includes(search)
       );
     });
-    const positionSummary = query.status || search
-      ? this.competencyService.aggregateByFivePositions(employees)
-      : (data.positionSummary ?? []);
+    const positionSummary =
+      query.status || search
+        ? this.competencyService.aggregateByFivePositions(employees)
+        : (data.positionSummary ?? []);
 
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'NovaTech Corporate LMS';
@@ -695,9 +821,7 @@ export class ReportsService {
         avgScore: emp.avgScore,
       };
 
-      const compMap = new Map(
-        (emp.competencies ?? []).map((c) => [c.skillName, c]),
-      );
+      const compMap = new Map((emp.competencies ?? []).map((c) => [c.skillName, c]));
 
       skills.forEach((skill, idx) => {
         const comp = compMap.get(skill);
@@ -736,15 +860,11 @@ export class ReportsService {
     return new StreamableFile(buffer);
   }
 
-  private async buildOrganizationDashboard(
-    actor: AuthenticatedUser,
-    range: ParsedDashboardRange,
-  ) {
+  private async buildOrganizationDashboard(actor: AuthenticatedUser, range: ParsedDashboardRange) {
     const now = new Date();
     const createdAtFilter = this.buildCreatedAtFilter(range.from, range.to);
     const hasCourseFindMany = typeof this.prisma.course?.findMany === 'function';
-    const hasNotificationFindMany =
-      typeof this.prisma.notification?.findMany === 'function';
+    const hasNotificationFindMany = typeof this.prisma.notification?.findMany === 'function';
 
     const [
       totalUsers,
@@ -766,15 +886,15 @@ export class ReportsService {
         where: { archivedAt: null },
       }),
       this.prisma.pathEnrollment.findMany({
-        where: createdAtFilter,
+        where: { ...createdAtFilter, ...reportablePathEnrollment },
         select: { status: true, deadline: true, progressPercentage: true },
       }),
       this.prisma.courseEnrollment.findMany({
-        where: createdAtFilter,
+        where: { ...createdAtFilter, ...reportableCourseEnrollment },
         select: { status: true, deadline: true, progressPercentage: true },
       }),
       this.prisma.quizAttempt.findMany({
-        where: createdAtFilter,
+        where: this.scoreFilter(createdAtFilter),
         select: { score: true, isPassed: true },
       }),
       hasCourseFindMany
@@ -821,25 +941,19 @@ export class ReportsService {
 
     const totalEnrollments = allEnrollments.length;
     const completionRate =
-      totalEnrollments > 0
-        ? Math.round((completedEnrollments / totalEnrollments) * 1000) / 10
-        : 0;
+      totalEnrollments > 0 ? Math.round((completedEnrollments / totalEnrollments) * 1000) / 10 : 0;
 
     const avgQuizScore =
       quizAttempts.length > 0
         ? Math.round(
-            (quizAttempts.reduce((s, a) => s + Number(a.score), 0) /
-              quizAttempts.length) *
-              10,
+            (quizAttempts.reduce((s, a) => s + Number(a.score), 0) / quizAttempts.length) * 10,
           ) / 10
         : 0;
 
     const courseCompletion = coursesWithEnrollments.map((c) => {
       const total = c.courseEnrollments.length;
       const completed = c.courseEnrollments.filter(
-        (e) =>
-          computeEffectiveStatus(e.status, e.deadline, now) ===
-          EnrollmentStatus.COMPLETED,
+        (e) => computeEffectiveStatus(e.status, e.deadline, now) === EnrollmentStatus.COMPLETED,
       ).length;
       return {
         name: c.title,
@@ -850,10 +964,7 @@ export class ReportsService {
     const activities = recentNotifications.map((n) => ({
       id: n.id,
       title: n.title || n.body,
-      time:
-        n.createdAt instanceof Date
-          ? n.createdAt.toISOString()
-          : String(n.createdAt),
+      time: n.createdAt instanceof Date ? n.createdAt.toISOString() : String(n.createdAt),
       type: this.mapNotificationActivityType(String(n.type)),
     }));
 
@@ -882,17 +993,12 @@ export class ReportsService {
     };
   }
 
-  private async buildTrainerDashboard(
-    actor: AuthenticatedUser,
-    range: ParsedDashboardRange,
-  ) {
+  private async buildTrainerDashboard(actor: AuthenticatedUser, range: ParsedDashboardRange) {
     const now = new Date();
     const createdAtFilter = this.buildCreatedAtFilter(range.from, range.to);
-    const hasQuizAttemptFindMany =
-      typeof this.prisma.quizAttempt?.findMany === 'function';
+    const hasQuizAttemptFindMany = typeof this.prisma.quizAttempt?.findMany === 'function';
     const hasCourseFindMany = typeof this.prisma.course?.findMany === 'function';
-    const hasNotificationFindMany =
-      typeof this.prisma.notification?.findMany === 'function';
+    const hasNotificationFindMany = typeof this.prisma.notification?.findMany === 'function';
 
     const [
       myCoursesCount,
@@ -906,15 +1012,13 @@ export class ReportsService {
         where: { createdById: actor.id, deletedAt: null },
       }),
       this.prisma.pathEnrollment.findMany({
-        where: { assignedById: actor.id, ...createdAtFilter },
+        where: { assignedById: actor.id, ...createdAtFilter, ...reportablePathEnrollment },
         select: { userId: true, status: true, deadline: true },
       }),
       this.prisma.courseEnrollment.findMany({
         where: {
-          OR: [
-            { assignedById: actor.id },
-            { course: { createdById: actor.id } },
-          ],
+          ...reportableCourseEnrollment,
+          OR: [{ assignedById: actor.id }, { course: { createdById: actor.id } }],
           ...createdAtFilter,
         },
         select: { userId: true, status: true, deadline: true },
@@ -923,7 +1027,7 @@ export class ReportsService {
         ? this.prisma.quizAttempt.findMany({
             where: {
               quiz: { module: { course: { createdById: actor.id } } },
-              ...createdAtFilter,
+              ...this.scoreFilter(createdAtFilter),
             },
             select: { score: true, isPassed: true },
           })
@@ -967,8 +1071,7 @@ export class ReportsService {
       else if (eff === EnrollmentStatus.OVERDUE) overdue++;
     }
 
-    const completionRate =
-      all.length > 0 ? Math.round((completed / all.length) * 1000) / 10 : 0;
+    const completionRate = all.length > 0 ? Math.round((completed / all.length) * 1000) / 10 : 0;
     const avgQuizScore =
       trainerQuizAttempts.length > 0
         ? Math.round(
@@ -981,9 +1084,7 @@ export class ReportsService {
     const courseCompletion = trainerCoursesWithEnrollments.map((c) => {
       const total = c.courseEnrollments.length;
       const done = c.courseEnrollments.filter(
-        (e) =>
-          computeEffectiveStatus(e.status, e.deadline, now) ===
-          EnrollmentStatus.COMPLETED,
+        (e) => computeEffectiveStatus(e.status, e.deadline, now) === EnrollmentStatus.COMPLETED,
       ).length;
       return {
         name: c.title,
@@ -994,10 +1095,7 @@ export class ReportsService {
     const activities = recentNotifications.map((n) => ({
       id: n.id,
       title: n.title || n.body,
-      time:
-        n.createdAt instanceof Date
-          ? n.createdAt.toISOString()
-          : String(n.createdAt),
+      time: n.createdAt instanceof Date ? n.createdAt.toISOString() : String(n.createdAt),
       type: this.mapNotificationActivityType(String(n.type)),
     }));
 
@@ -1021,29 +1119,23 @@ export class ReportsService {
     };
   }
 
-  private async buildEmployeeDashboard(
-    actor: AuthenticatedUser,
-    range: ParsedDashboardRange,
-  ) {
+  private async buildEmployeeDashboard(actor: AuthenticatedUser, range: ParsedDashboardRange) {
     const createdAtFilter = this.buildCreatedAtFilter(range.from, range.to);
-    const [myCompetency, completedLessonsCount, quizAttempts] =
-      await Promise.all([
-        this.getMyCompetencyMatrix(actor),
-        this.prisma.userProgress.count({
-          where: { userId: actor.id, isCompleted: true, ...createdAtFilter },
-        }),
-        this.prisma.quizAttempt.findMany({
-          where: { userId: actor.id, ...createdAtFilter },
-          select: { score: true, isPassed: true },
-        }),
-      ]);
+    const [myCompetency, completedLessonsCount, quizAttempts] = await Promise.all([
+      this.getMyCompetencyMatrix(actor),
+      this.prisma.userProgress.count({
+        where: { userId: actor.id, isCompleted: true, ...createdAtFilter },
+      }),
+      this.prisma.quizAttempt.findMany({
+        where: { userId: actor.id, ...this.scoreFilter(createdAtFilter) },
+        select: { score: true, isPassed: true },
+      }),
+    ]);
 
     const avgQuizScore =
       quizAttempts.length > 0
         ? Math.round(
-            (quizAttempts.reduce((s, a) => s + Number(a.score), 0) /
-              quizAttempts.length) *
-              10,
+            (quizAttempts.reduce((s, a) => s + Number(a.score), 0) / quizAttempts.length) * 10,
           ) / 10
         : 0;
 
@@ -1065,10 +1157,7 @@ export class ReportsService {
     };
   }
 
-  private parseDateBoundary(
-    raw: string | undefined,
-    endOfDay: boolean,
-  ): Date | undefined {
+  private parseDateBoundary(raw: string | undefined, endOfDay: boolean): Date | undefined {
     if (!raw?.trim()) return undefined;
     const trimmed = raw.trim();
     const date = /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
@@ -1103,10 +1192,15 @@ export class ReportsService {
     return { fromRaw, toRaw, from, to };
   }
 
-  private buildCreatedAtFilter(
-    from?: Date,
-    to?: Date,
-  ): { createdAt?: Prisma.DateTimeFilter } {
+  private scoreFilter({
+    createdAt,
+  }: {
+    createdAt?: Prisma.DateTimeFilter;
+  }): Prisma.QuizAttemptWhereInput {
+    return createdAt ? { AND: [scoredAttempt, attemptWindow(createdAt)] } : scoredAttempt;
+  }
+
+  private buildCreatedAtFilter(from?: Date, to?: Date): { createdAt?: Prisma.DateTimeFilter } {
     if (!from && !to) return {};
     return {
       createdAt: {
@@ -1138,14 +1232,8 @@ export class ReportsService {
     ];
   }
 
-  private mapNotificationActivityType(
-    type: string,
-  ): 'assessment' | 'system' | 'course' {
-    if (
-      type === 'QUIZ_PASSED' ||
-      type === 'QUIZ_FAILED' ||
-      type === 'FINAL_FAILED_ALERT'
-    ) {
+  private mapNotificationActivityType(type: string): 'assessment' | 'system' | 'course' {
+    if (type === 'QUIZ_PASSED' || type === 'QUIZ_FAILED' || type === 'FINAL_FAILED_ALERT') {
       return 'assessment';
     }
     if (type === 'WELCOME') {
@@ -1171,17 +1259,9 @@ export class ReportsService {
         typeof emp.avgScore === 'number'
           ? emp.avgScore
           : scores.length > 0
-            ? Math.round(
-                (scores.reduce((sum, val) => sum + val, 0) / scores.length) *
-                  10,
-              ) / 10
+            ? Math.round((scores.reduce((sum, val) => sum + val, 0) / scores.length) * 10) / 10
             : 0;
-      const status =
-        average >= 85
-          ? 'Xuất sắc'
-          : average >= 70
-            ? 'Đạt chuẩn'
-            : 'Cần hỗ trợ';
+      const status = average >= 85 ? 'Xuất sắc' : average >= 70 ? 'Đạt chuẩn' : 'Cần hỗ trợ';
 
       return {
         id: String(emp.userId ?? emp.id ?? ''),
@@ -1196,15 +1276,10 @@ export class ReportsService {
     });
   }
 
-  private async getTrainerScopedLearnerIds(
-    trainerId: string,
-  ): Promise<Set<string>> {
+  private async getTrainerScopedLearnerIds(trainerId: string): Promise<Set<string>> {
     const ceRows = await this.prisma.courseEnrollment.findMany({
       where: {
-        OR: [
-          { assignedById: trainerId },
-          { course: { createdById: trainerId } },
-        ],
+        OR: [{ assignedById: trainerId }, { course: { createdById: trainerId } }],
       },
       select: { userId: true },
     });

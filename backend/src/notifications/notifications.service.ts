@@ -2,6 +2,7 @@ import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../prisma.service.js';
+import { activeCourseEnrollment, activePathEnrollment } from '../enrollments/enrollment.helpers.js';
 import { MailService } from './mail.service.js';
 import { BusinessException } from '../common/exceptions/business.exception.js';
 import { ErrorCode } from '../common/constants/error-codes.js';
@@ -110,7 +111,7 @@ export class NotificationsService {
   async runDeadlineRemindersJob(now: Date = new Date()) {
     const [courseEnrollments, pathEnrollments] = await Promise.all([
       this.prisma.courseEnrollment.findMany({
-        where: { status: EnrollmentStatus.IN_PROGRESS },
+        where: { status: EnrollmentStatus.IN_PROGRESS, ...activeCourseEnrollment },
         include: {
           user: { select: { id: true, email: true, fullName: true } },
           course: { select: { id: true, code: true, title: true } },
@@ -118,7 +119,7 @@ export class NotificationsService {
         },
       }),
       this.prisma.pathEnrollment.findMany({
-        where: { status: EnrollmentStatus.IN_PROGRESS },
+        where: { status: EnrollmentStatus.IN_PROGRESS, ...activePathEnrollment },
         include: {
           user: { select: { id: true, email: true, fullName: true } },
           learningPath: { select: { id: true, code: true, title: true } },

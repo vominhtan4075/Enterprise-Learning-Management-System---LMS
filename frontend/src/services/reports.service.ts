@@ -7,6 +7,7 @@ import type {
   PersonalCompetencyResponse,
   PositionLevel,
   QuizScoresReportResponse,
+  ReportCourseOption,
   RecalculateCompetencyResponse,
 } from '@/types/api.types';
 
@@ -47,7 +48,13 @@ export const reportsService = {
     return apiPost<RecalculateCompetencyResponse>('/competency/recalculate');
   },
 
+  getCourseOptions(): Promise<ReportCourseOption[]> {
+    return apiGet<ReportCourseOption[]>('/reports/course-options');
+  },
+
   getCompletion(params?: {
+    year?: number;
+    quarter?: number;
     department?: string;
     position?: PositionLevel | '';
     learningPathId?: string;
@@ -57,6 +64,8 @@ export const reportsService = {
   },
 
   getQuizScores(params?: {
+    year?: number;
+    quarter?: number;
     courseId?: string;
     learningPathId?: string;
   }): Promise<QuizScoresReportResponse> {
