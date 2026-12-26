@@ -10,8 +10,6 @@ import {
   type EmployeeSkillItem,
 } from '../competency/competency.service.js';
 import {
-  evaluateCompetency,
-  normalizeSkillName,
   POSITION_REQUIRED_SCORES,
   roundScore,
   type PositionEnum,
@@ -95,7 +93,7 @@ export class ReportsService {
    */
   async getDashboard(actor: AuthenticatedUser, query: QueryDashboardDto = {}) {
     const range = this.parseDateRange(query);
-    const cacheKey = `lms:dash:v3:${actor.role}:${actor.id}:${range.fromRaw ?? 'all'}:${range.toRaw ?? 'all'}`;
+    const cacheKey = `lms:dash:v4:${actor.role}:${actor.id}:${range.fromRaw ?? 'all'}:${range.toRaw ?? 'all'}`;
 
     return this.redis.remember(cacheKey, DASHBOARD_CACHE_TTL, async () => {
       if (actor.role === RoleCode.EMPLOYEE) {
@@ -166,117 +164,12 @@ export class ReportsService {
         email: true,
         department: true,
         position: true,
-        competencyMatrices: {
-          select: {
-            skillName: true,
-            proficiencyScore: true,
-            updatedAt: true,
-          },
-          orderBy: { skillName: 'asc' },
-        },
-        pathEnrollments: {
-          select: {
-            pathId: true,
-            learningPath: {
-              select: {
-                id: true,
-                code: true,
-                title: true,
-                pathCourses: {
-                  orderBy: { stepOrder: 'asc' },
-                  select: {
-                    course: {
-                      select: {
-                        skillName: true,
-                        title: true,
-                        modules: {
-                          where: { deletedAt: null },
-                          orderBy: { moduleOrder: 'asc' },
-                          select: { title: true },
-                        },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-        courseEnrollments: {
-          select: {
-            course: {
-              select: {
-                skillName: true,
-                title: true,
-                modules: {
-                  where: { deletedAt: null },
-                  orderBy: { moduleOrder: 'asc' },
-                  select: { title: true },
-                },
-              },
-            },
-          },
-        },
       },
     });
 
     const position = (user?.position ?? actor.position) as PositionEnum;
     const requiredScore = POSITION_REQUIRED_SCORES[position] ?? 70;
-
-    const scoreMap = new Map<string, number>();
-    for (const row of user?.competencyMatrices ?? []) {
-      scoreMap.set(row.skillName, Number(row.proficiencyScore));
-    }
-
-    const collectCourseSkills = (
-      course: {
-        skillName?: string | null;
-        title?: string | null;
-        modules?: Array<{ title: string }>;
-      } | null,
-      target: Set<string>,
-    ) => {
-      if (!course) return;
-      const courseSkill = course.skillName?.trim();
-      if (courseSkill) {
-        target.add(courseSkill);
-        return;
-      }
-      if (course.modules && course.modules.length > 0) {
-        for (const mod of course.modules) {
-          target.add(normalizeSkillName(mod.title));
-        }
-      } else if (course.title) {
-        target.add(normalizeSkillName(course.title));
-      }
-    };
-
-    const expectedSkills = new Set<string>();
-    for (const pe of user?.pathEnrollments ?? []) {
-      for (const pc of pe.learningPath.pathCourses) {
-        collectCourseSkills(pc.course, expectedSkills);
-      }
-    }
-    for (const ce of user?.courseEnrollments ?? []) {
-      collectCourseSkills(ce.course, expectedSkills);
-    }
-    for (const k of scoreMap.keys()) {
-      expectedSkills.add(k);
-    }
-
-    const competencies = [...expectedSkills].map((skillName) => {
-      const rawScore = scoreMap.has(skillName) ? scoreMap.get(skillName)! : null;
-      const evaluation = evaluateCompetency(rawScore, position);
-      return {
-        skillName,
-        score: rawScore !== null ? roundScore(rawScore) : null,
-        requiredScore: evaluation.requiredScore,
-        status: evaluation.status,
-        level: evaluation.level,
-        gapDelta: evaluation.gapDelta,
-      };
-    });
-
+    const competencies = await this.competencyService.getUserCompetencies(actor.id, position);
     const assessedScores = competencies.map((c) => c.score).filter((s): s is number => s !== null);
     const avgScore =
       assessedScores.length > 0
@@ -818,7 +711,8 @@ export class ReportsService {
         fullName: emp.fullName,
         department: emp.department,
         position: emp.position,
-        avgScore: emp.avgScore,
+        avgScore: emp.competencies.some(item => item.score !== null)
+          ? emp.avgScore : 'Chưa đánh giá',
       };
 
       const compMap = new Map((emp.competencies ?? []).map((c) => [c.skillName, c]));

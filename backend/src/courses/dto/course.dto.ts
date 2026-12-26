@@ -3,6 +3,7 @@ import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
   IsInt,
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -11,6 +12,7 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
+import { COURSE_SKILLS } from '../../competency/competency.constants.js';
 import { PaginationQueryDto } from '../../common/utils/pagination.util.js';
 
 export class CreateCourseDto {
@@ -47,14 +49,9 @@ export class CreateCourseDto {
   @IsString()
   description?: string;
 
-  @ApiPropertyOptional({
-    example: 'Java Core & OOP',
-    description: 'Nhãn kỹ năng đào tạo của khóa học (dùng để tổng hợp Ma trận năng lực)',
-  })
-  @IsOptional()
-  @IsString()
-  @MaxLength(150, { message: 'Tên kỹ năng (skillName) không vượt quá 150 ký tự.' })
-  skillName?: string;
+  @ApiProperty({ enum: COURSE_SKILLS, description: 'Nhóm kỹ năng đánh giá của khóa học' })
+  @IsIn(COURSE_SKILLS, { message: 'Vui lòng chọn một trong bốn nhóm kỹ năng.' })
+  skillName: string;
 
   @ApiPropertyOptional({
     example: 16,
@@ -68,7 +65,7 @@ export class CreateCourseDto {
   estimatedHours?: number = 0;
 }
 
-export class UpdateCourseDto extends PartialType(CreateCourseDto) {}
+export class UpdateCourseDto extends PartialType(CreateCourseDto, { skipNullProperties: false }) {}
 
 export class PublishCourseDto {
   @ApiProperty({

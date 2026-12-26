@@ -23,6 +23,7 @@ describe('WP11 – ReportsService (Dashboard, Competency Matrix, Completion, Qui
     remember: ReturnType<typeof jest.fn>;
   };
   let competencyServiceMock: {
+    getUserCompetencies: ReturnType<typeof jest.fn>;
     getCompetencyMatrix: ReturnType<typeof jest.fn>;
     aggregateByFivePositions: jest.Mock<CompetencyService['aggregateByFivePositions']>;
   };
@@ -172,6 +173,12 @@ describe('WP11 – ReportsService (Dashboard, Competency Matrix, Completion, Qui
     };
 
     competencyServiceMock = {
+      getUserCompetencies: jest.fn().mockResolvedValue([
+        { skillName: 'Onboarding', score: null, status: 'NOT_ASSESSED', level: 'UNRATED' },
+        { skillName: 'Java Backend', score: 87.5, status: 'PASSED' },
+        { skillName: 'React Frontend', score: 60, status: 'GAP' },
+        { skillName: 'Cloud & DevOps', score: null, status: 'NOT_ASSESSED', level: 'UNRATED' },
+      ] as never),
       getCompetencyMatrix: jest.fn().mockResolvedValue({
         success: true,
         statusCode: 200,
@@ -240,47 +247,20 @@ describe('WP11 – ReportsService (Dashboard, Competency Matrix, Completion, Qui
     expect(empDash.competencySummary.gapCount).toBe(1);
   });
 
-  it('getMyCompetencyMatrix: nên tính đúng hồ sơ năng lực cá nhân (PASSED / GAP / NOT_ASSESSED) gồm cả khóa học lẻ', async () => {
-    prismaMock.user.findUnique.mockResolvedValueOnce({
-      id: employeeUser.id,
-      fullName: employeeUser.fullName,
-      email: employeeUser.email,
-      department: employeeUser.department,
-      position: PositionLevel.FRESHER,
-      competencyMatrices: [
-        {
-          skillName: 'Java Core & Spring Boot',
-          proficiencyScore: 87.5,
-          updatedAt: new Date(),
-        },
-        {
-          skillName: 'PostgreSQL & RESTful API',
-          proficiencyScore: 60.0,
-          updatedAt: new Date(),
-        },
-      ],
-      pathEnrollments: [],
-      courseEnrollments: [
-        {
-          course: {
-            skillName: 'Docker & CI/CD',
-            title: 'Docker Fundamentals',
-            modules: [{ title: 'Container Basics' }],
-          },
-        },
-      ],
-    });
-
+  it('getMyCompetencyMatrix: dùng chung 4 nhóm và chỉ tính trung bình nhóm đã đánh giá', async () => {
     const me = await service.getMyCompetencyMatrix(employeeUser);
+    expect(competencyServiceMock.getUserCompetencies).toHaveBeenCalledWith(
+      employeeUser.id, PositionLevel.FRESHER,
+    );
     expect(me.userId).toBe(employeeUser.id);
     expect(me.requiredScore).toBe(70);
     expect(me.passedCount).toBe(1);
     expect(me.gapCount).toBe(1);
-    expect(me.notAssessedCount).toBe(1);
+    expect(me.notAssessedCount).toBe(2);
     expect(me.avgScore).toBe(73.75);
-    expect(me.competencies).toHaveLength(3);
+    expect(me.competencies).toHaveLength(4);
     expect(
-      me.competencies.find((c) => c.skillName === 'Docker & CI/CD'),
+      me.competencies.find((c) => c.skillName === 'Cloud & DevOps'),
     ).toMatchObject({
       score: null,
       status: 'NOT_ASSESSED',

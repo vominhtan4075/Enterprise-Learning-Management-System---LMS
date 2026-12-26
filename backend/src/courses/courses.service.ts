@@ -11,7 +11,7 @@ import {
   DomainEvents,
 } from '../common/events/domain-events.js';
 import { paginate } from '../common/utils/pagination.util.js';
-import { COMPETENCY_CACHE_PREFIX } from '../competency/competency.constants.js';
+import { COMPETENCY_CACHE_PREFIX, courseSkillGroup } from '../competency/competency.constants.js';
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
 import { EnrollmentStatus, Prisma, RoleCode } from '../generated/prisma/client.js';
 import {
@@ -52,7 +52,7 @@ export class CoursesService {
         code,
         title: dto.title.trim(),
         description: dto.description?.trim() ?? null,
-        skillName: dto.skillName?.trim() || null,
+        skillName: dto.skillName,
         estimatedHours: dto.estimatedHours ?? 0,
         createdById: actor.id,
         isPublished: false,
@@ -93,7 +93,7 @@ export class CoursesService {
       mine: query.mine ?? false,
     });
     const hash = createHash('sha1').update(hashPayload).digest('hex');
-    const cacheKey = `lms:courses:list:${hash}`;
+    const cacheKey = `lms:courses:list:groups:${hash}`;
 
     return this.redis.remember(cacheKey, 60, async () => {
       const where: Prisma.CourseWhereInput = {
@@ -181,7 +181,10 @@ export class CoursesService {
         this.prisma.course.count({ where }),
       ]);
 
-      return paginate(items, total, safePage, safeLimit);
+      return paginate(
+        items.map(item => ({ ...item, skillName: courseSkillGroup(item.skillName) ?? item.skillName })),
+        total, safePage, safeLimit,
+      );
     });
   }
 
@@ -220,6 +223,7 @@ export class CoursesService {
       throw this.notFound(id);
     }
 
+    course.skillName = courseSkillGroup(course.skillName) ?? course.skillName;
     if (
       (actor.role === RoleCode.TRAINER && course.createdById !== actor.id) ||
       (actor.role === RoleCode.HR && !course.isPublished)
@@ -385,7 +389,7 @@ export class CoursesService {
       data.description = dto.description.trim();
     }
     if (dto.skillName !== undefined) {
-      data.skillName = dto.skillName.trim() || null;
+      data.skillName = dto.skillName;
     }
     if (dto.estimatedHours !== undefined) {
       data.estimatedHours = dto.estimatedHours;
