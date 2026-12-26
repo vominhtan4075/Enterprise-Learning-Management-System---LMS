@@ -36,6 +36,66 @@ import { ConfirmDialog, Drawer, Modal } from '@/components/ui/overlays';
 
 const OPTION_KEYS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
+function QuizHistory({ quizId, close }: { quizId: string; close: () => void }) {
+  const [versions, setVersions] = useState<Awaited<ReturnType<typeof quizzesService.versions>>>();
+  const [versionId, setVersionId] = useState('');
+  const [detail, setDetail] = useState<Awaited<ReturnType<typeof quizzesService.version>>>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    quizzesService.versions(quizId).then(items => {
+      if (!active) return;
+      setVersions(items);
+      setVersionId(items[0]?.id ?? '');
+    }).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [quizId]);
+  useEffect(() => {
+    if (!versionId) return;
+    let active = true;
+    quizzesService.version(quizId, versionId).then(item => {
+      if (active) setDetail(item);
+    }).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [quizId, versionId]);
+  return (
+    <Modal open title="Các phiên bản đã thi" onClose={close}>
+      <div className="space-y-3 text-sm">
+        {versions?.length ? (
+          <Select label="Lần đầu sử dụng" value={versionId}
+            options={versions.map(v => ({
+              value: v.id,
+              label: new Date(v.firstUsed).toLocaleString('vi-VN') + ' · ' + v.attempts + ' lượt · ' + v.id.slice(0, 8),
+            }))}
+            onChange={e => {
+              setFailed(false);
+              setDetail(undefined);
+              setVersionId(e.target.value);
+            }}
+          />
+        ) : null}
+        {failed ? <p role="alert">Không tải được phiên bản đề.</p>
+          : versions?.length === 0 ? <p>Các lượt thi cũ chưa lưu nội dung đề.</p>
+          : !detail ? <p>Đang tải đề…</p> : (
+            <>
+              <p><strong>{detail.title}</strong> · Điểm đạt {detail.passingScore}% · {detail.timeLimitMin ? detail.timeLimitMin + ' phút' : 'Không giới hạn giờ'}</p>
+              {detail.questions.map((q, i) => (
+                <div key={q.id} className="border-t border-[var(--border)] pt-3 break-words">
+                  <p className="font-medium">{i + 1}. {q.questionText}</p>
+                  {q.options.map(o => (
+                    <p key={o.key} className={q.correctAnswer === o.key ? 'font-semibold text-emerald-700' : ''}>
+                      {o.key}. {o.text} {q.correctAnswer === o.key && '✓'}
+                    </p>
+                  ))}
+                </div>
+              ))}
+            </>
+          )}
+      </div>
+    </Modal>
+  );
+}
+
 export function QuizManagerPanel({
   moduleId,
   initialQuiz,
@@ -58,6 +118,7 @@ export function QuizManagerPanel({
   const [timeLimitMin, setTimeLimitMin] = useState('20');
   const [maxAttempts, setMaxAttempts] = useState('3');
   const [savingQuiz, setSavingQuiz] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [confirmDeleteQuiz, setConfirmDeleteQuiz] = useState(false);
   const [deletingQuiz, setDeletingQuiz] = useState(false);
 
@@ -502,6 +563,9 @@ export function QuizManagerPanel({
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
+          {!!quizDetail._count?.quizAttempts && (
+            <Button size="sm" variant="secondary" onClick={() => setHistoryOpen(true)}>Phiên bản</Button>
+          )}
           <Link
             href={`/courses/${quizDetail.module.courseId}?quizId=${quizDetail.id}`}
           >
@@ -521,6 +585,8 @@ export function QuizManagerPanel({
           <Button
             size="sm"
             variant="danger"
+            disabled={Boolean(quizDetail._count?.quizAttempts)}
+            title={quizDetail._count?.quizAttempts ? 'Đề đã có kết quả. Hãy hủy xuất bản để giữ lịch sử.' : undefined}
             onClick={() => setConfirmDeleteQuiz(true)}
           >
             <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -807,6 +873,7 @@ export function QuizManagerPanel({
         </form>
       </Drawer>
 
+      {historyOpen && <QuizHistory key={quizDetail.id} quizId={quizDetail.id} close={() => setHistoryOpen(false)} />}
       {/* Excel Bulk Question Import Modal */}
       <Modal
         open={importModalOpen}

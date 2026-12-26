@@ -318,6 +318,10 @@ export interface QuestionForTaking {
 }
 
 export interface QuizAttemptHistoryItem {
+  versionId?: string | null;
+  totalQuestions?: number | null;
+  correctCount?: number | null;
+  status?: string | null;
   id: string;
   attemptNumber: number;
   score: number;
@@ -326,10 +330,17 @@ export interface QuizAttemptHistoryItem {
 }
 
 export interface QuizActiveSessionState {
+  attemptId: string;
   quizId: string;
   startedAt: string;
   expiresAt: string | null;
   remainingSeconds: number | null;
+}
+
+export interface StartedQuizSession extends QuizActiveSessionState {
+  questions: QuestionForTaking[];
+  title: string;
+  passingScore: number;
 }
 
 export interface QuizForTaking {
@@ -548,6 +559,7 @@ export interface EnrollmentItem {
     id: string;
     code?: string;
     title: string;
+    isPublished?: boolean;
     type?: 'COURSE' | 'PATH';
   };
   course?: {
@@ -703,7 +715,17 @@ export interface DashboardActivityItem {
   createdAt?: string;
 }
 
+export interface RosterCounts {
+  total: number;
+  completed: number;
+  overdue: number;
+}
+
 export interface DashboardResponse {
+  roster?: RosterCounts & {
+    departments: (RosterCounts & { name: string | null })[];
+    programs: (RosterCounts & { id: string; type: 'COURSE' | 'PATH'; name: string })[];
+  };
   role: RoleCode;
   period?: { from: string | null; to: string | null };
   totalUsers?: number;
@@ -733,15 +755,9 @@ export interface DashboardResponse {
     completionRate?: number;
     averageScore?: number;
   };
-  scoreDistribution?: Array<{ label: string; range?: string; count: number }>;
-  courseCompletion?: Array<{
-    courseId?: string;
-    code?: string;
-    title: string;
-    completionRate: number;
-    totalEnrollments?: number;
-    completedCount?: number;
-  }>;
+  scoreDistribution?: Array<{ label: string; value: number; color: string }>;
+  monthlyAttempts?: Array<{ month: string; passed: number; failed: number }>;
+  courseCompletion?: Array<{ name: string; value: number; total: number }>;
   activities?: DashboardActivityItem[];
 }
 
