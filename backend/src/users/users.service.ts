@@ -196,6 +196,8 @@ export class UsersService {
         { employeeCode: match },
         { actorId: keyword },
         { targetId: keyword },
+        { enrollment: { path: ['code'], string_contains: keyword, mode: 'insensitive' } },
+        { enrollment: { path: ['title'], string_contains: keyword, mode: 'insensitive' } },
       ];
     }
     if (from || to) {

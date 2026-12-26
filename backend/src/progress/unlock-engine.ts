@@ -49,6 +49,15 @@ export interface EngineOutput {
   courses: Map<string, UnlockState>;
 }
 
+/** A lesson-only module needs a completion target even if every lesson was marked optional. */
+export function requiredLessons<T extends { isRequired: boolean }>(
+  lessons: T[],
+  hasPublishedQuiz: boolean,
+): T[] {
+  const required = lessons.filter((lesson) => lesson.isRequired);
+  return required.length || hasPublishedQuiz ? required : lessons;
+}
+
 /**
  * Hàm thuần tính toán trạng thái mở khóa tuần tự BR-02 & LP-4 (WP8 8.1):
  * - KHÔNG truy cập DB, hoàn toàn tất định (deterministic).
@@ -84,14 +93,7 @@ export function computeUnlock(input: EngineInput): EngineOutput {
         mod.quiz && mod.quiz.isPublished !== false,
       );
 
-      // Nếu module có bài bắt buộc thì kiểm tra các bài bắt buộc; nếu module không có Quiz và mọi bài đều để tự chọn thì bắt buộc học hết các bài trong module để không tự động hoàn thành ở 0%
-      const explicitRequiredLessons = sortedLessons.filter((l) => l.isRequired);
-      const effectiveRequiredLessons =
-        explicitRequiredLessons.length > 0
-          ? explicitRequiredLessons
-          : !hasActiveQuiz
-            ? sortedLessons
-            : [];
+      const effectiveRequiredLessons = requiredLessons(sortedLessons, hasActiveQuiz);
       const effectiveRequiredIds = new Set(
         effectiveRequiredLessons.map((l) => l.id),
       );

@@ -127,6 +127,7 @@ describe('WP11 – ReportsService (Dashboard, Competency Matrix, Completion, Qui
             id: 'path-1',
             code: 'path-fresher-java',
             title: 'Onboarding Fresher Java',
+            _count: { pathCourses: 1 },
           },
         }] as never),
       },
@@ -138,7 +139,7 @@ describe('WP11 – ReportsService (Dashboard, Competency Matrix, Completion, Qui
       },
       quizAttempt: {
         findMany: jest.fn().mockResolvedValue([
-          { score: 80, isPassed: true },
+          { score: 80, isPassed: true, submittedAt: new Date("2026-10-31T17:00:00Z") },
           { score: 90, isPassed: true },
         ] as never),
       },
@@ -532,6 +533,11 @@ describe('WP11 – ReportsService (Dashboard, Competency Matrix, Completion, Qui
   });
 
   it('getDashboard: hỗ trợ lọc from/to, trả stats/scoreDistribution/courseCompletion/activities và chặn khoảng ngày không hợp lệ', async () => {
+    prismaMock.courseEnrollment.findMany.mockResolvedValueOnce([{
+      user: { department: 'Backend Development', deletedAt: null },
+      course: { id: 'course-1', title: 'Java Core & Spring Boot', deletedAt: null },
+      status: EnrollmentStatus.COMPLETED, deadline: new Date('2027-01-01T00:00:00Z'),
+    }]);
     const filteredDash = (await service.getDashboard(hrUser, {
       from: '2026-11-01',
       to: '2026-11-30',
@@ -544,10 +550,15 @@ describe('WP11 – ReportsService (Dashboard, Competency Matrix, Completion, Qui
       completionRate: 100,
       averageScore: 85,
     });
+    expect(filteredDash.monthlyAttempts).toEqual([{ month: '2026-11', passed: 1, failed: 0 }]);
     expect(filteredDash.scoreDistribution).toHaveLength(4);
     expect(filteredDash.courseCompletion).toEqual([
-      { name: 'Java Core & Spring Boot', value: 100 },
+      { name: 'Java Core & Spring Boot', value: 100, total: 1 },
     ]);
+    expect(filteredDash.roster).toMatchObject({
+      total: 2, completed: 2, overdue: 0,
+      departments: [{ name: 'Backend Development', total: 2, completed: 2 }],
+    });
     expect(filteredDash.activities).toHaveLength(1);
     expect(filteredDash.activities[0].type).toBe('assessment');
 
@@ -569,6 +580,29 @@ describe('WP11 – ReportsService (Dashboard, Competency Matrix, Completion, Qui
     await expect(
       service.getDashboard(hrUser, { from: 'not-a-date' }),
     ).rejects.toThrow(BusinessException);
+  });
+
+  it('Dashboard xếp theo quá hạn trên toàn bộ chương trình và tách lịch sử khỏi danh sách quản lý', async () => {
+    const course = (id: string, status: EnrollmentStatus, archived = false) => ({
+      userId: 'u', user: { department: 'IT', deletedAt: null },
+      status, deadline: new Date('2020-01-01'),
+      course: { id, title: id, deletedAt: archived ? new Date() : null },
+    });
+    prismaMock.courseEnrollment.findMany.mockResolvedValue([
+      ...Array.from({ length: 9 }, (_, i) => course('c' + i, EnrollmentStatus.COMPLETED)),
+      course('old', EnrollmentStatus.IN_PROGRESS),
+      course('old', EnrollmentStatus.OVERDUE),
+      course('archived', EnrollmentStatus.COMPLETED, true),
+    ]);
+    const org = (await service.getDashboard(hrUser)) as any;
+    expect(org.completedEnrollments).toBe(11);
+    expect(org.roster).toMatchObject({ total: 12, completed: 10, overdue: 2 });
+    expect(org.roster.programs[0]).toMatchObject({ id: 'old', total: 2, overdue: 2 });
+    expect(org.roster.departments[0]).toMatchObject({ name: 'IT', total: 11, overdue: 2 });
+    const trainer = (await service.getDashboard(trainerUser)) as any;
+    expect(trainer.roster.total).toBe(11);
+    expect(trainer.roster.programs).toHaveLength(10);
+    expect(trainer.roster.programs.every((p: { type: string }) => p.type === 'COURSE')).toBe(true);
   });
 
   it('getCompetencyMatrix: trả kèm data.matrix cho Frontend cho cả HR/ADMIN và TRAINER', async () => {

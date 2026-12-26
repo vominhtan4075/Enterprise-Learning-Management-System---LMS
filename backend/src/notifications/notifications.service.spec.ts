@@ -97,6 +97,7 @@ describe('WP10 – Notifications & Deadline Reminders', () => {
         jest.fn<(...args: unknown[]) => Promise<T>>().mockResolvedValue(val);
 
       prismaMock = {
+        $transaction: (run: (tx: unknown) => unknown) => run(prismaMock),
         notification: {
           findMany: asyncMock([]),
           count: asyncMock(0),
@@ -107,11 +108,11 @@ describe('WP10 – Notifications & Deadline Reminders', () => {
         },
         courseEnrollment: {
           findMany: asyncMock([]),
-          update: jest.fn(),
+          updateMany: asyncMock({ count: 1 }),
         },
         pathEnrollment: {
           findMany: asyncMock([]),
-          update: jest.fn(),
+          updateMany: asyncMock({ count: 1 }),
         },
         user: {
           findUnique: jest.fn(),
@@ -164,6 +165,8 @@ describe('WP10 – Notifications & Deadline Reminders', () => {
             title: 'Onboarding Fresher Java',
           },
           assignedBy: {
+            isActive: true,
+            deletedAt: null,
             id: 'trainer-1',
             email: 'trainer@novatech.com',
             fullName: 'Trainer 1',
@@ -175,13 +178,14 @@ describe('WP10 – Notifications & Deadline Reminders', () => {
 
       expect(prismaMock.courseEnrollment.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { status: 'IN_PROGRESS', course: { deletedAt: null } },
+          where: { status: 'IN_PROGRESS', user: { isActive: true, deletedAt: null }, course: { deletedAt: null } },
         }),
       );
       expect(prismaMock.pathEnrollment.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
             status: 'IN_PROGRESS',
+            user: { isActive: true, deletedAt: null },
             learningPath: {
               archivedAt: null,
               pathCourses: { some: { course: { deletedAt: null } } },
@@ -190,8 +194,8 @@ describe('WP10 – Notifications & Deadline Reminders', () => {
         }),
       );
       expect(res.overdueMarked).toBe(1);
-      expect(prismaMock.pathEnrollment.update).toHaveBeenCalledWith({
-        where: { id: 'pe-1' },
+      expect(prismaMock.pathEnrollment.updateMany).toHaveBeenCalledWith({
+        where: expect.objectContaining({ id: 'pe-1', status: 'IN_PROGRESS', deadline: new Date('2026-11-15T23:59:59Z') }),
         data: { status: 'OVERDUE' },
       });
       expect(prismaMock.notification.createMany).toHaveBeenCalled();

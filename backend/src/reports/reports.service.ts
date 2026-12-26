@@ -74,6 +74,67 @@ interface ParsedDashboardRange {
   to?: Date;
 }
 
+// Dashboard links must resolve to the same live records as GET /enrollments.
+// Historical completions remain part of the existing report totals.
+const rosterFields = {
+  status: true, deadline: true, userId: true,
+  user: { select: { department: true, deletedAt: true } },
+} as const;
+const courseFields = {
+  ...rosterFields,
+  course: { select: { id: true, title: true, deletedAt: true } },
+} as const;
+const pathFields = {
+  ...rosterFields,
+  learningPath: { select: {
+    id: true, title: true, archivedAt: true,
+    _count: { select: { pathCourses: { where: { course: { deletedAt: null } } } } },
+  } },
+} as const;
+
+function summarizeRoster(
+  courses: Prisma.CourseEnrollmentGetPayload<{ select: typeof courseFields }>[],
+  paths: Prisma.PathEnrollmentGetPayload<{ select: typeof pathFields }>[],
+  now: Date,
+) {
+  const counts = () => ({ total: 0, completed: 0, overdue: 0 });
+  type Counts = ReturnType<typeof counts>;
+  const overall = counts();
+  const departments = new Map<string | null, Counts>();
+  const programs = new Map<string, Counts & { id: string; name: string; type: 'COURSE' | 'PATH' }>();
+  for (const row of [...courses, ...paths]) {
+    if (row.user.deletedAt) continue;
+    if ('course' in row ? row.course.deletedAt :
+      row.learningPath.archivedAt || !row.learningPath._count.pathCourses) continue;
+    const type = 'course' in row ? 'COURSE' : 'PATH';
+    const target = 'course' in row ? row.course : row.learningPath;
+    const key = type + ':' + target.id;
+    const program = programs.get(key) ?? { ...counts(), type, id: target.id, name: target.title };
+    programs.set(key, program);
+    const department = departments.get(row.user.department) ?? counts();
+    departments.set(row.user.department, department);
+    const status = computeEffectiveStatus(row.status, row.deadline, now);
+    for (const group of [overall, department, program]) {
+      group.total++;
+      if (status === EnrollmentStatus.COMPLETED) group.completed++;
+      if (status === EnrollmentStatus.OVERDUE) group.overdue++;
+    }
+  }
+  const priority = (a: Counts, b: Counts) =>
+    b.overdue - a.overdue || a.completed / a.total - b.completed / b.total || b.total - a.total;
+  return {
+    ...overall,
+    departments: Array.from(departments, ([name, group]) => ({ name, ...group })).sort(priority),
+    programs: Array.from(programs.values()).sort(priority),
+  };
+}
+
+function courseCompletion(roster: ReturnType<typeof summarizeRoster>) {
+  return roster.programs.filter(p => p.type === 'COURSE').map(p => ({
+    name: p.name, total: p.total, value: Math.round(1000 * p.completed / p.total) / 10,
+  }));
+}
+
 @Injectable()
 export class ReportsService {
   private readonly logger = new Logger(ReportsService.name);
@@ -93,7 +154,7 @@ export class ReportsService {
    */
   async getDashboard(actor: AuthenticatedUser, query: QueryDashboardDto = {}) {
     const range = this.parseDateRange(query);
-    const cacheKey = `lms:dash:v4:${actor.role}:${actor.id}:${range.fromRaw ?? 'all'}:${range.toRaw ?? 'all'}`;
+    const cacheKey = `lms:dash:v6:${actor.role}:${actor.id}:${range.fromRaw ?? 'all'}:${range.toRaw ?? 'all'}`;
 
     return this.redis.remember(cacheKey, DASHBOARD_CACHE_TTL, async () => {
       if (actor.role === RoleCode.EMPLOYEE) {
@@ -117,7 +178,7 @@ export class ReportsService {
       departmentId: departmentFilter,
       learningPathId: query.learningPathId,
       position: query.position as PositionEnum | undefined,
-    });
+    }, actor.role === RoleCode.TRAINER ? actor.id : undefined);
 
     // Nếu là TRAINER: chỉ lọc những học viên mà Trainer này phụ trách (giao bài hoặc học khóa học của Trainer)
     const skills: string[] = matrixResult?.data?.skills ?? [];
@@ -757,7 +818,6 @@ export class ReportsService {
   private async buildOrganizationDashboard(actor: AuthenticatedUser, range: ParsedDashboardRange) {
     const now = new Date();
     const createdAtFilter = this.buildCreatedAtFilter(range.from, range.to);
-    const hasCourseFindMany = typeof this.prisma.course?.findMany === 'function';
     const hasNotificationFindMany = typeof this.prisma.notification?.findMany === 'function';
 
     const [
@@ -767,7 +827,6 @@ export class ReportsService {
       pathEnrollments,
       courseEnrollments,
       quizAttempts,
-      coursesWithEnrollments,
       recentNotifications,
     ] = await Promise.all([
       this.prisma.user.count({
@@ -781,30 +840,16 @@ export class ReportsService {
       }),
       this.prisma.pathEnrollment.findMany({
         where: { ...createdAtFilter, ...reportablePathEnrollment },
-        select: { status: true, deadline: true, progressPercentage: true },
+        select: pathFields,
       }),
       this.prisma.courseEnrollment.findMany({
         where: { ...createdAtFilter, ...reportableCourseEnrollment },
-        select: { status: true, deadline: true, progressPercentage: true },
+        select: courseFields,
       }),
       this.prisma.quizAttempt.findMany({
         where: this.scoreFilter(createdAtFilter),
-        select: { score: true, isPassed: true },
+        select: { score: true, isPassed: true, submittedAt: true, createdAt: true },
       }),
-      hasCourseFindMany
-        ? this.prisma.course.findMany({
-            where: { deletedAt: null, isPublished: true },
-            orderBy: { createdAt: 'desc' },
-            take: 8,
-            select: {
-              title: true,
-              courseEnrollments: {
-                where: createdAtFilter,
-                select: { status: true, deadline: true },
-              },
-            },
-          })
-        : Promise.resolve([]),
       hasNotificationFindMany
         ? this.prisma.notification.findMany({
             where: createdAtFilter,
@@ -844,16 +889,7 @@ export class ReportsService {
           ) / 10
         : 0;
 
-    const courseCompletion = coursesWithEnrollments.map((c) => {
-      const total = c.courseEnrollments.length;
-      const completed = c.courseEnrollments.filter(
-        (e) => computeEffectiveStatus(e.status, e.deadline, now) === EnrollmentStatus.COMPLETED,
-      ).length;
-      return {
-        name: c.title,
-        value: total > 0 ? Math.round((completed / total) * 1000) / 10 : 0,
-      };
-    });
+    const roster = summarizeRoster(courseEnrollments, pathEnrollments, now);
 
     const activities = recentNotifications.map((n) => ({
       id: n.id,
@@ -881,8 +917,10 @@ export class ReportsService {
         completionRate,
         averageScore: avgQuizScore,
       },
+      monthlyAttempts: this.monthlyAttempts(quizAttempts),
       scoreDistribution: this.buildScoreDistribution(quizAttempts),
-      courseCompletion,
+      roster,
+      courseCompletion: courseCompletion(roster),
       activities,
     };
   }
@@ -891,7 +929,6 @@ export class ReportsService {
     const now = new Date();
     const createdAtFilter = this.buildCreatedAtFilter(range.from, range.to);
     const hasQuizAttemptFindMany = typeof this.prisma.quizAttempt?.findMany === 'function';
-    const hasCourseFindMany = typeof this.prisma.course?.findMany === 'function';
     const hasNotificationFindMany = typeof this.prisma.notification?.findMany === 'function';
 
     const [
@@ -899,7 +936,6 @@ export class ReportsService {
       assignedPathEnrollments,
       assignedCourseEnrollments,
       trainerQuizAttempts,
-      trainerCoursesWithEnrollments,
       recentNotifications,
     ] = await Promise.all([
       this.prisma.course.count({
@@ -907,7 +943,7 @@ export class ReportsService {
       }),
       this.prisma.pathEnrollment.findMany({
         where: { assignedById: actor.id, ...createdAtFilter, ...reportablePathEnrollment },
-        select: { userId: true, status: true, deadline: true },
+        select: pathFields,
       }),
       this.prisma.courseEnrollment.findMany({
         where: {
@@ -915,7 +951,7 @@ export class ReportsService {
           OR: [{ assignedById: actor.id }, { course: { createdById: actor.id } }],
           ...createdAtFilter,
         },
-        select: { userId: true, status: true, deadline: true },
+        select: courseFields,
       }),
       hasQuizAttemptFindMany
         ? this.prisma.quizAttempt.findMany({
@@ -923,21 +959,7 @@ export class ReportsService {
               quiz: { module: { course: { createdById: actor.id } } },
               ...this.scoreFilter(createdAtFilter),
             },
-            select: { score: true, isPassed: true },
-          })
-        : Promise.resolve([]),
-      hasCourseFindMany
-        ? this.prisma.course.findMany({
-            where: { createdById: actor.id, deletedAt: null },
-            orderBy: { createdAt: 'desc' },
-            take: 8,
-            select: {
-              title: true,
-              courseEnrollments: {
-                where: createdAtFilter,
-                select: { status: true, deadline: true },
-              },
-            },
+            select: { score: true, isPassed: true, submittedAt: true, createdAt: true },
           })
         : Promise.resolve([]),
       hasNotificationFindMany
@@ -975,16 +997,7 @@ export class ReportsService {
           ) / 10
         : 0;
 
-    const courseCompletion = trainerCoursesWithEnrollments.map((c) => {
-      const total = c.courseEnrollments.length;
-      const done = c.courseEnrollments.filter(
-        (e) => computeEffectiveStatus(e.status, e.deadline, now) === EnrollmentStatus.COMPLETED,
-      ).length;
-      return {
-        name: c.title,
-        value: total > 0 ? Math.round((done / total) * 1000) / 10 : 0,
-      };
-    });
+    const roster = summarizeRoster(assignedCourseEnrollments, [], now);
 
     const activities = recentNotifications.map((n) => ({
       id: n.id,
@@ -1007,8 +1020,10 @@ export class ReportsService {
         completionRate,
         averageScore: avgQuizScore,
       },
+      monthlyAttempts: this.monthlyAttempts(trainerQuizAttempts),
       scoreDistribution: this.buildScoreDistribution(trainerQuizAttempts),
-      courseCompletion,
+      roster,
+      courseCompletion: courseCompletion(roster),
       activities,
     };
   }
@@ -1102,6 +1117,19 @@ export class ReportsService {
         ...(to ? { lte: to } : {}),
       },
     };
+  }
+
+  private monthlyAttempts(rows: Array<{ submittedAt: Date | null; createdAt: Date; isPassed: boolean }>) {
+    const months = new Map<string, { month: string; passed: number; failed: number }>();
+    for (const row of rows) {
+      const date = row.submittedAt ?? row.createdAt;
+      if (!date) continue;
+      const month = new Date(date.getTime() + 7 * 3600000).toISOString().slice(0, 7);
+      const bucket = months.get(month) ?? { month, passed: 0, failed: 0 };
+      bucket[row.isPassed ? 'passed' : 'failed']++;
+      months.set(month, bucket);
+    }
+    return [...months.values()].sort((a, b) => a.month.localeCompare(b.month));
   }
 
   private buildScoreDistribution(attempts: Array<{ score: unknown }>) {
