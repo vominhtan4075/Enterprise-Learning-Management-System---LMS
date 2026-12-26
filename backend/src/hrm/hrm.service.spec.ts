@@ -177,6 +177,12 @@ describe('HrmService (Mock HRM Integration)', () => {
   ];
 
   const createMockPrisma = () => ({
+    quizAttempt: {
+      findMany: async () => [90, 80, 20].map((score, i) => ({
+        userId: 'u-train-1', quizId: i === 1 ? 'q2' : 'q1', score, createdAt: new Date(),
+        quiz: { module: { title: 'Quiz', course: { skillName: 'Java Backend' } } },
+      })),
+    },
     department: {
       findMany: async () => [{ name: 'Software Engineering' }, { name: 'Quality Assurance' }],
     },
@@ -489,6 +495,16 @@ describe('HrmService (Mock HRM Integration)', () => {
     expect(usersStore[0].tokenVersion).toBe(2);
     expect(syncLogsStore.length).toBe(1);
     expect(syncLogsStore[0].status).toBe('INITIATED');
+
+    const resync = await service.syncUsers({
+      employeeCode: 'NV-2026-093', fullName: 'Vũ Hải Yến',
+      email: 'yen.vu@novatech.com', position: 'Fresher QA Engineer',
+      department: 'Quality Assurance',
+    });
+    expect(resync.data.action).toBe('UPDATED');
+    expect(resync.data.isActive).toBe(false);
+    expect(resync.data.assignedPathId).toBeNull();
+    expect(usersStore[0].isActive).toBe(false);
   });
 
   it('Nên ghi log SKIPPED khi nhận yêu cầu nghỉ việc (RESIGNED) cho email chưa có trên LMS', async () => {
@@ -750,6 +766,9 @@ describe('HrmService (Mock HRM Integration)', () => {
     expect(allStatus.data[0].overallStatus).toBe('COMPLETED');
     expect(allStatus.data[0].overallProgressPercentage).toBe(100);
     expect(allStatus.data[0].avgCompetencyScore).toBe(85);
+    expect(allStatus.data[0].competencies).toEqual([
+      expect.objectContaining({ skillName: 'Java Backend', proficiencyScore: 85 }),
+    ]);
     expect(allStatus.data[1].overallStatus).toBe('OVERDUE');
     expect(allStatus.data[1].overallProgressPercentage).toBe(40);
     expect(allStatus.data[1].avgCompetencyScore).toBe(0);
