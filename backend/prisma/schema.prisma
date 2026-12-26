@@ -138,6 +138,7 @@ model User {
   pathEnrollments        PathEnrollment[]    @relation("PathEnrollmentUser")
   pathEnrollmentsGiven   PathEnrollment[]    @relation("PathAssignedBy")
   userProgresses         UserProgress[]
+  quizSessions           QuizSession[]
   competencyMatrices     CompetencyMatrix[]
   notifications          Notification[]
   filesUploaded          File[]              @relation("FileUploadedBy")
@@ -170,6 +171,9 @@ enum UserAuditAction {
   LOCK
   UNLOCK
   DELETE
+  ENROLL
+  DEADLINE_CHANGE
+  UNENROLL
 }
 
 /// Snapshots remain readable after an account is renamed or soft-deleted.
@@ -187,6 +191,7 @@ model UserAuditLog {
   previousValue String?         @map("previous_value")
   newValue      String?         @map("new_value")
   changedFields String[]        @default([]) @map("changed_fields")
+  enrollment    Json?
 
   @@index([createdAt, id])
   @@index([action, createdAt, id])
@@ -297,6 +302,7 @@ model Quiz {
   module       Module        @relation(fields: [moduleId], references: [id])
   questions    Question[]
   quizAttempts QuizAttempt[]
+  sessions     QuizSession[]
 
   @@map("quizzes")
 }
@@ -327,6 +333,22 @@ model Question {
   @@map("questions")
 }
 
+/// One durable, unsubmitted session per employee and quiz.
+model QuizSession {
+  id        String    @id @default(uuid())
+  quizId    String    @map("quiz_id")
+  userId    String    @map("user_id")
+  startedAt DateTime  @map("started_at")
+  expiresAt DateTime? @map("expires_at")
+  snapshot  Json
+  quiz      Quiz      @relation(fields: [quizId], references: [id], onDelete: Restrict)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([quizId, userId])
+  @@index([expiresAt])
+  @@map("quiz_sessions")
+}
+
 /// Lượt làm bài kiểm tra [W2] + EXT-13 (SV04 chủ trì)
 model QuizAttempt {
   id            String   @id @default(uuid())
@@ -339,6 +361,10 @@ model QuizAttempt {
   // EXT-13 (SV04) ──────────────────────────────────────
   status          String?   @default("SUBMITTED")  /// ACTIVE|SUBMITTED|EXPIRED
   answers         Json?     /// snapshot đáp án
+  quizSnapshot    Json?     @map("quiz_snapshot")
+  versionId       String?   @map("version_id")
+  totalQuestions  Int?      @map("total_questions")
+  correctCount    Int?      @map("correct_count")
   idempotencyKey  String?   @unique @map("idempotency_key")
   startedAt       DateTime? @map("started_at")
   expiresAt       DateTime? @map("expires_at")
@@ -351,6 +377,7 @@ model QuizAttempt {
   quiz Quiz @relation(fields: [quizId], references: [id])
 
   @@index([userId, quizId])
+  @@index([quizId, versionId])
   @@map("quiz_attempts")
 }
 

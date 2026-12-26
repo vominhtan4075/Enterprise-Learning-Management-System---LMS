@@ -620,6 +620,7 @@ async function main(): Promise<void> {
     prisma.hrmSyncLog.deleteMany(),
     prisma.notification.deleteMany(),
     prisma.competencyMatrix.deleteMany(),
+    prisma.quizSession.deleteMany(),
     prisma.quizAttempt.deleteMany(),
     prisma.userProgress.deleteMany(),
     prisma.courseEnrollment.deleteMany(),
