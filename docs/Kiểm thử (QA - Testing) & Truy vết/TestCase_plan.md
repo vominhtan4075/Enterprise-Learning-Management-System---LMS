@@ -1,14 +1,14 @@
 **KẾ HOẠCH XÂY DỰNG TEST CASE — CORPORATE LMS**
 
-Dự án: Corporate LMS — NovaTech Solutions  \|  Cập nhật: 20/12/2026 (`develop` @ `0fe9bc6`)
+Dự án: Corporate LMS — NovaTech Solutions  \|  Cập nhật: 26/12/2026 (`develop` @ `e6a5897`, sau PR #90–#100)
 
 Tài liệu liên quan:
 
 - [TEST-CASE-CATALOG.md](./TEST-CASE-CATALOG.md) — 32 scenario/coverage group, truy vết FR/UC/AC.
 - [MANUAL-TEST-CASE-SUITE.md](./MANUAL-TEST-CASE-SUITE.md) — 44 test case thủ công có tiền điều kiện, bước thực hiện và expected result.
 - [TRACEABILITY-MATRIX.md](./TRACEABILITY-MATRIX.md) — ma trận FR/UC/AC/API/test/evidence.
-- [full-44-manual-test-results.md](./full-44-manual-test-results.md) — bảng tổng hợp kết quả quét full 44/44 test case thủ công (`14/12/2026` @ `de37957`).
-- [other-members-bug-fix-list.md](./other-members-bug-fix-list.md) — danh sách bug chi tiết theo thành viên sau đợt quét Staging.
+- [full-44-manual-test-results.md](./full-44-manual-test-results.md) — bảng tổng hợp kết quả chốt 44/44 test case chức năng PASS (`26/12/2026` @ `eeff5bd`, PR #100).
+- [other-members-bug-fix-list.md](./other-members-bug-fix-list.md) — hồ sơ đóng 7/7 bug đợt 44 ca theo thành viên.
 
 # **1\. Mục tiêu**
 
@@ -16,9 +16,9 @@ Chuyển các yêu cầu chức năng, Use Case và Acceptance Criteria hiện c
 
 Nguồn đầu vào phục vụ xây dựng và đối chiếu bộ test case gồm:
 
-· **SRS** (SRS.md) — 40 yêu cầu chức năng
+· **SRS** (SRS.md) — yêu cầu chức năng (`FR-001–FR-082`) và phi chức năng (`NFR-001–NFR-012`)
 
-· **Use Cases** (USE-CASES.md) — 14 luồng nghiệp vụ
+· **Use Cases** (USE-CASES.md) — 15 luồng nghiệp vụ (`UC-01–UC-15`)
 
 · **Acceptance Criteria** (ACCEPTANCE-CRITERIA.md)
 
@@ -66,7 +66,7 @@ Phạm vi kiểm thử được phân bổ thành 9 nhóm chức năng/phi chứ
 
 | Nhóm | Yêu cầu / Use Case | Nội dung cần viết | Ưu tiên |
 | :---- | :---- | :---- | ----- |
-| **Xác thực và tài khoản** | FR-001–006; UC-01–03 | Login sai/đúng, JWT hết hạn theo cấu hình `JWT_EXPIRES_IN=45m` + `sessionStorage` (**đã đồng bộ Local/Staging/CI** tại PR #68 @ `924c455`, đóng `BUG-OPS-02`), đổi mật khẩu lần đầu, logout, tài khoản bị khóa, CRUD user, lọc/phân trang, role access và truy cập sai scope. | **P0** |
+| **Xác thực và tài khoản** | FR-001–007; UC-01–03 | Login sai/đúng, JWT `45m` + phiên refresh token 8 giờ (`auth_sessions`, cookie `lms_refresh` — PR #68, #84), đổi mật khẩu lần đầu, logout cô lập phiên, tài khoản bị khóa, CRUD user, Nhật ký quản trị tài khoản (`/audit-logs`, PR #87), lọc/phân trang, role access và truy cập sai scope. | **P0** |
 | **Nội dung và file** | FR-010–016; UC-04 | Tạo/sửa/xóa mềm/publish course, module, lesson; sắp xếp; file PDF hợp lệ/không hợp lệ/quá cỡ; truy cập file khi chưa enroll/chưa mở khóa. | **P0/P1** |
 | **Path và enrollment** | FR-020–026; UC-06–08, UC-13 | Validation path, thứ tự course, giao cho người/nhóm, deadline, duplicate, extend/cancel, nguồn giao và onboarding. | **P0/P1** |
 | **Học tập và unlock** | FR-030–033; UC-09 | Đánh dấu hoàn thành, tiến độ, lesson/course/module locked/unlocked, thử truy cập trực tiếp qua API và các cấu hình strict order. | **P0** |
@@ -141,19 +141,18 @@ Mỗi thành viên phụ trách một mảng test; phần sửa lỗi do đúng 
 
 · Bản test case được review trước khi dùng làm bằng chứng nghiệm thu.
 
-# **6.1 Tình trạng hiện tại sau đợt thực thi**
+# **6.1 Tình trạng hiện tại sau đợt thực thi (`26/12/2026` @ `e6a5897`, PR #100)**
 
-· Backend unit: **210/210 test pass** (`develop` @ `ed81414`, sau PR #84–#88 bổ sung `auth_sessions` & `user_audit_logs`), 17 suites pass.
-· Backend typecheck và lint: **pass**.
-· Frontend build và typecheck: **pass**; lint có 3 cảnh báo unused variables, không có lỗi.
-· Playwright API E2E: **19/19 kịch bản** (`e2e/tests/`, gồm `auth-session.spec.ts`) + **5 bộ Playwright UI E2E** (`e2e/ui-tests/`: `ui-ux-smoke`, `admin-users`, `audit-logs`, `ai-tutor`, `session`).
-· Playwright UI/UX Smoke Test (`npm --prefix e2e run test:ui-smoke`, PR #78): **5/5 pass** trên 16 routes ở cả `1440×900` và `375×812` (0 lỗi console/asset, 0 tràn ngang, kiểm tra bảo vệ Admin `/users`, màn `403` và banner mất kết nối `502`).
-· `quiz timeout/F5 recovery`: **đã implement và kiểm thử PASS ở `MT-031`** (không còn là gap); 5 quyết định Quiz (`DEC-QUIZ-01`..`05`) đã chốt cho MVP v1.0 tại `QUIZ-STATUS-AND-DECISIONS.md`.
-· **AI Tutor (RAG)** (PR #64–#66, nâng cấp PR #82 & #84 @ `a51025f`): đã tích hợp đầy đủ Backend (7 API `/api/v1/ai/*`, `pgvector`, model chat mặc định `gemini-3.5-flash-lite`, `GET /ai/status` theo phạm vi, chuẩn hóa lời chào `**NovaTech AI**`, Redis Lua sliding-window rate limit, xác minh trích dẫn & quyền lịch sử) và Frontend (`ai-tutor-button.tsx` + `ai-tutor-drawer.tsx` cho `EMPLOYEE`, kèm UI E2E `ai-tutor.spec.ts`), **đã chốt là mục bổ sung ngoài phạm vi 44 ca UAT MVP đợt này (`N/A`)**; sẽ bổ sung bộ kịch bản thủ công riêng ở đợt kế tiếp nếu cần.
-· **Đã đóng 4 lỗi Staging/Backend của Minh Tân tại PR #68 (`924c455`):** `BUG-OPS-01` (Nginx `/nginx-health`), `BUG-OPS-02` (JWT `45m` trên Staging/CI), `BUG-BE-02` (UTC+7 nhắc hạn) và `BUG-BE-03` (`GET /courses/:id` trả đồng nhất `403 NOT_ENROLLED`).
-· **Đã merge PR #70 (`a0a6374` — Backend Core):** cố định thứ tự câu hỏi Quiz bằng UUID v7 (`ST-01`), cập nhật điểm chuẩn động (`CF-03`) trong `unlock-engine.ts` và `QuizService.getRetakeSuggestions`, chuẩn hóa tính trung bình điểm `overallAvgScore` (`CF-02`) kèm unit tests (tổng `188/188` pass), đồng bộ `backend/guideAPI.md` (`CF-05`).
-· **Đã merge PR #71 (`3e91516` — Frontend):** sửa 4 lỗi Frontend (`BUG-FE-01..04`: giữ phiên & báo lỗi khi Backend `502`/mất mạng, bổ sung auth guard `/change-password`, bỏ tự điền sẵn mật khẩu demo trên `/login`, bổ sung đổi số dòng/trang trên `/users`).
-· Các hạng mục còn đang xử lý trước bàn giao: chạy lại regression/verify trên Staging sau PR #70 & #71 (không đánh dấu pass chỉ vì code đã merge), ma trận RBAC end-to-end, reminder integration và load/restore/production NFR.
+· Backend unit: **229/229 test pass** (`17/17` suites, sau PR #90–#97 bổ sung upload `.md`, lọc báo cáo năm/quý & xử lý khóa đã xóa).
+· Backend typecheck và lint (`oxlint`): **pass** (`0 warnings, 0 errors`, `119` files).
+· Frontend build và typecheck: **pass**.
+· Playwright API E2E: **19/19 kịch bản** (`e2e/tests/`, gồm `auth-session.spec.ts`).
+· Playwright UI/UX Smoke (`npm --prefix e2e run test:ui-smoke`, 5 file spec: `ui-ux-smoke`, `admin-users`, `audit-logs`, `ai-tutor`, `session`): **19/19 PASS trên Azure Staging** ngày 26/12 (PR #100 — `0` lỗi console/hydration, `0px` tràn ngang `1440×900` & `375×812`, đã đồng bộ mock `/reports/course-options`).
+· **44/44 kịch bản kiểm thử chức năng thủ công (`MT-001`–`MT-044`):** **44/44 PASS**, đóng toàn bộ **8/8 lỗi cũ** của PR #68 (`BUG-OPS-01..02`, `BUG-BE-02..03`) và PR #71 (`BUG-FE-01..04`) cùng `BUG-DOC-01..03` và bước chờ hết giờ `00:00` của `MT-031` ([full-44-manual-test-results.md](./full-44-manual-test-results.md)).
+· **Route 20 `/audit-logs` (`UI-R20-01..03`, PR #87):** Minh Tân đã kiểm chứng 3/3 PASS trên Azure Staging ngày 24/12 (chờ Huy UAT chéo).
+· **AI Tutor (RAG)** (PR #64–#66, #82, #84): đã tích hợp đầy đủ Backend (7 API `/api/v1/ai/*`), Frontend (`ai-tutor-button.tsx`, `ai-tutor-drawer.tsx`), có UI E2E `ai-tutor.spec.ts` và đã xác minh **PASS** trên Azure Staging với `GEMINI_API_KEY` thật (PR #100); **vẫn giữ ngoài phạm vi 44 ca UAT chức năng MVP đợt này (`N/A`)**.
+· **Content Bank (`backend/prisma/content-bank/`, PR #96, #98, #99):** đã xác minh `0` lỗi bằng `exceljs@4` + `unpdf@3` cho **12/20 khóa `READY_TEST`** (`5/5` Onboarding + `5/5` Cloud + `JAV-L1-01` + `REA-L1-01`, `17` file Quiz / `230` câu).
+· **Các hạng mục còn xử lý trước bàn giao:** đóng nốt **5 lỗi UI mở trong code** (`BUG-UI-03`, `06`, `07`, `08`, `10`), verify thủ công `BUG-UI-02`/`04`, hoàn tất điền xác nhận Mục 11 Google Docs phần Trọng/Trâm (`MT-011–MT-025`), hoàn thiện 8 khóa Content Bank còn lại, và mở rộng ma trận RBAC E2E / reminder integration / production NFR khi có ngưỡng duyệt.
 
 # **7\. Quy tắc chạy và báo cáo**
 

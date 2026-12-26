@@ -6,8 +6,8 @@
 |---|---|
 | Dự án | Corporate LMS — NovaTech Solutions |
 | Mã đề tài | DT02 |
-| Phiên bản | 1.0 — đề xuất theo hiện trạng repository |
-| Ngày | 10/12/2026 (Cập nhật đồng bộ mã nguồn: 14/12/2026 @ `de37957`) |
+| Phiên bản | 1.1 — đồng bộ hiện trạng repository |
+| Ngày | 10/12/2026 (Cập nhật đồng bộ mã nguồn: 26/12/2026 @ `e6a5897`, sau PR #90–#100) |
 | Trạng thái | Bản nháp; cần Product Owner/nghiệp vụ xác nhận |
 | Quy mô mục tiêu | Khoảng 150 nhân viên theo README dự án |
 
@@ -63,15 +63,15 @@ Hệ thống hướng tới một chu trình liên tục:
 
 ### 6.1 Chức năng trong phạm vi
 
-- **Tài khoản và phân quyền:** đăng nhập JWT, đổi mật khẩu bắt buộc, hồ sơ cá nhân, vai trò và quản trị người dùng.
-- **Quản lý nội dung:** khóa học, học phần, bài học VIDEO/PDF/MARKDOWN, tải/đọc file PDF.
-- **Quiz:** cấu hình quiz, câu hỏi trắc nghiệm, nhập câu hỏi Excel, phiên thi tính giờ server-side (`start`/F5 recovery), chấm điểm, giới hạn lượt thi và gợi ý ôn tập.
-- **Trợ lý AI Tutor (RAG):** hỏi đáp kiến thức dựa trên học liệu đã mở khóa dùng PostgreSQL `pgvector` + Google Gemini cho `EMPLOYEE` (đã triển khai Backend & UI ở PR #64–#66; chờ chốt phạm vi UAT chính thức).
+- **Tài khoản và phân quyền:** đăng nhập JWT kèm phiên làm việc 8 giờ & refresh token xoay vòng (`auth_sessions`), đổi mật khẩu bắt buộc, hồ sơ cá nhân, vai trò, quản trị người dùng và Nhật ký quản trị tài khoản bất biến (`/audit-logs`, `user_audit_logs` — PR #84, #87).
+- **Quản lý nội dung:** khóa học, học phần, bài học VIDEO/PDF/MARKDOWN (hỗ trợ tải lên tệp PDF `<= 20 MB` và tệp `.md` UTF-8 `<= 1 MB` — PR #93).
+- **Quiz:** cấu hình quiz, câu hỏi trắc nghiệm MCQ 1 đáp án đúng (`DEC-QUIZ-01`), nhập câu hỏi Excel, phiên thi tính giờ server-side (`start`/F5 recovery/auto-submit), chấm điểm, giới hạn lượt thi và gợi ý ôn tập.
+- **Trợ lý AI Tutor (RAG):** hỏi đáp kiến thức dựa trên học liệu đã mở khóa dùng PostgreSQL `pgvector` + Google Gemini cho `EMPLOYEE` (đã triển khai Backend, UI, Playwright UI E2E và verify PASS trên Azure Staging; chốt giữ ngoài phạm vi 44 ca UAT chức năng MVP đợt này).
 - **Lộ trình:** quản lý lộ trình theo vị trí, sắp thứ tự khóa học và kiểm định cấu trúc.
-- **Giao đào tạo:** giao khóa học hoặc lộ trình cho cá nhân/nhóm, đặt deadline, theo dõi/gia hạn/hủy ghi danh theo quyền.
+- **Giao đào tạo:** giao khóa học hoặc lộ trình cho cá nhân/nhóm, đặt deadline, theo dõi/gia hạn/hủy ghi danh theo quyền; bảo toàn lịch sử hoàn thành trong báo cáo khi khóa học bị xóa mềm (PR #97).
 - **Học tập:** xem nội dung đã giao, đánh dấu hoàn thành, tính tiến độ và áp dụng kiểm tra mở khóa theo cấu hình.
-- **Thông báo:** danh sách thông báo, đánh dấu đã đọc, nhắc deadline và đánh dấu quá hạn.
-- **Báo cáo/năng lực:** dashboard theo vai trò, báo cáo hoàn thành/quiz, ma trận năng lực và xuất Excel.
+- **Thông báo:** danh sách thông báo có phân trang, đánh dấu đã đọc, nhắc deadline và đánh dấu quá hạn.
+- **Báo cáo/năng lực:** dashboard theo vai trò, báo cáo hoàn thành/quiz hỗ trợ lọc năm/quý & khóa đã xóa còn lịch sử, ma trận năng lực và xuất Excel khớp đủ 5 bộ lọc (PR #91, #97).
 - **HRM mô phỏng:** lấy dữ liệu nhân viên mock, đồng bộ vào LMS, lưu log và xem trạng thái đào tạo.
 - **Vận hành:** healthcheck, Swagger, Docker Compose local/staging, Nginx reverse proxy và CI/E2E.
 

@@ -2,7 +2,7 @@
 
 > **Mục đích:** Tổng hợp ngắn gọn, dễ hiểu các điểm vướng về trải nghiệm người dùng cần thống nhất sớm trong Tuần 9 để cả nhóm (BA, Dev, Tester, QA) cùng xem, góp ý và chốt cách làm chung.
 >
-> **Trạng thái:** Mục 1 đã đồng thuận (4/5 thành viên: Huy, Hưng, Trâm, Tân; riêng `/users` đã bổ sung `ConfirmDialog` ở PR #88) · Mục 2 đã đồng thuận **Phương án A** (3/5 thành viên: Huy, Trâm, Tân; chờ Dev xác nhận) · **Cập nhật:** 22/12/2026 (đồng bộ từ Google Drive `Document_DT2`)
+> **Trạng thái (cập nhật 26/12/2026 @ `e6a5897`):** Mục 1 (`UI-RISK-06` & `BUG-UI-02`) đã hoàn tất triển khai code cho **3/3 màn hình** (PR #88, PR #90, PR #94) · Mục 2 (`UI-RISK-08` / `BUG-UI-09`) đã triển khai **Phương án A** (PR #91) và xác minh PASS trên Azure Staging (`24/12`, `MT-037`).
 
 ---
 
@@ -10,9 +10,9 @@
 
 | Vấn đề | Trang liên quan | Mô tả ngắn gọn | Trạng thái & Hướng xử lý |
 | :--- | :--- | :--- | :--- |
-| **`UI-RISK-06`** | Trang Lộ trình học, HRM, Quản lý người dùng | Các thao tác quan trọng (gỡ khóa học, đồng bộ hàng loạt, đổi quyền/khóa tài khoản) bấm là chạy ngay, dễ bấm nhầm. | **Đã chốt & triển khai 1/3:** Trang **Quản lý người dùng (`/users`)** đã bổ sung `ConfirmDialog` ở PR #88 (`admin-users.spec.ts`); còn `/hrm` và `/learning-paths/[id]` đang chờ bổ sung. |
-| **`BUG-UI-02`** | Trang Đồng bộ nhân sự HRM | Bấm đồng bộ chưa hỏi xác nhận; khi đổi bộ lọc Phòng ban / Trạng thái thì bộ đếm số người đã chọn không khớp với danh sách mới, bấm đồng bộ bị lệch số lượng hoặc báo lỗi rỗng. | **Đã đồng thuận (Huy, Hưng, Trâm, Tân):** Thêm hộp thoại xác nhận; giữ chọn cộng dồn khi gõ ô Tìm kiếm, đồng thời lọc bỏ các `selectedCodes` không còn trong danh sách khi đổi bộ lọc Phòng ban / Trạng thái. |
-| **`UI-RISK-08`** | Trang Ma trận năng lực (`BUG-UI-09`) | Lọc theo tên hoặc chọn *"Chỉ nhân sự thiếu hụt"* rồi bấm xuất Excel thì file tải về vẫn chứa toàn bộ danh sách cũ, không khớp với bảng đang xem. | **Đồng thuận Phương án A (Huy, Trâm, Tân):** Xuất Excel đúng theo đủ 5 bộ lọc đang bật, khóa nút khi 0 kết quả và đồng bộ lại sheet `Position Summary` khớp danh sách sau lọc (chờ Dev xác nhận). |
+| **`UI-RISK-06`** | Trang Lộ trình học, HRM, Quản lý người dùng | Các thao tác quan trọng (gỡ khóa học, đồng bộ hàng loạt, đổi quyền/khóa tài khoản) bấm là chạy ngay, dễ bấm nhầm. | **Đã hoàn tất 3/3 màn hình:** `/users` (PR #88, `admin-users.spec.ts`), `/learning-paths/[id]` gỡ khóa & `/hrm` đồng bộ hàng loạt (PR #90 & #94, `ui-ux-smoke.spec.ts`). |
+| **`BUG-UI-02`** | Trang Đồng bộ nhân sự HRM | Bấm đồng bộ chưa hỏi xác nhận; khi đổi bộ lọc Phòng ban / Trạng thái thì bộ đếm số người đã chọn không khớp với danh sách mới. | **Đã sửa code (PR #90, #94 — chờ verify thủ công Staging):** Đã thêm `ConfirmDialog` và tính `syncTargets` khớp danh sách `mockEmployees` hiện hành. |
+| **`UI-RISK-08`** | Trang Ma trận năng lực (`BUG-UI-09`) | Lọc theo tên hoặc chọn trạng thái thiếu hụt rồi bấm xuất Excel thì file tải về không khớp với bảng đang xem. | **Đã triển khai Phương án A & verify Staging (PR #91, `24/12`):** `ExportCompetencyMatrixDto` áp dụng đủ 5 bộ lọc và đồng bộ lại sheet `Position Summary` (`MT-037` PASS; chờ Trâm UAT đóng). |
 
 ---
 

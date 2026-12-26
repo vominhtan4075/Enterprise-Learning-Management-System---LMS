@@ -1,19 +1,19 @@
 # Danh Sách Bug Cần Sửa — Các Thành Viên Còn Lại (Thanh Trọng & Đức Huy)
 
 - **Cơ sở kiểm thử:** Quét toàn bộ **44/44 kịch bản** (`MT-001`–`MT-044`) trên nhánh `develop` @ commit `de37957` — Môi trường Staging v1.0 (`http://localhost:8080`) — Ngày `14/12/2026`
-- **Cập nhật trạng thái khắc phục:** `17/12/2026` (nhánh `develop` @ `171fab8`) — **Đã hoàn tất sửa code 4/4 bug Frontend** (`BUG-FE-01..04` tại PR #71 @ `920d296` / `3e91516`, chờ verify lại trên Staging) và **đã đóng 3/3 bug tài liệu** (`BUG-DOC-01..03` tại PR #69 @ `00d2343`).
-- **Phạm vi:** Các bug/sai lệch thuộc **Thanh Trọng (Frontend)** và **Đức Huy (BA / Test Plan)** *(không tính phần của Minh Tân và Quang Hưng)*.
+- **Cập nhật trạng thái khắc phục:** `26/12/2026` (nhánh `develop` @ `e6a5897`, PR #100) — **ĐÃ ĐÓNG TOÀN BỘ 7/7 BUGS**: 4/4 bug Frontend (`BUG-FE-01..04`, sửa tại PR #71) đã được xác minh độc lập PASS trên Azure Staging (`UI-SMOKE-04`, `admin-users.spec.ts` và UAT thủ công chốt tại [full-44-manual-test-results.md](./full-44-manual-test-results.md)) và 3/3 bug tài liệu (`BUG-DOC-01..03`) đã đóng tại PR #69.
+- **Phạm vi:** Hồ sơ lưu vết đợt 44 test case chức năng của **Thanh Trọng (Frontend)** và **Đức Huy (BA / Test Plan)** *(các lỗi UI phát sinh riêng ở đợt rà soát 113 mục Tuần 9 được theo dõi tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md))*.
 
 ---
 
-## Tổng Quan Nhanh (7 Bugs)
+## Tổng Quan Nhanh (7 Bugs — Đã Đóng 7/7)
 
 | Mã Bug | Người phụ trách | Mức độ | Trạng thái | Liên quan | Tóm tắt lỗi |
 | :--- | :--- | :---: | :---: | :--- | :--- |
-| **BUG-FE-01** | **Thanh Trọng** (Frontend) | **Medium** | **Đã sửa (PR #71 — chờ verify Staging)** | `MT-044` (FAIL) | Khi Backend gián đoạn (`502` / mất mạng), Frontend xóa luôn session và redirect âm thầm về `/login`, không hiển thị thông báo lỗi kết nối. |
-| **BUG-FE-02** | **Thanh Trọng** (Frontend) | **Medium** | **Đã sửa (PR #71 — chờ verify Staging)** | `MT-006` | Trang `/change-password` thiếu auth guard: khách chưa đăng nhập truy cập trực tiếp vẫn thấy đầy đủ form đổi mật khẩu thay vì redirect về `/login`. |
-| **BUG-FE-03** | **Thanh Trọng** (Frontend) | **Low** | **Đã sửa (PR #71 — chờ verify Staging)** | `MT-004` | Form `/login` tự điền sẵn email & mật khẩu demo (`Password123!`), bấm `"Hiện mật khẩu"` lộ ngay mật khẩu dạng plaintext ngoài thao tác người dùng. |
-| **BUG-FE-04** | **Thanh Trọng** (Frontend) | **Low** | **Đã sửa (PR #71 — chờ verify Staging)** | `MT-010` | Trang `/users` thiếu bộ chọn thay đổi số dòng/trang (hardcode `limit: 15`) và `rbac.ts` chặn `HR`/`TRAINER` mở `/users` (đã bổ sung chọn số dòng/trang và chốt giữ `/users` chỉ `ADMIN` theo `MT-010`). |
+| **BUG-FE-01** | **Thanh Trọng** (Frontend) | **Medium** | **ĐÃ ĐÓNG (PR #71 · Verify Staging PR #100)** | `MT-044` | Khi Backend gián đoạn (`502` / mất mạng), Frontend xóa luôn session và redirect âm thầm về `/login`, không hiển thị thông báo lỗi kết nối. |
+| **BUG-FE-02** | **Thanh Trọng** (Frontend) | **Medium** | **ĐÃ ĐÓNG (PR #71 · Verify Staging PR #100)** | `MT-006` | Trang `/change-password` thiếu auth guard: khách chưa đăng nhập truy cập trực tiếp vẫn thấy đầy đủ form đổi mật khẩu thay vì redirect về `/login`. |
+| **BUG-FE-03** | **Thanh Trọng** (Frontend) | **Low** | **ĐÃ ĐÓNG (PR #71 · Verify Staging PR #100)** | `MT-004` | Form `/login` tự điền sẵn email & mật khẩu demo (`Password123!`), bấm `"Hiện mật khẩu"` lộ ngay mật khẩu dạng plaintext ngoài thao tác người dùng. |
+| **BUG-FE-04** | **Thanh Trọng** (Frontend) | **Low** | **ĐÃ ĐÓNG (PR #71 · Verify Staging PR #100)** | `MT-010` | Trang `/users` thiếu bộ chọn thay đổi số dòng/trang (hardcode `limit: 15`) và `rbac.ts` chặn `HR`/`TRAINER` mở `/users` (đã bổ sung chọn số dòng/trang `10/15/25/50` và chốt giữ `/users` chỉ `ADMIN` theo `MT-010`). |
 | **BUG-DOC-01** | **Đức Huy** (BA / Test Lead) | **High** | **ĐÃ ĐÓNG (PR #69)** | `test-case-plan` Mục 5 & 10 | Trùng `MT-025` cho cả Trâm & Trọng ở Mục 5; mâu thuẫn phân công 6 ca (`MT-022–MT-025`, `MT-043–MT-044`) giữa Mục 5 & Mục 10; sai cột UAT chéo (gán Tân tự UAT HRM, thiếu người UAT chéo phần của Tân). |
 | **BUG-DOC-02** | **Đức Huy** (BA / Test Lead) | **Medium** | **ĐÃ ĐÓNG (PR #69)** | `test-case-plan` Mục 3, 6.1, `MT-010/019/024/037/040` | Lệch đặc tả so với code `de37957` (JWT `24h` vs `45m`, `MT-019` deadline hôm nay, `MT-024` `404` vs `403 NOT_ENROLLED`, `MT-040` `hrm_sync_logs.status`, `MT-037` quyền export của TRAINER, Mục `6.1` F5 quiz đã PASS & scope AI Tutor PR #66). |
 | **BUG-DOC-03** | **Đức Huy** (BA / Test Lead) | **Low** | **ĐÃ ĐÓNG (PR #69)** | `MANUAL-TEST-CASE-SUITE` | Mục `12` đứng trước Mục `11`; typo Mục `2.3` (*"Hai file Employee"*); thiếu email `hr@novatech.com` (Mục `2.2`); lệch mức ưu tiên `MT-043/MT-044` (`P1` vs `P2`). |

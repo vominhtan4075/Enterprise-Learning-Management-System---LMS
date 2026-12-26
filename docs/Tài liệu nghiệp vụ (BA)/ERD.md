@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản | 1.2 — đồng bộ 100% theo `backend/prisma/schema.prisma` |
-| Ngày cập nhật | 22/12/2026 (`develop` @ `ed81414`, sau PR #84–#88) |
+| Ngày cập nhật | 26/12/2026 (`develop` @ `e6a5897`, đối chiếu sau PR #90–#100 — `schema.prisma` giữ nguyên 22 models, 10 enums) |
 | Mã dự án | DT02 — Corporate LMS (NovaTech Solutions) |
 | Hệ quản trị CSDL | PostgreSQL + extension `pgvector` (`vector(768)`) |
 | Quy mô lược đồ | **22 bảng** (14 bảng lõi `[W2]` + 3 bảng mở rộng `[EXT-09..11]` + 3 bảng AI Tutor RAG `[EXT-17..18]` + 2 bảng Phiên đăng nhập & Nhật ký quản trị `auth_sessions`, `user_audit_logs`) và **10 Enum** |
