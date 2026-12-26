@@ -244,7 +244,7 @@ export interface CreateCoursePayload {
   code: string;
   title: string;
   description?: string;
-  skillName?: string;
+  skillName: string;
   estimatedHours?: number;
 }
 
@@ -252,7 +252,7 @@ export interface UpdateCoursePayload {
   code?: string;
   title?: string;
   description?: string;
-  skillName?: string | null;
+  skillName?: string;
   estimatedHours?: number;
 }
 

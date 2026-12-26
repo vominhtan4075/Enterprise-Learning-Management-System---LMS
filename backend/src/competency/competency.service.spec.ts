@@ -7,6 +7,8 @@ import {
 } from './competency.service.js';
 import {
   ALL_POSITIONS,
+  COURSE_SKILLS,
+  courseSkillGroup,
   evaluateCompetency,
   normalizeSkillName,
   PositionEnum,
@@ -16,6 +18,10 @@ import { CompetencyMatrixQueryDto } from './dto/competency-query.dto.js';
 import { PrismaService } from '../prisma.service.js';
 import { RedisService } from '../common/redis/redis.service.js';
 
+function attempt(userId: string, quizId: string, skillName: string, score: number) {
+  return { userId, quizId, score, quiz: { module: { title: 'Quiz', course: { skillName } } } };
+}
+
 type AsyncMock = jest.Mock<(...args: any[]) => Promise<any>>;
 
 describe('CompetencyService & CompetencyConstants', () => {
@@ -24,7 +30,6 @@ describe('CompetencyService & CompetencyConstants', () => {
     quiz: { findUnique: AsyncMock };
     quizAttempt: { findMany: AsyncMock };
     competencyMatrix: { upsert: AsyncMock };
-    module: { findMany: AsyncMock };
     user: { findMany: AsyncMock };
   };
   let redis: {
@@ -41,7 +46,6 @@ describe('CompetencyService & CompetencyConstants', () => {
       quiz: { findUnique: createAsyncMock() },
       quizAttempt: { findMany: createAsyncMock() },
       competencyMatrix: { upsert: createAsyncMock() },
-      module: { findMany: createAsyncMock() },
       user: { findMany: createAsyncMock() },
     };
 
@@ -152,13 +156,32 @@ describe('CompetencyService & CompetencyConstants', () => {
     });
   });
 
+  it('quy đổi nhãn cũ và tính trung bình điểm cao nhất của từng đề trong nhóm', async () => {
+    expect(courseSkillGroup('Onboarding & Quy chuẩn NovaTech')).toBe('Onboarding');
+    expect(courseSkillGroup('Frontend Performance & Architecture')).toBe('React Frontend');
+    expect(courseSkillGroup('Kubernetes, IaC & Cloud Architecture')).toBe('Cloud & DevOps');
+    prisma.quizAttempt.findMany.mockResolvedValue([
+      attempt('u', 'q1', 'Java Core, SQL & Spring Boot', 60),
+      attempt('u', 'q1', 'Java Core, SQL & Spring Boot', 90),
+      attempt('u', 'q2', 'Java Security, Performance & Microservices', 80),
+      attempt('u', 'q3', 'Java Backend', 70),
+      attempt('u', 'q4', 'Khác', 100),
+      attempt('u', 'q5', 'Onboarding', 0),
+    ]);
+    const rows = await service.getUserCompetencies('u', PositionEnum.JUNIOR);
+    expect(rows.map(r => r.score)).toEqual([0, 80, null, null]);
+    expect(prisma.quizAttempt.findMany.mock.calls[0][0].where).toMatchObject({
+      OR: [{ status: 'SUBMITTED' }, { status: null }],
+    });
+  });
+
   describe('handleQuizAttemptCompleted & syncCompetencyFromQuiz', () => {
     it('handleQuizAttemptCompleted gọi đồng bộ thành công và bắt lỗi an toàn khi có ngoại lệ', async () => {
       prisma.quiz.findUnique.mockResolvedValueOnce({
         id: 'quiz-1',
         module: { title: 'Học phần 1: Java Core' },
       });
-      prisma.quizAttempt.findMany.mockResolvedValueOnce([{ score: 80 }]);
+      prisma.quizAttempt.findMany.mockResolvedValueOnce([attempt('u-1', 'quiz-1', 'Java Backend', 80)]);
       prisma.competencyMatrix.upsert.mockResolvedValueOnce({ proficiencyScore: 80 });
 
       await expect(
@@ -210,14 +233,14 @@ describe('CompetencyService & CompetencyConstants', () => {
         module: { title: 'Học phần 1: Java Core' },
       });
       prisma.quizAttempt.findMany.mockResolvedValue([
-        { score: 50.0 },
-        { score: 85.5 },
-        { score: 80.0 },
+        attempt('u-1', 'quiz-1', 'Java Backend', 50.0),
+        attempt('u-1', 'quiz-1', 'Java Backend', 85.5),
+        attempt('u-1', 'quiz-1', 'Java Backend', 80.0),
       ]);
       prisma.competencyMatrix.upsert.mockResolvedValue({
         id: 'cm-1',
         userId: 'u-1',
-        skillName: 'Java Core & Spring Boot',
+        skillName: 'Java Backend',
         proficiencyScore: 85.5,
       });
 
@@ -225,12 +248,12 @@ describe('CompetencyService & CompetencyConstants', () => {
 
       expect(prisma.competencyMatrix.upsert).toHaveBeenCalledWith({
         where: {
-          userId_skillName: { userId: 'u-1', skillName: 'Java Core & Spring Boot' },
+          userId_skillName: { userId: 'u-1', skillName: 'Java Backend' },
         },
         update: { proficiencyScore: 85.5 },
         create: {
           userId: 'u-1',
-          skillName: 'Java Core & Spring Boot',
+          skillName: 'Java Backend',
           proficiencyScore: 85.5,
         },
       });
@@ -245,20 +268,20 @@ describe('CompetencyService & CompetencyConstants', () => {
       });
       prisma.quizAttempt.findMany.mockResolvedValue([
         // Quiz React 1: thi 2 lần (60 -> 80) => MAX = 80
-        { quizId: 'quiz-react-1', score: 60, quiz: { module: { title: 'React Basics' } } },
-        { quizId: 'quiz-react-1', score: 80, quiz: { module: { title: 'React Basics' } } },
+        { userId: 'u-1', quizId: 'quiz-react-1', score: 60, quiz: { module: { title: 'React Basics' } } },
+        { userId: 'u-1', quizId: 'quiz-react-1', score: 80, quiz: { module: { title: 'React Basics' } } },
         // Quiz React 2: thi 1 lần (90) => MAX = 90
         {
-          quizId: 'quiz-react-2',
+          userId: 'u-1', quizId: 'quiz-react-2',
           score: 90,
           quiz: { module: { title: 'Học phần 2: React Hooks nâng cao' } },
         },
         // Quiz thuộc kỹ năng khác (Java) => bỏ qua khi đồng bộ React
-        { quizId: 'quiz-java-1', score: 100, quiz: { module: { title: 'Java Core' } } },
+        { userId: 'u-1', quizId: 'quiz-java-1', score: 100, quiz: { module: { title: 'Java Core' } } },
       ]);
       prisma.competencyMatrix.upsert.mockResolvedValue({
         userId: 'u-1',
-        skillName: 'React & Next.js Frontend',
+        skillName: 'React Frontend',
         proficiencyScore: 85,
       });
 
@@ -266,12 +289,12 @@ describe('CompetencyService & CompetencyConstants', () => {
 
       expect(prisma.competencyMatrix.upsert).toHaveBeenCalledWith({
         where: {
-          userId_skillName: { userId: 'u-1', skillName: 'React & Next.js Frontend' },
+          userId_skillName: { userId: 'u-1', skillName: 'React Frontend' },
         },
         update: { proficiencyScore: 85 },
         create: {
           userId: 'u-1',
-          skillName: 'React & Next.js Frontend',
+          skillName: 'React Frontend',
           proficiencyScore: 85,
         },
       });
@@ -284,7 +307,7 @@ describe('CompetencyService & CompetencyConstants', () => {
         id: 'quiz-1',
         module: { title: 'Học phần 1: Java Core' },
       });
-      prisma.quizAttempt.findMany.mockResolvedValue([{ score: 78 }]);
+      prisma.quizAttempt.findMany.mockResolvedValue([attempt('u-1', 'quiz-1', 'Java Backend', 78)]);
       prisma.competencyMatrix.upsert.mockResolvedValue({ proficiencyScore: 78 });
 
       const result = await serviceWithoutRedis.syncCompetencyFromQuiz('u-1', 'quiz-1');
@@ -322,12 +345,12 @@ describe('CompetencyService & CompetencyConstants', () => {
       expect(summary).toEqual({ processedUsers: 2, updatedRecords: 2 });
       expect(prisma.competencyMatrix.upsert).toHaveBeenCalledWith({
         where: {
-          userId_skillName: { userId: 'u-1', skillName: 'Java Core & Spring Boot' },
+          userId_skillName: { userId: 'u-1', skillName: 'Java Backend' },
         },
         update: { proficiencyScore: 90 },
         create: {
           userId: 'u-1',
-          skillName: 'Java Core & Spring Boot',
+          skillName: 'Java Backend',
           proficiencyScore: 90,
         },
       });
@@ -351,9 +374,10 @@ describe('CompetencyService & CompetencyConstants', () => {
 
     it('tính toán ma trận năng lực, phân loại PASSED/GAP/NOT_ASSESSED và tổng hợp đủ 5 cấp bậc khi Cache Miss', async () => {
       redis.get.mockResolvedValue(null);
-      prisma.module.findMany.mockResolvedValue([
-        { title: 'Học phần 1: Java Core' },
-        { title: 'Học phần 2: PostgreSQL' },
+      prisma.quizAttempt.findMany.mockResolvedValue([
+        attempt('u-fresher', 'q1', 'Onboarding', 85),
+        attempt('u-fresher', 'q2', 'Java Backend', 65),
+        attempt('u-senior', 'q1', 'Onboarding', 90),
       ]);
       prisma.user.findMany.mockResolvedValue([
         {
@@ -362,10 +386,6 @@ describe('CompetencyService & CompetencyConstants', () => {
           email: 'a@novatech.com',
           position: PositionEnum.FRESHER,
           department: 'Software Engineering',
-          competencies: [
-            { skillName: 'Java Core & Spring Boot', proficiencyScore: 85.0 },
-            { skillName: 'PostgreSQL & RESTful API', proficiencyScore: 65.0 },
-          ],
         },
         {
           id: 'u-senior',
@@ -373,7 +393,6 @@ describe('CompetencyService & CompetencyConstants', () => {
           email: 'b@novatech.com',
           position: PositionEnum.SENIOR,
           department: 'Software Engineering',
-          competencies: [{ skillName: 'Java Core & Spring Boot', proficiencyScore: 90.0 }],
         },
       ]);
 
@@ -384,9 +403,10 @@ describe('CompetencyService & CompetencyConstants', () => {
 
       expect(response.statusCode).toBe(200);
       expect(response.data.skills).toEqual([
-        'Java Core & Spring Boot',
-        'PostgreSQL & RESTful API',
+        'Onboarding', 'Java Backend', 'React Frontend', 'Cloud & DevOps',
       ]);
+      expect(prisma.quizAttempt.findMany.mock.calls[0][0].where.quiz.module.course.pathCourses)
+        .toEqual({ some: { pathId: 'path-fresher-java' } });
       expect(response.data.totalEmployees).toBe(2);
 
       const fresher = response.data.employees[0];
@@ -394,12 +414,11 @@ describe('CompetencyService & CompetencyConstants', () => {
       expect(fresher.competencies[0].status).toBe('PASSED');
       expect(fresher.competencies[1].status).toBe('GAP');
 
-      // u-senior mới hoàn thành Java Core (90.0), chưa thi PostgreSQL (NOT_ASSESSED) nên avgScore giữ nguyên 90.0
       const senior = response.data.employees[1];
       expect(senior.avgScore).toBe(90.0);
       expect(senior.competencies[0].status).toBe('PASSED');
       expect(senior.competencies[1]).toMatchObject({
-        skillName: 'PostgreSQL & RESTful API',
+        skillName: 'Java Backend',
         score: null,
         status: 'NOT_ASSESSED',
         level: 'UNRATED',
@@ -438,7 +457,7 @@ describe('CompetencyService & CompetencyConstants', () => {
 
     it('xử lý lọc theo position, trường hợp không có Module/Redis và nhân sự chưa có department/kỹ năng', async () => {
       const serviceWithoutRedis = new CompetencyService(prisma as unknown as PrismaService);
-      prisma.module.findMany.mockResolvedValue([]);
+      prisma.quizAttempt.findMany.mockResolvedValue([]);
       prisma.user.findMany.mockResolvedValue([
         {
           id: 'u-intern',
@@ -460,7 +479,9 @@ describe('CompetencyService & CompetencyConstants', () => {
         department: 'Unassigned',
         position: PositionEnum.INTERN,
         avgScore: 0,
-        competencies: [],
+        competencies: COURSE_SKILLS.map(skillName => ({
+          skillName, score: null, ...evaluateCompetency(null, PositionEnum.INTERN),
+        })),
       });
 
       const internSummary = response.data.positionSummary.find(
