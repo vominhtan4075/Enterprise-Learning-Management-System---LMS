@@ -2,8 +2,10 @@
 
 ## 1. Mục đích
 
-Bộ test này dùng để test thủ công giao diện và API của Corporate LMS theo 4 vai trò:
+Bộ test này gồm **44 kịch bản chức năng MVP v1.0** (`MT-001`–`MT-044`) dùng để test thủ công giao diện và API của Corporate LMS theo 4 vai trò:
 EMPLOYEE, TRAINER, HR và ADMIN.
+
+> **Trạng thái cập nhật (`26/12/2026` @ `e6a5897`, PR #100):** Toàn bộ 44/44 kịch bản trong bộ này đã được thực thi và chốt **44/44 PASS** tại [full-44-manual-test-results.md](./full-44-manual-test-results.md) (giữ cố định mã `MT-001`–`MT-044` để khớp biểu mẫu Mục 11 Google Docs). Các hạng mục mở rộng bổ sung sau PR #68 (phiên refresh 8 giờ `auth_sessions`, Route 20 `/audit-logs`, AI Tutor RAG, upload tệp `.md`, lọc báo cáo năm/quý & khóa đã xóa, xuất Excel 5 bộ lọc) được theo dõi trong [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md) (`UI-R20`, `UI-R16`, `UI-R17`) và bộ kiểm thử tự động Playwright (`auth-session.spec.ts`, `session.spec.ts`, `audit-logs.spec.ts`, `ai-tutor.spec.ts`, `ui-ux-smoke.spec.ts`).
 
 Tài liệu bám theo:
 

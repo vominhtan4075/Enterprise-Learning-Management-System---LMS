@@ -114,9 +114,9 @@ git push -u origin feature/chuc-nang-cua-ban
 GitHub Actions workflow tại `.github/workflows/ci.yml` tự động chạy trên `ubuntu-latest` (Node.js 22) kèm dịch vụ thật **PostgreSQL 16** và **Redis 7** mỗi khi có push hoặc Pull Request vào `main` / `develop`:
 
 - **Frontend:** Cài thư viện, kiểm tra lint và biên dịch production (`npm run build`).
-- **Backend:** Cài thư viện, chạy `oxlint` (0 lỗi), sinh Prisma Client, chạy `prisma migrate deploy`, nạp Master Seed Data (`prisma/seed.ts`), biên dịch NestJS (`npx nest build`) và chạy toàn bộ **210/210 Jest Unit Tests** (17 suites).
+- **Backend:** Cài thư viện, chạy `oxlint` (0 lỗi), sinh Prisma Client, chạy `prisma migrate deploy`, nạp Master Seed Data (`prisma/seed.ts`), biên dịch NestJS (`npx nest build`) và chạy toàn bộ **229/229 Jest Unit Tests** (17 suites).
 - **Staging Config:** Kiểm tra cú pháp tệp đóng gói `docker-compose.staging.yml`.
-- **Playwright E2E:** Chạy tự động **19/19 kịch bản API hồi quy** (`e2e/tests/`, gồm `auth-session.spec.ts`) trực tiếp trên Backend và PostgreSQL thật, cùng bộ Playwright UI/UX E2E (`e2e/ui-tests/`: `ui-ux-smoke`, `admin-users`, `audit-logs`, `ai-tutor`, `session`), lưu báo cáo HTML lên GitHub Actions Artifacts.
+- **Playwright E2E:** Chạy tự động **19/19 kịch bản API hồi quy** (`e2e/tests/`, gồm `auth-session.spec.ts`) trực tiếp trên Backend và PostgreSQL thật, cùng bộ **19/19 Playwright UI/UX E2E** (`e2e/ui-tests/`: `ui-ux-smoke`, `admin-users`, `audit-logs`, `ai-tutor`, `session`), lưu báo cáo HTML lên GitHub Actions Artifacts.
 
 ---
 

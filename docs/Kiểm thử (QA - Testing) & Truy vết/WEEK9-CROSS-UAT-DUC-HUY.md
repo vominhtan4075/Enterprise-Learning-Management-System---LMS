@@ -33,7 +33,12 @@ Kiểm tra trực tiếp trên trình duyệt tại `https://novatech-lms.duckdn
 
 ---
 
-## 3. Bước tiếp theo trong kế hoạch Tuần 9 của Đức Huy
+## 3. Cập nhật tiến độ sau đợt UAT ngày 22/12 (tính tới 26/12/2026 @ `e6a5897`)
 
-- **Phần 3 (dự kiến Thứ 6, 25/12):** Sau khi Thanh Trọng / Quang Hưng merge và deploy fix lên Azure Staging, kiểm tra lại `BUG-UI-04` (phân trang Thông báo — đã sửa code ở PR #88), `BUG-UI-05` (loading 4 thẻ KPI Báo cáo), `BUG-UI-01`..`03` và `UI-R20` (`/audit-logs`, PR #87).
-- **Phần 4 & 5 (Thứ 7 – Chủ Nhật, 26/12 – 27/12):** Review PR sửa lỗi, chốt bảng tổng hợp `UI-UX-TEST-PLAN.md` & `PROJECT-GAPS.md` *(đã hoàn tất đổi lại tên 2 file `tuan7.docx` / `tuan8.docx` ở PR #85 và đồng bộ số lượng **`210/210` unit tests** / `19` API E2E / 5 bộ UI E2E trong `README.md` & `staging-demo-runbook.md`)*.
+- **Đã xử lý xong (PR #90–#100):**
+  - Toàn bộ **44/44 kịch bản chức năng** đã chốt PASS và đóng 8/8 lỗi cũ PR #68/#71 tại [full-44-manual-test-results.md](./full-44-manual-test-results.md) (PR #100); tự động hóa tăng lên **`229/229` unit tests**, **`19/19` API E2E** và **`19/19` Playwright UI Smoke PASS** trên Azure Staging.
+  - Đã sửa code `BUG-UI-01` (copy mật khẩu tạm `/users`, PR #94), `BUG-UI-02` & `UI-RISK-06` (`ConfirmDialog` `/hrm` & `/learning-paths/[id]`, PR #90 & #94), `BUG-UI-04` (phân trang `/notifications`, PR #88 & #94), `BUG-UI-05` (Skeleton KPI `/reports`, PR #94), `BUG-UI-09` (xuất Excel 5 bộ lọc, PR #91) và `UI-RISK-03` (PR #94).
+  - Minh Tân đã verify `UI-R20-01..03` (`/audit-logs`) đạt 3/3 PASS trên Azure Staging (24/12).
+- **Việc còn lại cần Đức Huy kiểm chéo & chốt Tuần 9:**
+  - UAT chéo `/audit-logs` (`UI-R20-01..03`) và verify lại trên Staging cho `BUG-UI-02`, `BUG-UI-04`.
+  - Theo dõi đóng nốt **5 lỗi UI còn mở trong code** (`BUG-UI-03`, `06`, `07`, `08`, `10`) tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md).

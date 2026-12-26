@@ -2,8 +2,8 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.2 — đồng bộ hiện trạng repository (15 Use Cases) |
-| Ngày cập nhật | 22/12/2026 (`develop` @ `ed81414`, sau PR #84–#88) |
+| Phiên bản | 1.3 — đồng bộ hiện trạng repository (15 Use Cases) |
+| Ngày cập nhật | 26/12/2026 (`develop` @ `e6a5897`, sau PR #90–#100) |
 | Mã dự án | DT02 — Corporate LMS (NovaTech Solutions) |
 
 ## 1. Mục đích và phạm vi
@@ -230,8 +230,8 @@ flowchart LR
 
 1. Người biên soạn tạo khóa học mới hoặc mở một khóa hiện có.
 2. Thêm/sửa/xóa học phần và sắp thứ tự.
-3. Thêm/sửa/xóa bài học với loại VIDEO, PDF hoặc MARKDOWN.
-4. Với PDF, tải file lên; hệ thống xác minh định dạng và giới hạn 20 MB.
+3. Thêm/sửa/xóa bài học với loại VIDEO, PDF hoặc MARKDOWN (loại MARKDOWN cho phép soạn trực tiếp hoặc tải lên tệp `.md` UTF-8 tối đa 1 MB — PR #93).
+4. Với PDF, tải file lên hoặc nhập đường dẫn hợp lệ; hệ thống xác minh định dạng PDF, giới hạn 20 MB và chặn nhập nhầm đường dẫn video (PR #93).
 5. Người biên soạn xuất bản khóa học.
 6. Backend kiểm tra điều kiện publish và lưu trạng thái.
 
@@ -431,8 +431,8 @@ flowchart LR
 
 1. Người dùng mở dashboard hoặc báo cáo phù hợp vai trò.
 2. Backend xác định phạm vi dữ liệu: cá nhân, khóa được giao hoặc toàn tổ chức.
-3. Hệ thống tổng hợp tiến độ, quá hạn, điểm quiz (`Attempt-based`) và năng lực (`bestScore` + `overallAvgScore` đã chuẩn hóa tại PR #70 `CF-02`).
-4. Người dùng lọc dữ liệu; người có quyền có thể xuất ma trận Excel.
+3. Hệ thống tổng hợp tiến độ, quá hạn, điểm quiz (`Attempt-based`) và năng lực (`bestScore` + `overallAvgScore` đã chuẩn hóa tại PR #70 `CF-02`), bảo toàn lịch sử `COMPLETED` của các khóa học đã xóa mềm (PR #97).
+4. Người dùng lọc dữ liệu theo phòng ban, cấp bậc, lộ trình, khóa học (gồm khóa đã xóa còn lịch sử qua `GET /reports/course-options`), năm/quý theo giờ Việt Nam (`year`, `quarter` — PR #97) và trạng thái năng lực (`PASSED`/`GAP`/`NOT_ASSESSED`); người có quyền có thể xuất ma trận Excel khớp đủ 5 bộ lọc đang bật (PR #91).
 5. HR/ADMIN có thể yêu cầu tính lại ma trận từ kết quả đánh giá.
 
 **Luồng thay thế / lỗi**
@@ -502,6 +502,8 @@ flowchart LR
 |---|---|---|
 | `Role` | Danh mục | Vai trò EMPLOYEE, TRAINER, HR, ADMIN; quyết định quyền cho UC-01 đến UC-15. |
 | `User` | Thực thể | Tài khoản, hồ sơ nhân viên, vị trí, phòng ban và trạng thái; tham gia hầu hết Use Case. |
+| `AuthSession` | Thực thể xác thực | Phiên đăng nhập trình duyệt (hạn cố định 8 giờ), lưu hash refresh token và `tokenVersion` phục vụ UC-01. |
+| `UserAuditLog` | Thực thể kiểm toán | Nhật ký bất biến ghi nhận các thao tác quản trị tài khoản (`CREATE`, `PROFILE_UPDATE`, `ROLE_CHANGE`, `LOCK`, `UNLOCK`, `DELETE`) phục vụ UC-03. |
 | `Course` | Thực thể nội dung | Khóa học do user tạo; chứa nhiều Module; có thể được giao độc lập hoặc thuộc LearningPath. |
 | `Module` | Thực thể nội dung | Học phần trong Course; chứa Lesson và có tối đa một Quiz. |
 | `Lesson` | Thực thể nội dung | Bài học VIDEO/PDF/MARKDOWN; có thể được theo dõi tiến độ và liên kết từ câu hỏi. |
@@ -540,9 +542,9 @@ flowchart LR
 
 | Use Case | API / phân hệ chính | Vai trò chính |
 |---|---|---|
-| UC-01 | `/auth/login`, `/auth/me`, `/auth/change-password`, `/auth/logout` | Tất cả |
+| UC-01 | `/auth/login`, `/auth/refresh`, `/auth/me`, `/auth/change-password`, `/auth/logout` | Tất cả |
 | UC-02 | `/auth/me` | Tất cả |
-| UC-03 | `/users` | ADMIN; đọc danh sách có scope cho HR/TRAINER |
+| UC-03 | `/users`, `/users/audit-logs` | ADMIN; đọc danh sách có scope cho HR/TRAINER |
 | UC-04 | `/courses`, `/courses/:id/modules`, `/modules/:id`, `/modules/:id/lessons`, `/files` | TRAINER chủ khóa, ADMIN |
 | UC-05 | `/modules/:moduleId/quiz`, `/quizzes/:id`, `/quizzes/:id/questions`, `/questions`, import Excel | TRAINER chủ khóa, ADMIN |
 | UC-06 | `/learning-paths`, `/learning-paths/:id/courses`, `/learning-paths/:id/validation` | HR/ADMIN; TRAINER kiểm định |

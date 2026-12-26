@@ -1,6 +1,6 @@
 # Tài Liệu API Backend – Corporate LMS NovaTech (DT02)
 
-> **Tài liệu chuẩn hóa tích hợp Frontend & Kiểm thử QA/BA.** Khớp 100% với mã nguồn Backend hiện hành (**16 Controllers / 80 REST Endpoints**) và Swagger OpenAPI (`/api/docs`).
+> **Tài liệu chuẩn hóa tích hợp Frontend & Kiểm thử QA/BA.** Khớp 100% với mã nguồn Backend hiện hành (**16 Controllers / 83 REST Endpoints**, cập nhật `26/12/2026` @ `e6a5897`) và Swagger OpenAPI (`/api/docs`).
 
 ---
 
@@ -10,8 +10,8 @@
 | :--- | :--- | :--- |
 | **Base URL (Local / Docker / CI)** | `http://localhost:3000/api/v1` | Đồng bộ `PORT=3000` trên cả `backend/.env` và `docker-compose.yml` |
 | **Swagger UI** | `http://localhost:3000/api/docs` | Hỗ trợ test trực tiếp cả `Bearer JWT`, `x-api-key` (HRM) và upload file PDF |
-| **Xác thực & Phiên** | `Authorization: Bearer <accessToken>` | Thời hạn JWT mặc định **`45m` (45 phút)**; FE lưu trên `sessionStorage` |
-| **Upload & Giới hạn** | JSON `<= 1 MB`, PDF `<= 20 MB`, Excel `<= 5 MB` | Upload dùng `multipart/form-data` với field tên `file` |
+| **Xác thực & Phiên** | `Authorization: Bearer <accessToken>` | Access Token **`45m`** (`sessionStorage`) + Phiên cố định **8 giờ** (`auth_sessions`) với HttpOnly cookie `lms_refresh` tự xoay vòng qua `POST /auth/refresh` |
+| **Upload & Giới hạn** | JSON `<= 1 MB`, Markdown `.md` `<= 1 MB`, PDF `<= 20 MB`, Excel `<= 5 MB` | Upload dùng `multipart/form-data` với field tên `file` |
 
 ### 1.1. Tài khoản Demo (`npm run db:seed` — Mật khẩu chung: `Password123!`)
 | Role (`RoleCode`) | Email | Cấp bậc | Ghi chú |
@@ -27,7 +27,7 @@
 - **`RoleCode`:** `'EMPLOYEE' | 'TRAINER' | 'HR' | 'ADMIN'` (DB `roleId`: `1=EMPLOYEE`, `2=TRAINER`, `3=HR`, `4=ADMIN`).
 - **`PositionLevel`:** `'INTERN' | 'FRESHER' | 'JUNIOR' | 'SENIOR' | 'LEAD'` (Điểm chuẩn năng lực: `60 | 70 | 75 | 85 | 90`).
 - **`ContentType`:** `'VIDEO' | 'PDF' | 'MARKDOWN'` | **`QuizType`:** `'MODULE' | 'FINAL'` *(MVP v1.0 xử lý đồng nhất mọi Quiz theo cấp Học phần)*.
-- **`EnrollmentStatus`:** `'IN_PROGRESS' | 'COMPLETED' | 'OVERDUE'` | **`UnlockState`:** `'LOCKED' | 'UNLOCKED' | 'COMPLETED'`.
+- **`EnrollmentStatus`:** `'IN_PROGRESS' | 'COMPLETED' | 'OVERDUE'` | **`UnlockState`:** `'LOCKED' | 'UNLOCKED' | 'COMPLETED'` | **`UserAuditAction`:** `'CREATE' | 'PROFILE_UPDATE' | 'ROLE_CHANGE' | 'LOCK' | 'UNLOCK' | 'DELETE'`.
 
 ### 1.3. Chuẩn Phân Trang & Lỗi
 - **Phân trang chuẩn:** `{ data: T[], total: number, page: number, limit: number, totalPages: number }`.
@@ -45,16 +45,18 @@
 
 ---
 
-## 2. Bảng Tổng Hợp Toàn Bộ 80 REST Endpoints Theo Quyền (`RoleCode`)
+## 2. Bảng Tổng Hợp Toàn Bộ 83 REST Endpoints Theo Quyền (`RoleCode`)
 
 | Module | Endpoint | Quyền truy cập | Chức năng chính |
 | :--- | :--- | :--- | :--- |
 | **Health** | `GET /health` | Public | Trạng thái Server, PostgreSQL, Redis |
-| **Auth** | `POST /auth/login` | Public | Đăng nhập nhận JWT (`45m`) + `user` |
+| **Auth** | `POST /auth/login` | Public | Đăng nhập tạo `AuthSession` (hạn cố định 8 giờ), đặt cookie `lms_refresh` và trả JWT (`45m`) + `session` + `user` |
+| | `POST /auth/refresh` | Public *(cookie `lms_refresh` + header `x-lms-session`)* | Xoay vòng refresh token nguyên tử (compare-and-swap) và cấp JWT mới trong khung 8 giờ |
 | | `GET /auth/me`, `PUT /auth/me` | Mọi Role | Xem hồ sơ (kể cả lúc đổi MK lần đầu) / Sửa `fullName` |
-| | `POST /auth/change-password`, `POST /auth/logout` | Mọi Role | Đổi mật khẩu (tăng `tokenVersion`) / Đăng xuất (Redis denylist `jti`) |
-| **Users** | `POST /users`, `PUT /users/:id`, `DELETE /users/:id` | `ADMIN` | Tạo (mật khẩu mạnh hoặc tự sinh tạm), sửa, xóa mềm user |
-| | `PATCH /users/:id/role`, `PATCH /users/:id/status` | `ADMIN` | Phân quyền `role`, khóa/mở khóa (chặn Admin cuối cùng) |
+| | `POST /auth/change-password`, `POST /auth/logout` | Mọi Role | Đổi mật khẩu (tăng `tokenVersion`, xóa toàn bộ `auth_sessions`) / Đăng xuất (xóa riêng `sid` hiện tại) |
+| **Users** | `POST /users`, `PUT /users/:id`, `DELETE /users/:id` | `ADMIN` | Tạo (mật khẩu mạnh hoặc tự sinh tạm), sửa, xóa mềm user *(ghi vết `user_audit_logs` trong transaction)* |
+| | `PATCH /users/:id/role`, `PATCH /users/:id/status` | `ADMIN` | Phân quyền `role`, khóa/mở khóa (chặn Admin cuối cùng; ghi vết `user_audit_logs`) |
+| | `GET /users/audit-logs` | `ADMIN` | Tra cứu nhật ký quản trị tài khoản phân trang, lọc theo hành động, từ khóa và khoảng ngày (UTC+7) |
 | | `GET /users` | `ADMIN, HR, TRAINER` | Danh sách lọc & phân trang (`TRAINER` chỉ thấy `EMPLOYEE` active rút gọn) |
 | **Courses** | `GET /courses`, `GET /courses/:id` | Mọi Role *(theo scope)* | `ADMIN`: tất cả; `HR`: đã publish; `TRAINER`: chỉ khóa mình tạo; `EMPLOYEE`: khóa đã giao + `BR-02` |
 | | `POST /courses`, `PUT /courses/:id`, `PATCH /courses/:id/publish`, `DELETE /courses/:id` | `TRAINER` *(owner)*, `ADMIN` | Tạo/sửa/xuất bản (bắt buộc `>= 1` module & `>= 1` lesson cho mọi role)/xóa mềm |
@@ -82,7 +84,8 @@
 | | `POST /quizzes/:id/questions`, `PUT/DELETE /questions/:id` | `TRAINER` *(owner)*, `ADMIN` | Thêm, sửa, xóa mềm câu hỏi trắc nghiệm MCQ (`2–6` phương án) |
 | | `GET /quizzes/questions-template`, `POST /quizzes/:id/questions/import-excel` | `TRAINER` *(owner)*, `ADMIN` | Tải file Excel mẫu & Nhập hàng loạt bộ câu hỏi từ `.xlsx` |
 | **Reports** | `GET /reports/dashboard`, `GET /reports/competency-matrix/me` | Mọi Role | Dashboard theo 4 Role & Hồ sơ năng lực cá nhân (`NOT_ASSESSED` cho môn chưa thi) |
-| | `GET /reports/competency-matrix`, `.../export`, `GET /reports/completion`, `GET /reports/quiz-scores` | `HR, ADMIN, TRAINER` | Báo cáo & Xuất Excel `.xlsx` (`TRAINER` giới hạn trong phạm vi học viên lớp mình) |
+| | `GET /reports/course-options` | `HR, ADMIN, TRAINER` | Danh sách khóa học tra cứu báo cáo, bao gồm cả khóa đã xóa mềm còn lịch sử ghi danh/lượt thi |
+| | `GET /reports/competency-matrix`, `.../export`, `GET /reports/completion`, `GET /reports/quiz-scores` | `HR, ADMIN, TRAINER` | Báo cáo (lọc `year`/`quarter` UTC+7) & Xuất Excel `.xlsx` 5 bộ lọc (`TRAINER` giới hạn phạm vi lớp mình) |
 | | `POST /competency/recalculate` | `ADMIN, HR` | Tính lại toàn bộ bảng `CompetencyMatrix` từ `QuizAttempt` |
 | **HRM** | `GET /hrm/employees`, `POST /hrm/sync-users` | `x-api-key` hoặc `ADMIN, HR` | Danh sách nhân sự Mock HRM & Đồng bộ vào LMS (`ApiKeyGuard`) |
 | | `GET /hrm/sync-logs`, `GET /hrm/sync-logs/:id`, `GET /hrm/training-status` | `ADMIN, HR` | Lịch sử đồng bộ phân trang & Đối soát trạng thái đào tạo |
@@ -98,12 +101,13 @@
 - **`GET /health`:** `{ status: "ok" | "error", uptime, timestamp, database: { status }, redis: { status } }`
 - **`POST /auth/login`**
   - Body: `{ "email": "admin@novatech.com", "password": "Password123!" }`
-  - `200 OK`: `{ accessToken, tokenType: "Bearer", expiresIn: "45m", user: { id, email, fullName, role, position, department, mustChangePassword } }`
+  - `200 OK`: `{ accessToken, tokenType: "Bearer", expiresIn: "45m", session: { id, expiresAt }, user: { id, email, fullName, role, position, department, mustChangePassword } }` kèm HttpOnly/Secure/SameSite=Strict cookie `lms_refresh` (hạn cố định 8 giờ).
   - Khi `EMPLOYEE` đăng nhập lần đầu chưa có lộ trình, tự động kích hoạt `EnrollmentsService.ensureOnboardingPath` (hạn `23:59:59+07:00` + thông báo chào mừng).
+- **`POST /auth/refresh`**: Đọc cookie `lms_refresh` + header `x-lms-session` (rate limit 30/phút, kiểm tra Origin), xoay vòng refresh token nguyên tử trên `auth_sessions` và cấp lại `accessToken` mới giữ nguyên mốc 8 giờ.
 - **`GET /auth/me`:** Trả `user` kèm `employeeCode, jobTitle, isActive, lastLoginAt, createdAt` *(gọi được cả khi `mustChangePassword = true`)*.
 - **`PUT /auth/me`:** Body `{ "fullName": "..." }` → trả hồ sơ đã cập nhật.
-- **`POST /auth/change-password`:** Body `{ "currentPassword": "...", "newPassword": "..." }` *(>= 8 ký tự, có chữ hoa, chữ thường, số, ký tự đặc biệt)* → `{ message, mustChangePassword: false }`.
-- **`POST /auth/logout`:** Đưa `jti` vào Redis denylist trong 45 phút (`200 OK`).
+- **`POST /auth/change-password`:** Body `{ "currentPassword": "...", "newPassword": "..." }` *(>= 8 ký tự, có chữ hoa, chữ thường, số, ký tự đặc biệt)* → tăng `tokenVersion`, xóa toàn bộ `auth_sessions` của user, xóa cookie `lms_refresh` và trả `{ message, mustChangePassword: false }`.
+- **`POST /auth/logout`:** Xóa riêng bản ghi phiên hiện tại (`sid`) trong `auth_sessions` trên PostgreSQL (cô lập trình duyệt, không phụ thuộc Redis) và xóa cookie `lms_refresh` (`200 OK`).
 
 ---
 
@@ -114,6 +118,9 @@
 - **`GET /users`** (`ADMIN, HR, TRAINER`):
   - Query: `page=1, limit=20, search?, role?, position?, department?, isActive?`
   - `TRAINER` chỉ nhận danh sách `EMPLOYEE` đang active rút gọn: `{ id, email, fullName, position, department }`.
+- **`GET /users/audit-logs`** (`ADMIN`, `Cache-Control: private, no-store`):
+  - Query: `page=1, limit=25 (tối đa 100), search?, action?: UserAuditAction, from?, to? (YYYY-MM-DD giờ Việt Nam)`.
+  - Trả nhật ký quản trị bất biến (`actor`, `target`, `action`, `previousValue`, `newValue`, `changedFields`, không lưu mật khẩu/mã băm).
 - **`PUT /users/:id`** (`ADMIN`): `{ fullName?, position?, jobTitle?, department?, employeeCode?, password? }`.
 - **`DELETE /users/:id`** (`ADMIN`): Xóa mềm & vô hiệu hóa phiên đăng nhập.
 - **`PATCH /users/:id/role`** (`ADMIN`): Body `{ "role": "TRAINER" }` *(chặn tự đổi quyền mình / hạ Admin cuối cùng)*.
@@ -138,10 +145,10 @@
 - **Lessons:**
   - `POST /modules/:id/lessons`: Hỗ trợ JSON hoặc `multipart/form-data` (trường `file` nhị phân). Chung `{ title, contentType, durationMinutes?, lessonOrder?, isRequired? }`:
     - `VIDEO`: truyền `contentUrl` (`http://` hoặc `https://`).
-    - `PDF`: truyền `fileId` hoặc gửi kèm multipart `file`.
-    - `MARKDOWN`: truyền `contentText` (hoặc file `.md`).
+    - `PDF`: truyền `fileId`, gửi kèm multipart `file`, hoặc `contentUrl` hợp lệ *(chặn URL YouTube và tệp video `.mp4/.webm/.mov/.m4v/.m3u8` trả `400`)*.
+    - `MARKDOWN`: truyền `contentText` hoặc tải lên tệp `.md` mã hóa UTF-8 hợp lệ, không chứa byte null, dung lượng tối đa **`1 MB`** *(vi phạm trả `400`)*.
   - `GET /lessons/:id`: Trả chi tiết kèm `contentUrl, contentText, fileId` (+ `state, isCompleted` cho `EMPLOYEE`).
-  - `PUT /lessons/:id`, `DELETE /lessons/:id` *(trả kèm `referencedQuestionsCount`; chặn `TRAINER` xóa bài cuối cùng của khóa đang publish)*, `PUT /modules/:id/lessons/order` (`{ orderedIds: string[] }`).
+  - `PUT /lessons/:id` *(hỗ trợ upload thay thế PDF hoặc `.md` `<= 1 MB`; đổi `contentType` không tái sử dụng nguồn nội dung cũ)*, `DELETE /lessons/:id` *(trả kèm `referencedQuestionsCount`; chặn `TRAINER` xóa bài cuối cùng của khóa đang publish)*, `PUT /modules/:id/lessons/order` (`{ orderedIds: string[] }`).
 
 ---
 
@@ -203,12 +210,13 @@
 
 ### MODULE 12: REPORTS & COMPETENCY MATRIX (`/api/v1/reports`, `/api/v1/competency`)
 - **`GET /reports/dashboard`**: Query `from?, to?` (`YYYY-MM-DD`). Trả cấu trúc tự động theo 4 Role (`ADMIN/HR`, `TRAINER`, `EMPLOYEE`).
+- **`GET /reports/course-options`** (`HR, ADMIN, TRAINER`): Trả danh sách khóa học `{ id, code, title, deletedAt, createdAt }` phục vụ dropdown lọc báo cáo, bao gồm cả khóa đã xóa mềm nhưng còn lịch sử ghi danh hoặc lượt thi.
 - **`GET /reports/competency-matrix`** (`HR, ADMIN, TRAINER` — query `department?, learningPathId?, position?`):
   - Đo mức độ thành thạo theo **`MAX(score)` (`bestScore`)** của từng học viên trên mỗi kỹ năng (`PASSED | GAP | NOT_ASSESSED`).
 - **`GET /reports/competency-matrix/me`**: Hồ sơ năng lực cá nhân của người đang đăng nhập (tổng hợp cả Lộ trình lẫn Khóa học lẻ; kỹ năng chưa thi giữ `score: null`, `status: 'NOT_ASSESSED'`).
-- **`GET /reports/competency-matrix/export`** (`HR, ADMIN, TRAINER`): Tải tệp `.xlsx`.
-- **`GET /reports/completion`** (`HR, ADMIN, TRAINER` — query `department?, position?, learningPathId?, courseId?`).
-- **`GET /reports/quiz-scores`** (`HR, ADMIN, TRAINER` — query `courseId?, learningPathId?`):
+- **`GET /reports/competency-matrix/export`** (`HR, ADMIN, TRAINER` — query `department?, position?, learningPathId?, status?: 'PASSED'|'GAP'|'NOT_ASSESSED', search?`): Tải tệp `.xlsx` khớp đủ 5 bộ lọc cùng sheet `Position Summary` đồng bộ; ô chưa thi hiển thị `"Chưa đánh giá"`.
+- **`GET /reports/completion`** (`HR, ADMIN, TRAINER` — query `department?, position?, learningPathId?, courseId?, year?, quarter?`): Hỗ trợ lọc theo năm/quý giờ Việt Nam (`quarter` bắt buộc kèm `year`, thiếu `year` trả `400`); bảo toàn lịch sử các ghi danh `COMPLETED` của khóa đã xóa mềm.
+- **`GET /reports/quiz-scores`** (`HR, ADMIN, TRAINER` — query `department?, position?, courseId?, learningPathId?, year?, quarter?`):
   - Đo hiệu suất theo toàn bộ lượt thi (`Attempt-based`); `overallAvgScore` chỉ tính trung bình trên các đề đã có ít nhất 1 lượt làm bài (`totalAttempts > 0`).
 - **`POST /competency/recalculate`** (`ADMIN, HR`): `{ processedUsers, updatedRecords }`.
 
@@ -217,12 +225,12 @@
 ### MODULE 13: HRM INTEGRATION (`/api/v1/hrm`)
 - **`GET /hrm/employees`** (Header `x-api-key` hoặc JWT `ADMIN, HR`; query `department?, status?: 'ACTIVE'|'RESIGNED'`).
 - **`POST /hrm/sync-users`** (Header `x-api-key` hoặc JWT `ADMIN, HR`): Đồng bộ tạo mới, đổi chức danh hoặc vô hiệu hóa nhân sự nghỉ việc và ghi `hrm_sync_logs`.
-- **`GET /hrm/sync-logs`**, **`GET /hrm/sync-logs/:id`**, **`GET /hrm/training-status`** (JWT `ADMIN, HR`).
+- **`GET /hrm/sync-logs`**, **`GET /hrm/sync-logs/:id`**, **`GET /hrm/training-status`** (JWT `ADMIN, HR`; trang 1 không lọc của `training-status` trả kèm mảng `departments[]` và bảo toàn lịch sử `COMPLETED` của khóa đã xóa).
 
 ---
 
 ### MODULE 14: AI TUTOR – RAG (`/api/v1/ai`)
-- **`GET /ai/status`** (`EMPLOYEE`): Kiểm tra cấu hình Gemini và số lượng bài giảng / đoạn học liệu đã nhúng vector.
+- **`GET /ai/status`** (`EMPLOYEE` — query `courseId?, lessonId?`): Kiểm tra trạng thái sẵn sàng theo phạm vi (`state`, `ready`, số lượng bài giảng / đoạn học liệu đã nhúng vector).
 - **`POST /ai/chat`** (`EMPLOYEE`): Body `{ question, courseId, lessonId?, sessionId? }` → Trả lời học liệu qua `pgvector` kèm trích dẫn `citations[]` (chỉ truy xuất trên các bài giảng thuộc khóa đã ghi danh và đã mở khóa `BR-02`; giới hạn tần suất câu hỏi/phút).
 - **`GET /ai/sessions`**, **`GET /ai/sessions/:id`**, **`DELETE /ai/sessions/:id`** (`EMPLOYEE`): Quản lý lịch sử phiên hội thoại AI của chính học viên.
 - **`POST /ai/index/lesson/:lessonId`** (`TRAINER` owner, `ADMIN`): Lập chỉ mục vector thủ công cho 1 bài học.

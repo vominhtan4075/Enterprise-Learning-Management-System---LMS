@@ -4,11 +4,11 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.2 — bản cơ sở đồng bộ hiện trạng repository |
-| Ngày lập | 10/12/2026 (Cập nhật đồng bộ mã nguồn: 22/12/2026 @ `ed81414`, sau PR #84–#88) |
+| Phiên bản | 1.3 — bản cơ sở đồng bộ hiện trạng repository |
+| Ngày lập | 10/12/2026 (Cập nhật đồng bộ mã nguồn: 26/12/2026 @ `e6a5897`, sau PR #90–#100) |
 | Mã dự án | DT02 |
 | Trạng thái | Bản cập nhật theo mã nguồn hiện hành; các điểm mở tại Mục 9 cần PO xác nhận |
-| Căn cứ | Mã nguồn frontend/backend, Prisma schema (22 bảng), `backend/guideAPI.md`, CI/CD workflows, 210 unit tests và E2E Playwright (19 API + 5 bộ UI) |
+| Căn cứ | Mã nguồn frontend/backend, Prisma schema (22 bảng), `API-REFERENCE.md` (83 endpoints), CI/CD workflows, 229 unit tests và E2E Playwright (19 API + 19 UI Smoke) |
 
 ## 1. Giới thiệu
 
@@ -49,7 +49,7 @@ Các tài liệu đầu vào đặt mục tiêu dữ liệu MVP tối thiểu l�
 
 ### 2.1 Bối cảnh hệ thống
 
-Hệ thống là ứng dụng web gồm frontend Next.js (App Router, 20 routes gồm `/audit-logs`), backend REST API NestJS (82 endpoints / 16 controllers), cơ sở dữ liệu PostgreSQL (kèm extension `pgvector`, 22 bảng — xem [ERD.md](./ERD.md)) và Redis. API được đặt dưới tiền tố `/api/v1`; tài liệu tương tác Swagger được cấu hình tại `/api/docs`. Docker Compose cung cấp môi trường chạy ứng dụng cục bộ, đồng thời luồng CD tự động triển khai Staging lên Azure VM qua Nginx reverse proxy có kiểm tra HTTPS redirect và Swagger (PR #75, #76).
+Hệ thống là ứng dụng web gồm frontend Next.js (App Router, 20 routes gồm `/audit-logs`), backend REST API NestJS (83 endpoints / 16 controllers), cơ sở dữ liệu PostgreSQL (kèm extension `pgvector`, 22 bảng — xem [ERD.md](./ERD.md)) và Redis. API được đặt dưới tiền tố `/api/v1`; tài liệu tương tác Swagger được cấu hình tại `/api/docs`. Docker Compose cung cấp môi trường chạy ứng dụng cục bộ, đồng thời luồng CD tự động triển khai Staging lên Azure VM qua Nginx reverse proxy có kiểm tra HTTPS redirect và Swagger (PR #75, #76).
 
 ### 2.2 Nhóm người dùng
 
@@ -64,8 +64,8 @@ Hệ thống là ứng dụng web gồm frontend Next.js (App Router, 20 routes 
 
 - Frontend: Next.js, chạy trên trình duyệt web hiện đại (Desktop & Mobile responsive; lưu phiên JWT trong `sessionStorage`, giữ phiên kèm banner mất kết nối khi Backend `502`/offline — PR #71).
 - Backend: Node.js/NestJS; dữ liệu chính lưu ở PostgreSQL (`pgvector` 768 chiều cho AI Tutor, `auth_sessions` cho phiên 8 giờ, `user_audit_logs` cho nhật ký quản trị); Redis được sử dụng cho cache, khóa đăng nhập sai và giới hạn AI Tutor; JWT Access Token hết hạn theo `JWT_EXPIRES_IN=45m` và tự cấp lại qua HttpOnly cookie `lms_refresh` trong khung phiên cố định 8 giờ từ lúc đăng nhập (PR #84).
-- Nội dung bài học hỗ trợ VIDEO, PDF và MARKDOWN. PDF được stream qua API.
-- File PDF tải lên tối đa 20 MB.
+- Nội dung bài học hỗ trợ VIDEO, PDF và MARKDOWN. PDF được stream qua API; bài MARKDOWN hỗ trợ soạn trực tiếp hoặc tải lên tệp `.md` UTF-8 tối đa 1 MB (PR #93).
+- File PDF tải lên tối đa 20 MB (chặn nhập nhầm đường dẫn video vào bài PDF — PR #93).
 - Dịch vụ AI Tutor (RAG) phụ thuộc cấu hình `GEMINI_API_KEY`; khi chưa cấu hình hoặc gián đoạn, API trả `503` mà không làm ảnh hưởng luồng học chính.
 - Bộ dữ liệu seed và tài khoản demo phục vụ phát triển/kiểm thử, không phải dữ liệu sản xuất (trang `/login` không tự điền sẵn mật khẩu demo — PR #71).
 
@@ -100,7 +100,7 @@ Mức ưu tiên: **Cao** = thiết yếu cho luồng LMS; **Trung bình** = hỗ
 | FR-010 | TRAINER được tạo, sửa, xuất bản và xóa mềm khóa học do mình sở hữu; ADMIN được quản trị mọi khóa học. | TRAINER, ADMIN | Cao |
 | FR-011 | Khóa học phải hỗ trợ mã, tên, mô tả, kỹ năng liên quan, thời lượng dự kiến và trạng thái xuất bản; danh sách hỗ trợ tìm kiếm/lọc/phân trang. | TRAINER, HR, ADMIN; EMPLOYEE theo quyền xem | Cao |
 | FR-012 | Người có quyền biên soạn phải thêm, sửa, xóa và sắp thứ tự học phần trong khóa học. | TRAINER, ADMIN | Cao |
-| FR-013 | Người có quyền biên soạn phải tạo, sửa, xóa và sắp thứ tự bài học; bài học có một trong các loại VIDEO, PDF hoặc MARKDOWN. | TRAINER, ADMIN | Cao |
+| FR-013 | Người có quyền biên soạn phải tạo, sửa, xóa và sắp thứ tự bài học; bài học có một trong các loại VIDEO, PDF hoặc MARKDOWN (loại MARKDOWN hỗ trợ tải lên tệp `.md` UTF-8 tối đa 1 MB; loại PDF chặn đường dẫn video — PR #93). | TRAINER, ADMIN | Cao |
 | FR-014 | Hệ thống phải hỗ trợ tải lên, lưu trữ/stream và xóa file PDF, đồng thời kiểm tra loại file và giới hạn dung lượng. | TRAINER, ADMIN; người học đủ quyền được xem | Trung bình |
 | FR-015 | Hệ thống phải ngăn học viên chưa được ghi danh hoặc chưa mở khóa truy cập nội dung được bảo vệ. | EMPLOYEE | Cao |
 | FR-016 | Hệ thống phải hạn chế thay đổi cấu trúc nội dung có thể ảnh hưởng người đang học hoặc lịch sử đánh giá; ADMIN có quyền quản trị vượt qua các giới hạn nghiệp vụ được ghi trong API guide. | TRAINER, ADMIN | Cao |
@@ -114,7 +114,7 @@ Mức ưu tiên: **Cao** = thiết yếu cho luồng LMS; **Trung bình** = hỗ
 | FR-022 | HR, TRAINER và ADMIN phải có thể giao khóa học cho một nhân viên hoặc nhóm được xác định theo người dùng, phòng ban hay cấp bậc, kèm hạn hoàn thành. | HR, TRAINER, ADMIN | Cao |
 | FR-023 | HR và ADMIN phải có thể giao lộ trình theo nhân viên/nhóm phù hợp, kèm hạn hoàn thành. | HR, ADMIN | Cao |
 | FR-024 | Hệ thống phải ghi nhận nguồn giao bài (thủ công, HRM hoặc onboarding tự động), trạng thái, người giao và hạn hoàn thành. | Hệ thống | Trung bình |
-| FR-025 | Người dùng được phép phải xem danh sách ghi danh trong phạm vi vai trò; người giao phù hợp được gia hạn hạn hoàn thành; HR/ADMIN được hủy ghi danh mà vẫn giữ lịch sử học/thi. | Tất cả theo phạm vi | Cao |
+| FR-025 | Người dùng được phép phải xem danh sách ghi danh đang hoạt động trong phạm vi vai trò; người giao phù hợp được gia hạn hạn hoàn thành; HR/ADMIN được hủy ghi danh mà vẫn giữ lịch sử học/thi. Khi khóa học bị xóa mềm, hệ thống ẩn ghi danh khỏi danh sách học/nhắc hạn nhưng vẫn giữ lịch sử các lượt `COMPLETED` trong báo cáo và đối soát HRM (PR #97). | Tất cả theo phạm vi | Cao |
 | FR-026 | Hệ thống phải tự áp dụng lộ trình onboarding mặc định cho người FRESHER chưa có lộ trình theo cấu hình hiện tại. | Hệ thống | Trung bình |
 
 ### 3.4 Học tập, tiến độ và mở khóa
@@ -150,10 +150,10 @@ Mức ưu tiên: **Cao** = thiết yếu cho luồng LMS; **Trung bình** = hỗ
 | ID | Yêu cầu | Vai trò | Ưu tiên |
 |---|---|---|---|
 | FR-060 | Dashboard phải hiển thị số liệu theo vai trò: số liệu vận hành toàn hệ thống cho HR/ADMIN, phạm vi khóa học được giao cho TRAINER và tiến độ/năng lực cá nhân cho EMPLOYEE. | Tất cả | Cao |
-| FR-061 | Người có quyền phải xem báo cáo hoàn thành, tiến độ, quá hạn và điểm quiz; bộ lọc có thể gồm phòng ban, cấp bậc, khóa học hoặc lộ trình. | HR, ADMIN, TRAINER theo phạm vi | Cao |
+| FR-061 | Người có quyền phải xem báo cáo hoàn thành, tiến độ, quá hạn và điểm quiz; bộ lọc hỗ trợ phòng ban, cấp bậc, khóa học (kể cả khóa đã xóa mềm còn lịch sử qua `GET /reports/course-options`), lộ trình, năm và quý theo giờ Việt Nam (`year`, `quarter` — PR #97). | HR, ADMIN, TRAINER theo phạm vi | Cao |
 | FR-062 | Hệ thống phải tổng hợp ma trận năng lực theo nhân viên/kỹ năng, trạng thái đạt hoặc thiếu hụt và chuẩn điểm theo cấp bậc. | HR, ADMIN, TRAINER theo phạm vi | Cao |
 | FR-063 | Học viên phải xem hồ sơ năng lực cá nhân; HR/ADMIN phải có thể yêu cầu tính lại ma trận từ kết quả quiz. | EMPLOYEE; HR, ADMIN | Trung bình |
-| FR-064 | Hệ thống phải cho phép xuất ma trận năng lực thành tệp Excel cho người có quyền. | HR, ADMIN, TRAINER theo phạm vi | Trung bình |
+| FR-064 | Hệ thống phải cho phép xuất ma trận năng lực thành tệp Excel cho người có quyền, khớp đủ 5 bộ lọc hiện hành (`department`, `position`, `learningPathId`, `status`, `search` — PR #91). | HR, ADMIN, TRAINER theo phạm vi | Trung bình |
 
 ### 3.8 HRM
 
@@ -181,7 +181,7 @@ Mức ưu tiên: **Cao** = thiết yếu cho luồng LMS; **Trung bình** = hỗ
 | BR-05 | Ngưỡng năng lực theo vị trí được tài liệu hóa: INTERN 60%, FRESHER 70%, JUNIOR 75%, SENIOR 85%, LEAD 90%. Lưu ý: Ma trận năng lực tính theo `bestScore` của học viên, còn Báo cáo điểm Quiz tính theo lượt thi (`Attempt-based`). |
 | BR-06 | Trạng thái ghi danh gồm IN_PROGRESS, COMPLETED và OVERDUE. |
 | BR-07 | Mỗi học phần có tối đa một quiz (`1-1`). Trong MVP v1.0, hệ thống đối xử đồng nhất mọi quiz theo cấp học phần (học phần cuối lộ trình bắt buộc có quiz published; tách riêng `FINAL` & `FINAL_FAILED_ALERT` dời sang Phase 2 theo `DEC-QUIZ-03`). |
-| BR-08 | Nội dung học liệu hỗ trợ VIDEO, PDF và MARKDOWN; upload PDF giới hạn 20 MB và backend kiểm tra định dạng PDF. |
+| BR-08 | Nội dung học liệu hỗ trợ VIDEO, PDF và MARKDOWN; upload PDF giới hạn 20 MB và kiểm tra magic bytes `%PDF-` (chặn đường dẫn video khi nhập URL PDF); upload `.md` giới hạn 1 MB, mã hóa UTF-8 hợp lệ không chứa byte null (PR #93). |
 | BR-09 | API dùng JWT và RBAC; backend áp dụng giới hạn tốc độ toàn cục cấu hình 200 yêu cầu mỗi 60 giây. |
 | BR-10 | Cấp bậc, vai trò và nguồn ghi danh được giới hạn bởi các enum tương ứng trong dữ liệu. |
 | BR-11 | *(AI Tutor RAG — PR #64–#66, #82)* Chỉ `EMPLOYEE` được phép gọi `/ai/chat`, `/ai/status`, `/ai/sessions`; bắt buộc kiểm tra `NOT_ENROLLED` (`403`) và `BR02_LOCK_CONSTRAINT` (`422`) trước khi truy vấn `pgvector`; xác minh lại quyền truy cập mọi `lessonId` trong lịch sử `citations` (`403 AUTH_FORBIDDEN` nếu không còn quyền) và xác minh trích dẫn `[Nguồn X]` trước khi trả lời; giới hạn 15 câu hỏi / 60 giây / `userId` qua Redis Lua script (`429 AI_RATE_LIMIT_EXCEEDED`, hoặc `503 AI_SERVICE_UNAVAILABLE` khi Redis gián đoạn). |
@@ -227,7 +227,7 @@ Giao diện cần:
 | NFR-006 — Khả năng quan sát | Backend phải ghi log có request ID; healthcheck báo trạng thái kết nối PostgreSQL/Redis. |
 | NFR-007 — Khả năng tương thích API | API phải trả lỗi có cấu trúc và hỗ trợ phân trang/lọc cho các danh sách lớn theo hợp đồng hiện hành. |
 | NFR-008 — Giới hạn tải tệp | Tệp PDF tải lên không vượt quá 20 MB và phải được xác minh định dạng ở backend. |
-| NFR-009 — Kiểm thử | CI hiện chạy lint/build frontend, lint/build/unit test backend (**210/210 unit tests pass** trên 17 suites sau PR #87), migration/seed và E2E hồi quy Playwright (**19/19 API E2E**) với PostgreSQL/Redis; ngoài ra có bộ Playwright UI/UX E2E (`npm --prefix e2e run test:ui-smoke`, **5 file spec**: `ui-ux-smoke`, `admin-users`, `audit-logs`, `ai-tutor`, `session`). |
+| NFR-009 — Kiểm thử | CI hiện chạy lint/build frontend, lint/build/unit test backend (**229/229 unit tests pass** trên 17 suites sau PR #90–#97), migration/seed và E2E hồi quy Playwright (**19/19 API E2E**) với PostgreSQL/Redis; ngoài ra có bộ Playwright UI/UX E2E (`npm --prefix e2e run test:ui-smoke`, **19/19 PASS trên Azure Staging** ngày 26/12 — PR #100, gồm 5 file spec: `ui-ux-smoke`, `admin-users`, `audit-logs`, `ai-tutor`, `session`). |
 | NFR-010 — Triển khai | Hệ thống chạy bằng Docker Compose; Staging định tuyến frontend/API qua Nginx reverse proxy và có luồng CD tự động triển khai lên Azure VM kèm kiểm tra HTTPS redirect, `/nginx-health` và Swagger (PR #68, #75, #76). |
 | NFR-011 — Hiệu năng và độ sẵn sàng | Tài liệu tổng quan yêu cầu hỗ trợ ít nhất **150 tài khoản truy cập đồng thời**. Chưa có ngưỡng thời gian phản hồi/tỷ lệ lỗi, workload kiểm thử, uptime, RPO/RTO hoặc chính sách backup được phê duyệt; chưa thấy load-test chứng minh mức 150 đồng thời. Đây là mục tiêu được ghi trong tài liệu, chưa phải năng lực đã xác nhận. |
 | NFR-012 — Khả năng sử dụng | Giao diện phải phân biệt khu vực học viên và vận hành, cung cấp trạng thái thao tác rõ ràng và điều hướng phù hợp quyền người dùng. |

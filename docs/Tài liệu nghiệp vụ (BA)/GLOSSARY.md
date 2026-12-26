@@ -47,7 +47,7 @@ Glossary thống nhất thuật ngữ tiếng Việt dùng trong SRS, Use Case, 
 | Điểm đạt quiz | `passingScore` | Ngưỡng phần trăm được cấu hình trên một quiz; mặc định hiện tại là 70%, giá trị backend chấp nhận từ 70 đến 100. |
 | Điểm quiz | `score` | Điểm phần trăm của một lượt thi. Không đồng nhất với điểm năng lực đã tổng hợp theo kỹ năng. |
 | Số lượt tối đa | `maxAttempts` | Số lần nộp quiz tối đa cho một người dùng; mặc định 3, DTO hiện cho phép 1–20. |
-| Thời lượng quiz | `timeLimitMin` | Thời lượng làm quiz tính bằng phút nếu được cấu hình. Khác với deadline enrollment; cách enforcement khi hết giờ cần xác nhận. |
+| Thời lượng quiz | `timeLimitMin` | Thời lượng làm quiz tính bằng phút (`1–240`) nếu được cấu hình. Khác với deadline enrollment; phiên thi khởi tạo và kiểm soát hết giờ phía server qua `POST /quizzes/:id/start` (`GAP-01` đã đóng, `MT-031` PASS). |
 | Quiz học phần | `MODULE` | Loại quiz gắn với học phần. |
 | Quiz cuối | `FINAL` | Giá trị `QuizType` dành cho quiz cuối. Không tự suy ra điều kiện mở khóa đặc biệt chỉ từ nhãn này; xem [Business Rules Catalog](./BUSINESS-RULES-CATALOG.md). |
 | Năng lực | Competency | Mức độ thể hiện kỹ năng của nhân viên, được đánh giá từ kết quả quiz theo logic hiện tại. |
@@ -81,6 +81,8 @@ Glossary thống nhất thuật ngữ tiếng Việt dùng trong SRS, Use Case, 
 | Scheduler / tác vụ định kỳ | Cron job | Tác vụ chạy theo lịch, ví dụ quét nhắc hạn; không phải người dùng nghiệp vụ. |
 | Thông báo | `Notification` | Bản ghi thông báo trong ứng dụng cho người nhận; một số luồng còn thử gửi email nếu mailer được cấu hình. |
 | Chống trùng | `dedupeKey` | Khóa định danh giúp ngăn tạo thông báo lặp cùng đối tượng, loại, ngày hạn và người nhận. |
+| Phiên đăng nhập | `AuthSession` | Phiên đăng nhập gắn theo từng trình duyệt có hạn cố định 8 giờ, lưu hash refresh token (`lms_refresh`) và `tokenVersion` trong PostgreSQL. |
+| Nhật ký quản trị tài khoản | `UserAuditLog` | Bản ghi kiểm toán bất biến ghi nhận các thao tác quản trị người dùng của `ADMIN` (`CREATE`, `PROFILE_UPDATE`, `ROLE_CHANGE`, `LOCK`, `UNLOCK`, `DELETE`) trong cùng giao dịch. |
 | Trợ lý AI học tập | AI Tutor (RAG) | Tính năng hỏi đáp học liệu dựa trên Retrieval-Augmented Generation (`pgvector` + Gemini) chỉ dành cho `EMPLOYEE` trong phạm vi bài học đã mở khóa. |
 | Đoạn học liệu nhúng vector | `DocumentChunk` | Đoạn văn bản bóc tách từ bài học/PDF kèm vector embedding lưu trong PostgreSQL `pgvector`. |
 | Phiên hội thoại AI | `AiChatSession` / `AiChatMessage` | Lịch sử các cuộc trò chuyện giữa học viên và AI Tutor kèm nguồn trích dẫn. |
