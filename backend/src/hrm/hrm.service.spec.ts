@@ -177,6 +177,9 @@ describe('HrmService (Mock HRM Integration)', () => {
   ];
 
   const createMockPrisma = () => ({
+    department: {
+      findMany: async () => [{ name: 'Software Engineering' }, { name: 'Quality Assurance' }],
+    },
     user: {
       findUnique: ({ where }: { where: { email?: string; employeeCode?: string } }) => {
         if (where.email) {
@@ -199,7 +202,7 @@ describe('HrmService (Mock HRM Integration)', () => {
           id: `u-mock-${idCounter}`,
           email: String(data.email),
           fullName: String(data.fullName),
-          department: (data.department as string) ?? null,
+          department: (data.departmentRef as { connect: { name: string } }).connect.name,
           jobTitle: (data.jobTitle as string) ?? null,
           position: data.position as PositionLevel,
           employeeCode: (data.employeeCode as string) ?? null,
@@ -375,6 +378,20 @@ describe('HrmService (Mock HRM Integration)', () => {
     expect(resignedResult.statusCode).toBe(200);
     expect(resignedResult.data.mockEmployees.length).toBe(1);
     expect(resignedResult.data.mockEmployees[0].employeeCode).toBe('NV-2026-093');
+  });
+
+  it('chỉ đồng bộ phòng ban có trong danh mục và dùng đúng tên chuẩn', async () => {
+    const employee = {
+      employeeCode: 'NV-2026-089', fullName: 'Lê Minh Trí',
+      position: 'Fresher Backend Java', email: 'tri.le@novatech.com',
+    };
+    const invalid = await service.syncUsers({ ...employee, department: 'Phòng mới' });
+    expect(invalid.data.summary.failedCount).toBe(1);
+    expect(invalid.data.syncedUsers[0].message).toContain('chưa có trong danh mục');
+    const valid = await service.syncUsers({ ...employee, department: 'software   engineering' });
+    expect(valid.data.syncedUsers[0]).toMatchObject({
+      action: 'CREATED', department: 'Software Engineering',
+    });
   });
 
   it('Nên đồng bộ nhân sự mới vào DB, gán lộ trình và ghi log hrm_sync_logs đúng API Contract v1.0.0', async () => {

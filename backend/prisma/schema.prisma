@@ -97,6 +97,14 @@ model Role {
   @@map("roles")
 }
 
+model Department {
+  id    String @id @default(uuid())
+  name  String @unique
+  users User[]
+
+  @@map("departments")
+}
+
 /// Bảng người dùng [W2] + EXT-01
 model User {
   id       String        @id @default(uuid())
@@ -106,6 +114,7 @@ model User {
   roleId   Int           @map("role_id")
   position PositionLevel /// NOT NULL theo [W2]
   department String?
+  departmentRef Department? @relation(fields: [department], references: [name], onUpdate: Cascade, onDelete: Restrict)
 
   // EXT-01 ─────────────────────────────────────────────
   employeeCode       String?   @unique @map("employee_code")  /// idempotency key từ HRM
@@ -137,6 +146,7 @@ model User {
 
   @@index([email])
   @@index([position, department])
+  @@index([department])
   @@map("users")
 }
 

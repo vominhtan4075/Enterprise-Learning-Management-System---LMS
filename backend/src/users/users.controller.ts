@@ -22,6 +22,8 @@ import {
 import { UsersService } from './users.service.js';
 import {
   CreateUserDto,
+  DepartmentDto,
+  TransferDepartmentDto,
   QueryUsersDto,
   UpdateUserRoleDto,
   UpdateUserStatusDto,
@@ -38,6 +40,46 @@ import { RoleCode } from '../generated/prisma/enums.js';
 @Controller('users')
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
+
+  @Get('departments')
+  @Roles(RoleCode.ADMIN, RoleCode.HR, RoleCode.TRAINER)
+  @ApiOperation({ summary: 'Danh mục phòng ban, kèm số tài khoản nếu là Admin' })
+  listDepartments(@CurrentUser() actor: AuthenticatedUser) {
+    return this.usersService.listDepartments(actor);
+  }
+
+  @Post('departments')
+  @Roles(RoleCode.ADMIN)
+  @ApiOperation({ summary: 'Thêm phòng ban' })
+  createDepartment(@Body() dto: DepartmentDto) {
+    return this.usersService.saveDepartment(dto.name);
+  }
+
+  @Patch('departments/:id')
+  @Roles(RoleCode.ADMIN)
+  @ApiOperation({ summary: 'Đổi tên phòng ban cho toàn bộ tài khoản liên kết' })
+  renameDepartment(@Param('id') id: string, @Body() dto: DepartmentDto) {
+    return this.usersService.saveDepartment(dto.name, id);
+  }
+
+  @Post('departments/:id/transfer')
+  @Roles(RoleCode.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Chuyển toàn bộ hoặc một nhóm tài khoản sang phòng ban khác' })
+  transferDepartment(
+    @Param('id') id: string,
+    @Body() dto: TransferDepartmentDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.usersService.transferDepartment(id, dto, actor);
+  }
+
+  @Delete('departments/:id')
+  @Roles(RoleCode.ADMIN)
+  @ApiOperation({ summary: 'Xóa phòng ban khi không còn tài khoản sử dụng' })
+  deleteDepartment(@Param('id') id: string) {
+    return this.usersService.deleteDepartment(id);
+  }
 
   @Post()
   @Roles(RoleCode.ADMIN)
