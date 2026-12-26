@@ -12,9 +12,9 @@ Xem đầy đủ quy chuẩn kỹ thuật, phân công 5 Role và checklist QA t
 | `01-onboarding/` | **`Onboarding`** | **Đức Huy (`SV01`)** | **5/5 khóa** (`ONB-L1-01`, `ONB-L1-02`, `ONB-L2-01`, `ONB-L3-01`, `ONB-L4-01` — 24 mục, 105 câu Quiz — 15 câu/đề) | *(Hoàn thành)* |
 | `02-java/` | **`Java Backend`** | **Ngọc Trâm (`SV04`)** | `JAV-L1-01` (`TR001`, 2 Quiz 5+5 câu) | `JAV-L2-01`, `JAV-L2-02`, `JAV-L3-01`, `JAV-L4-01` |
 | `03-react/` | **`React Frontend`** | **Thanh Trọng (`SV03`)** | `REA-L1-01` (`TR001`, 1 Quiz 10 câu) | `REA-L2-01`, `REA-L2-02`, `REA-L3-01`, `REA-L4-01` |
-| `04-cloud/` | **`Cloud & DevOps`** | **Minh Tân (`SV05`)** | `CLD-L1-01` (**`TR002`**, 1 Quiz 10 câu) | `CLD-L2-01`, `CLD-L2-02`, `CLD-L3-01`, `CLD-L4-01` |
+| `04-cloud/` | **`Cloud & DevOps`** | **Minh Tân (`SV05`)** | **5/5 khóa** (`CLD-L1-01` (**`TR002`**), `CLD-L2-01`, `CLD-L2-02`, `CLD-L3-01`, `CLD-L4-01` — 22 mục, 105 câu Quiz — 15 câu/đề) | *(Hoàn thành)* |
 
-> **Dành cho Quang Hưng (`SV02` — Backend Test):** Trong `00-master-metadata/LMS_Content_Master.xlsx`, hiện đã có **8 khóa `READY_TEST`** (toàn bộ **5/5 khóa `01-onboarding/`** cùng 3 khóa đại diện `JAV-L1-01`, `REA-L1-01`, `CLD-L1-01`, chia `TR001` vs `TR002`). Backend có thể lọc nạp các khóa có `status = READY_TEST` để test trọn vẹn cả **4 kỹ năng duy nhất**, **2 kiểu Quiz**, **RBAC 2 Trainer** và **AI Tutor RAG** ngay lập tức; sau khi các thành viên hoàn tất 12 khóa `TODO` còn lại chỉ cần chạy lại cùng 1 script là nạp đủ 20 khóa!
+> **Dành cho Quang Hưng (`SV02` — Backend Test):** Trong `00-master-metadata/LMS_Content_Master.xlsx`, hiện đã có **12 khóa `READY_TEST`** (toàn bộ **5/5 khóa `01-onboarding/`**, toàn bộ **5/5 khóa `04-cloud/`** cùng 2 khóa đại diện `JAV-L1-01`, `REA-L1-01`, chia `TR001` vs `TR002`). Backend có thể lọc nạp các khóa có `status = READY_TEST` để test trọn vẹn cả **4 kỹ năng duy nhất**, **2 kiểu Quiz**, **RBAC 2 Trainer** và **AI Tutor RAG** ngay lập tức; sau khi các thành viên hoàn tất 8 khóa `TODO` còn lại chỉ cần chạy lại cùng 1 script là nạp đủ 20 khóa!
 
 ## Quy tắc nhanh trước khi nộp bài
 
