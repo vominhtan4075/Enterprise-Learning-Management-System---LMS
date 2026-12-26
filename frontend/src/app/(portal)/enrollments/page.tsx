@@ -52,6 +52,7 @@ import {
   FilterBar,
   RowMenu,
   TableTabs,
+  useDepartmentCatalog,
   type TableColumn,
 } from '@/components/ui/data-table';
 
@@ -593,7 +594,9 @@ export default function EnrollmentsManagementPage() {
     return counts;
   }, [initialEmployees]);
 
+  const { departments } = useDepartmentCatalog();
   const knownDepartments = useMemo(() => {
+    if (departments) return departments.map((item) => item.name);
     const set = new Set<string>(Object.keys(departmentCounts));
     for (const row of list?.data ?? []) {
       const dept = row.user?.department?.trim();
@@ -602,7 +605,7 @@ export default function EnrollmentsManagementPage() {
       }
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'vi'));
-  }, [departmentCounts, list?.data]);
+  }, [departmentCounts, list?.data, departments]);
 
   const pastedTokens = useMemo(() => parsePastedTokens(empSearch), [empSearch]);
   const hasServerQuery =

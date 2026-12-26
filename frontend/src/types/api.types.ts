@@ -113,12 +113,18 @@ export interface CreateUserPayload {
   employeeCode?: string;
 }
 
+export interface Department {
+  id: string;
+  name: string;
+  userCount?: number;
+}
+
 export interface UpdateUserPayload {
   email?: string;
   fullName?: string;
   position?: PositionLevel;
   jobTitle?: string;
-  department?: string;
+  department?: string | null;
   employeeCode?: string;
   password?: string;
 }

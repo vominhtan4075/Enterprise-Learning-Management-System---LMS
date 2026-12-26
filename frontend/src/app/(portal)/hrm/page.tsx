@@ -50,7 +50,7 @@ export default function HrmIntegrationPortalPage() {
     setDepartment: setEmpDeptFilter,
     departmentSelect: employeeDepartmentSelect,
     updateDepartments: updateEmployeeDepartments,
-  } = useDepartmentFilter();
+  } = useDepartmentFilter(undefined, 'hrm');
   const [empKeyword, setEmpKeyword] = useState('');
   const [selectedCodes, setSelectedCodes] = useState<string[]>([]);
   const [pendingSync, setPendingSync] = useState<HrmMockEmployee[]>([]);
@@ -233,7 +233,13 @@ export default function HrmIntegrationPortalPage() {
       setPendingSync([]);
       setLastSyncResult(res);
       const sum = res.data.summary;
-      success(
+      if (sum.failedCount) {
+        showError(
+          `Không đồng bộ được ${sum.failedCount}/${sum.totalProcessed} nhân sự`,
+          res.data.syncedUsers.find((row) => row.action === 'FAILED')?.message ??
+            'Xem nhật ký đồng bộ để biết chi tiết.',
+        );
+      } else success(
         `Đã đồng bộ ${sum.totalProcessed} nhân sự`,
         `Tạo mới: ${sum.createdCount} · Cập nhật: ${sum.updatedCount} · Đổi cấp bậc: ${sum.positionChangedCount} · Ngừng kích hoạt: ${sum.deactivatedCount}`,
       );
@@ -319,6 +325,11 @@ export default function HrmIntegrationPortalPage() {
                   Xử lý{' '}
                   <strong>{lastSyncResult.data.summary.totalProcessed}</strong>
                 </span>
+                {lastSyncResult.data.summary.failedCount > 0 && (
+                  <strong className="text-rose-700">
+                    Lỗi {lastSyncResult.data.summary.failedCount}
+                  </strong>
+                )}
                 <span>
                   · Tạo mới{' '}
                   <strong className="text-emerald-800">
