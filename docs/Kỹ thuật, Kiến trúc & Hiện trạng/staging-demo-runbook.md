@@ -75,13 +75,13 @@ Mật khẩu chung cho toàn bộ tài khoản mẫu: **`Password123!`**
 ## 4. Lệnh Chạy Kiểm Chứng Tự Động Trước Khi Bàn Giao
 
 ```bash
-# 1. Kiểm tra Lint & 210/210 Jest Unit Tests (17 suites, tại backend/)
+# 1. Kiểm tra Lint & 229/229 Jest Unit Tests (17 suites, tại backend/)
 cd backend && npm run lint && npm test
 
 # 2. Chạy toàn bộ 19/19 kịch bản Playwright API E2E (tại e2e/)
 cd ../e2e && BACKEND_URL=http://localhost:3000 npm run test:e2e
 
-# 3. Chạy bộ Playwright UI/UX E2E (ui-ux-smoke, admin-users, audit-logs, ai-tutor, session)
+# 3. Chạy bộ 19/19 Playwright UI/UX E2E (ui-ux-smoke, admin-users, audit-logs, ai-tutor, session)
 npm run test:ui-smoke
 
 # 4. Dừng môi trường Staging sau khi Demo xong

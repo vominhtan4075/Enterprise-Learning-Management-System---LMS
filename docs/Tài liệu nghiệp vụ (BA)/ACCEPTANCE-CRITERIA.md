@@ -2,7 +2,7 @@
 
 ## 1. Mục đích và quy ước
 
-Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 14 Use Case trong [Use Cases](./USE-CASES.md). Mỗi AC dùng dạng **Given / When / Then** và bám theo hành vi hiện có trong repository; các chính sách chưa thống nhất được ghi **Cần xác nhận** thay vì coi là tiêu chí đã phê duyệt.
+Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 15 Use Case trong [Use Cases](./USE-CASES.md) (đồng bộ `develop` @ `e6a5897`, ngày `26/12/2026`). Mỗi AC dùng dạng **Given / When / Then** và bám theo hành vi hiện có trong repository; các chính sách chưa thống nhất được ghi **Cần xác nhận** thay vì coi là tiêu chí đã phê duyệt.
 
 - **Đang triển khai:** tiêu chí phản ánh hành vi backend/frontend hiện có.
 - **Cần xác nhận:** cần Product Owner/HR quyết định trước khi dùng làm tiêu chí nghiệm thu chính thức.
@@ -21,7 +21,7 @@ Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 14
 | AC-UC01-02 | **Given** email/mật khẩu sai hoặc tài khoản không hoạt động, **When** đăng nhập, **Then** API từ chối và không trả JWT truy cập hợp lệ. | Đang triển khai |
 | AC-UC01-03 | **Given** tài khoản có `mustChangePassword=true`, **When** gọi chức năng được bảo vệ trước khi đổi mật khẩu, **Then** hệ thống từ chối; sau khi đổi mật khẩu đúng chính sách, người dùng đăng nhập lại bằng thông tin mới. | Đang triển khai |
 | AC-UC01-04 | **Given** người dùng đã đăng xuất hoặc đổi mật khẩu, **When** tiếp tục dùng token cũ, **Then** API từ chối token đã bị vô hiệu hóa. | Đang triển khai |
-| AC-UC01-05 | **Given** môi trường cấu hình `JWT_EXPIRES_IN=45m` (**đã chốt `45m`** + lưu `sessionStorage` từ commit `14a0364`; Tân đang cập nhật Staging/CI từ `86400` sang `45m` tại `BUG-OPS-02`), **When** người dùng đăng nhập thành công, **Then** access token có thời hạn `45 phút` kể từ lúc phát hành; API chấp nhận token còn hạn và từ chối token hết hạn. Đăng xuất hoặc đổi mật khẩu vô hiệu hóa token sớm hơn. | Đã chốt `45m` — chờ cập nhật Staging (`BUG-OPS-02`) |
+| AC-UC01-05 | **Given** môi trường cấu hình `JWT_EXPIRES_IN=45m` cùng cơ chế phiên 8 giờ `auth_sessions` & HttpOnly cookie `lms_refresh` (PR #68 & PR #84), **When** người dùng đăng nhập thành công và tiếp tục sử dụng quá 45 phút, **Then** access token có thời hạn `45 phút` và được tự động làm mới qua `POST /api/v1/auth/refresh` (xoay vòng token) trong tối đa **8 giờ** kể từ lúc đăng nhập; đăng xuất hủy riêng phiên hiện tại, còn đổi mật khẩu vô hiệu hóa toàn bộ phiên trên mọi trình duyệt. | Đã chốt & kiểm chứng (`MT-001`, `auth-session.spec.ts`, `session.spec.ts`) |
 
 ### UC-02 — Xem và cập nhật hồ sơ cá nhân
 
@@ -43,6 +43,7 @@ Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 14
 | AC-UC03-02 | **Given** tài khoản đã có cùng email hoặc mã nhân viên, **When** tạo bản ghi trùng, **Then** API từ chối do xung đột và không tạo tài khoản thứ hai. | Đang triển khai |
 | AC-UC03-03 | **Given** người gọi không phải ADMIN, **When** gọi thao tác quản trị người dùng, **Then** backend từ chối với lỗi phân quyền. | Đang triển khai |
 | AC-UC03-04 | **Given** thao tác sẽ khóa/hạ quyền/quản lý khiến hệ thống không còn ADMIN hoạt động, **When** ADMIN gửi yêu cầu, **Then** backend từ chối để bảo vệ tài khoản ADMIN cuối cùng. | Đang triển khai |
+| AC-UC03-05 | **Given** ADMIN thực hiện tạo, sửa hồ sơ, đổi vai trò, khóa/mở khóa hoặc xóa mềm tài khoản thành công, **When** ADMIN tra cứu `/audit-logs` (`GET /api/v1/users/audit-logs`), **Then** nhật ký bất biến `user_audit_logs` hiển thị đầy đủ hành động, người thực hiện, đối tượng, trường thay đổi (không lưu mật khẩu/mã băm) và hỗ trợ lọc theo từ khóa, loại hành động, khoảng ngày giờ Việt Nam; các vai trò ngoài ADMIN bị chặn `403`. | Đã triển khai (`PR #87`, `audit-logs.spec.ts`) |
 
 ### UC-04 — Biên soạn và xuất bản khóa học
 
@@ -53,7 +54,7 @@ Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 14
 | AC-UC04-01 | **Given** TRAINER sở hữu khóa học hoặc người dùng là ADMIN, **When** tạo/sửa cấu trúc khóa học, **Then** thao tác được phép; TRAINER không thể sửa khóa ngoài quyền sở hữu. | Đang triển khai |
 | AC-UC04-02 | **Given** khóa học thiếu cấu phần bắt buộc để publish, **When** yêu cầu xuất bản, **Then** backend từ chối và trả lý do validation. | Đang triển khai |
 | AC-UC04-03 | **Given** tải lên PDF hợp lệ có dung lượng không quá 20 MB, **When** gửi file, **Then** hệ thống lưu file và metadata; file sai định dạng hoặc quá giới hạn bị từ chối. | Đang triển khai |
-| AC-UC04-04 | **Given** nội dung lesson không thuộc VIDEO/PDF/MARKDOWN hoặc dữ liệu không hợp lệ, **When** lưu lesson, **Then** backend trả lỗi validation và không lưu nội dung sai. | Đang triển khai |
+| AC-UC04-04 | **Given** nội dung lesson thuộc VIDEO/PDF/MARKDOWN, **When** lưu lesson kèm dữ liệu không hợp lệ (file `.md` sai đuôi/không phải UTF-8/vượt 1 MB, hoặc URL video nhập vào loại PDF — PR #93), **Then** backend trả lỗi `400 BAD_REQUEST` và không lưu nội dung sai; khi tải tệp `.md` UTF-8 hợp lệ (`<= 1 MB`), hệ thống trích nội dung lưu vào `contentText`. | Đã triển khai (`PR #93`, `lessons.service.spec.ts`) |
 | AC-UC04-05 | **Given** khóa học đang được giao hoặc có lịch sử học/thi, **When** TRAINER thực hiện thay đổi cấu trúc bị hạn chế, **Then** backend chặn thao tác; ADMIN chỉ được vượt chặn theo quyền được định nghĩa. | Đang triển khai |
 
 ### UC-05 — Quản lý quiz và ngân hàng câu hỏi
@@ -87,12 +88,13 @@ Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 14
 | ID | Tiêu chí nghiệm thu | Trạng thái |
 |---|---|---|
 | AC-UC07-01 | **Given** người giao có quyền, khóa học hợp lệ, đối tượng tồn tại và deadline trong tương lai, **When** giao khóa học, **Then** hệ thống tạo enrollment, lưu người giao/deadline và trả số lượng tạo thành công. | Đang triển khai |
-| AC-UC07-02 | **Given** deadline là ngày `YYYY-MM-DD`, **When** hệ thống chuẩn hóa deadline, **Then** ngày đó được hiểu đến 23:59:59.999 theo `Asia/Ho_Chi_Minh`; deadline quá khứ/hiện tại bị từ chối. | Đang triển khai |
+| AC-UC07-02 | **Given** deadline là ngày `YYYY-MM-DD`, **When** hệ thống chuẩn hóa deadline, **Then** ngày đó được hiểu đến `23:59:59.999` theo `Asia/Ho_Chi_Minh` (nên chọn ngày hôm nay được chấp nhận `201` khớp mốc nhắc hạn `D-0` theo policy `MT-019`); deadline trong quá khứ (`<= now`) bị từ chối `400`. | Đã chốt & triển khai (`MT-019`) |
 | AC-UC07-03 | **Given** giao đơn lẻ cho người đã có enrollment trùng, **When** gửi request, **Then** backend trả xung đột; với giao hàng loạt, bản ghi trùng được đưa vào danh sách bỏ qua theo kết quả API. | Đang triển khai |
 | AC-UC07-04 | **Given** EMPLOYEE không có quyền giao khóa học, **When** gọi endpoint assignment, **Then** backend từ chối dù giao diện có thể ẩn thao tác. | Đang triển khai |
 | AC-UC07-05 | **Given** người dùng được phép xem enrollment, **When** truy vấn danh sách/chi tiết, **Then** response chỉ bao gồm dữ liệu trong phạm vi vai trò và quyền sở hữu hiện hành. | Đang triển khai |
 | AC-UC07-06 | **Given** người có quyền cập nhật deadline gửi deadline mới hợp lệ, **When** lưu thay đổi, **Then** deadline được cập nhật và nhắc hạn cũ được reset; TRAINER chỉ được sửa assignment thuộc phạm vi của mình. | Đang triển khai |
 | AC-UC07-07 | **Given** HR/ADMIN hủy enrollment, **When** xóa bản ghi giao bài, **Then** enrollment bị xóa nhưng lịch sử `UserProgress` và `QuizAttempt` vẫn được giữ. | Đang triển khai |
+| AC-UC07-08 | **Given** một khóa học bị xóa mềm sau khi đã có học viên ghi danh, **When** truy vấn danh sách ghi danh/học tập hoặc chạy job nhắc hạn, **Then** khóa đã xóa không còn tạo tác vụ học/nhắc hạn; đồng thời các ghi danh đã `COMPLETED` vẫn được bảo toàn trong báo cáo và đối soát HRM (PR #97). | Đã triển khai (`PR #97`, `reports.service.spec.ts`, `notifications.service.spec.ts`) |
 
 ### UC-08 — Giao lộ trình
 
@@ -151,8 +153,8 @@ Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 14
 |---|---|---|
 | AC-UC12-01 | **Given** EMPLOYEE gọi báo cáo cá nhân, **When** lấy tiến độ/năng lực, **Then** chỉ dữ liệu của chính người đó được trả. | Đang triển khai |
 | AC-UC12-02 | **Given** TRAINER gọi báo cáo, **When** lọc dữ liệu, **Then** kết quả không vượt phạm vi đào tạo được cấp quyền. | Đang triển khai |
-| AC-UC12-03 | **Given** HR/ADMIN gọi báo cáo tổ chức, **When** truy vấn ma trận/tiến độ, **Then** response phản ánh dữ liệu hiện có và hỗ trợ bộ lọc được API cung cấp. | Đang triển khai |
-| AC-UC12-04 | **Given** người dùng được phép xuất ma trận, **When** yêu cầu export, **Then** hệ thống trả tệp Excel; người không đủ quyền bị từ chối. | Đang triển khai |
+| AC-UC12-03 | **Given** HR/ADMIN gọi báo cáo tổ chức, **When** truy vấn ma trận/tiến độ/điểm quiz kèm bộ lọc phòng ban, cấp bậc, khóa học (kể cả khóa đã xóa còn lịch sử từ `GET /reports/course-options`), lộ trình, năm hoặc quý (`year`, `quarter` giờ Việt Nam — PR #97), **Then** response phản ánh đúng phạm vi và từ chối `400` nếu truyền `quarter` mà không có `year`. | Đã triển khai (`PR #97`) |
+| AC-UC12-04 | **Given** người dùng được phép xuất ma trận năng lực, **When** yêu cầu export kèm đủ 5 bộ lọc (`department`, `position`, `learningPathId`, `status`, `search` — PR #91), **Then** hệ thống trả tệp Excel `.xlsx` khớp danh sách đang lọc cùng sheet `Position Summary` đồng bộ; người không đủ quyền bị từ chối. | Đã triển khai & verify Staging (`PR #91`, `MT-037`) |
 | AC-UC12-05 | **Given** quiz results đã được ghi nhận, **When** tính năng lực, **Then** điểm dùng best score từng quiz, trung bình theo kỹ năng và ngưỡng theo cấp bậc như [Business Rules Catalog](./BUSINESS-RULES-CATALOG.md). | Đang triển khai |
 | AC-UC12-06 | **Given** người gọi là HR/ADMIN, **When** yêu cầu tính lại competency, **Then** hệ thống cập nhật ma trận từ các kết quả quiz hiện có và trả thống kê xử lý; vai trò khác bị từ chối. | Đang triển khai |
 
@@ -178,11 +180,12 @@ Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 14
 | AC-UC14-01 | **Given** backend hoạt động và PostgreSQL/Redis sẵn sàng, **When** gọi health endpoint public, **Then** response thể hiện trạng thái healthy của dịch vụ và các phụ thuộc được kiểm tra. | Đang triển khai |
 | AC-UC14-02 | **Given** PostgreSQL hoặc Redis không sẵn sàng, **When** gọi health endpoint, **Then** response phản ánh phụ thuộc lỗi để hệ thống giám sát phát hiện. | Đang triển khai |
 
-### Quyết định phạm vi MVP — AI Tutor
+### UC-15 — Hỏi đáp trợ lý AI Tutor (RAG) & Quyết định phạm vi MVP
 
-| ID | Quyết định cần chốt | Hiện trạng / đề xuất |
+| ID | Tiêu chí / Quyết định | Trạng thái |
 |---|---|---|
-| DEC-MVP-01 | AI Tutor có đưa vào phạm vi nghiệm thu UAT chính thức không? | **Đã chốt:** Backend AI RAG ([PR #64](https://github.com/vominhtan4075/Enterprise-Learning-Management-System---LMS/pull/64)) và Frontend drawer `ai-tutor-drawer.tsx` (PR #65–#66, chỉ hiển thị cho `EMPLOYEE`) đã triển khai, nhưng **tạm tính là mục bổ sung ngoài 44 ca UAT MVP đợt này (`N/A`)**. |
+| AC-UC15-01 | **Given** EMPLOYEE đã ghi danh và mở khóa bài học (`BR-02`), **When** kiểm tra `GET /api/v1/ai/status` và gửi câu hỏi tới `POST /api/v1/ai/chat`, **Then** hệ thống chỉ truy xuất học liệu thuộc phạm vi đã mở khóa, trả câu trả lời kèm nguồn trích dẫn đã xác minh và giới hạn 15 câu/60s/`userId`; các vai trò ngoài `EMPLOYEE` bị chặn `403`. | Đã triển khai & verify Staging (`PR #82`, `ai-tutor.spec.ts`, `PR #100`) |
+| DEC-MVP-01 | **Quyết định phạm vi UAT MVP:** AI Tutor (RAG) đã triển khai đầy đủ Backend + UI + Playwright UI E2E và verify PASS trên Azure Staging với `GEMINI_API_KEY` thật, nhưng **vẫn giữ là mục bổ sung ngoài 44 ca UAT chức năng MVP đợt này (`N/A`)**. | Đã chốt |
 
 ## 3. Điều kiện áp dụng trong UAT
 

@@ -70,9 +70,9 @@ Nhật ký hỗ trợ `page`, `limit` (mặc định 25, tối đa 100), `search
 | PUT | `/api/v1/modules/:id` | TRAINER chủ khóa, ADMIN | Cập nhật học phần. |
 | DELETE | `/api/v1/modules/:id` | TRAINER chủ khóa, ADMIN | Xóa học phần theo ràng buộc tiến độ/quiz. |
 | PUT | `/api/v1/courses/:id/modules/order` | TRAINER chủ khóa, ADMIN | Sắp thứ tự module. |
-| POST | `/api/v1/modules/:id/lessons` | TRAINER chủ khóa, ADMIN | Tạo `Lesson` dạng VIDEO/PDF/MARKDOWN. |
+| POST | `/api/v1/modules/:id/lessons` | TRAINER chủ khóa, ADMIN | Tạo `Lesson` dạng VIDEO/PDF/MARKDOWN; hỗ trợ upload multipart tệp PDF (`<= 20 MB`) hoặc tệp `.md` UTF-8 (`<= 1 MB`); chặn link video ở loại PDF. |
 | GET | `/api/v1/lessons/:id` | JWT — scope | Chi tiết và nội dung bài học; kiểm tra ghi danh và trạng thái mở khóa. |
-| PUT | `/api/v1/lessons/:id` | TRAINER chủ khóa, ADMIN | Cập nhật bài học. |
+| PUT | `/api/v1/lessons/:id` | TRAINER chủ khóa, ADMIN | Cập nhật bài học (hỗ trợ upload thay thế tệp PDF hoặc `.md` UTF-8 `<= 1 MB`; đổi `contentType` không tái sử dụng nguồn nội dung cũ). |
 | DELETE | `/api/v1/lessons/:id` | TRAINER chủ khóa, ADMIN | Xóa bài học theo ràng buộc bài học/câu hỏi tham chiếu. |
 | PUT | `/api/v1/modules/:id/lessons/order` | TRAINER chủ khóa, ADMIN | Sắp thứ tự bài học. |
 | POST | `/api/v1/files` | TRAINER, ADMIN | Upload PDF (`multipart/form-data`, field `file`). |
@@ -157,9 +157,10 @@ Body nộp bài: `{ answers: [{ questionId, selectedOption }] }`. API từ chố
 | GET | `/api/v1/reports/dashboard` | JWT — nội dung theo vai trò | Dashboard ADMIN/HR, TRAINER hoặc EMPLOYEE. |
 | GET | `/api/v1/reports/competency-matrix/me` | JWT — dữ liệu cá nhân | Hồ sơ năng lực người đang đăng nhập. |
 | GET | `/api/v1/reports/competency-matrix` | HR, ADMIN, TRAINER theo scope | Báo cáo ma trận năng lực. |
-| GET | `/api/v1/reports/competency-matrix/export` | HR, ADMIN, TRAINER theo scope | Tải ma trận năng lực `.xlsx`. |
-| GET | `/api/v1/reports/completion` | HR, ADMIN, TRAINER theo scope | Báo cáo hoàn thành/quá hạn. |
-| GET | `/api/v1/reports/quiz-scores` | HR, ADMIN, TRAINER theo scope | Báo cáo điểm quiz. |
+| GET | `/api/v1/reports/competency-matrix/export` | HR, ADMIN, TRAINER theo scope | Tải ma trận năng lực `.xlsx` (hỗ trợ đủ 5 bộ lọc `department`, `position`, `learningPathId`, `status` [`PASSED\|GAP\|NOT_ASSESSED`], `search`). |
+| GET | `/api/v1/reports/course-options` | HR, ADMIN, TRAINER theo scope | Danh sách khóa học dùng tra cứu báo cáo, bao gồm cả khóa đã xóa mềm nhưng còn lịch sử ghi danh hoặc lượt thi. |
+| GET | `/api/v1/reports/completion` | HR, ADMIN, TRAINER theo scope | Báo cáo hoàn thành/quá hạn (hỗ trợ lọc `department`, `position`, `courseId`, `learningPathId` và theo kỳ `year`, `quarter` giờ Việt Nam). |
+| GET | `/api/v1/reports/quiz-scores` | HR, ADMIN, TRAINER theo scope | Báo cáo điểm quiz (hỗ trợ lọc `department`, `position`, `courseId`, `learningPathId`, `year`, `quarter` giờ Việt Nam; truyền `quarter` không có `year` trả `400`). |
 | POST | `/api/v1/competency/recalculate` | HR, ADMIN | Tính lại ma trận năng lực từ kết quả đánh giá. |
 
 ### 2.8 Tích hợp HRM mô phỏng
@@ -170,7 +171,7 @@ Body nộp bài: `{ answers: [{ questionId, selectedOption }] }`. API từ chố
 | POST | `/api/v1/hrm/sync-users` | `x-api-key` hợp lệ hoặc JWT HR/ADMIN | Đồng bộ nhân viên vào User; xử lý tạo/cập nhật/nghỉ việc và ghi log. |
 | GET | `/api/v1/hrm/sync-logs` | HR, ADMIN | Danh sách log đồng bộ có phân trang/lọc. |
 | GET | `/api/v1/hrm/sync-logs/:id` | HR, ADMIN | Chi tiết `HrmSyncLog`, gồm payload. |
-| GET | `/api/v1/hrm/training-status` | HR, ADMIN | Trạng thái đào tạo tổng hợp theo nhân viên. |
+| GET | `/api/v1/hrm/training-status` | HR, ADMIN | Trạng thái đào tạo tổng hợp theo nhân viên (giữ lịch sử `COMPLETED` của khóa đã xóa; trang 1 không lọc trả thêm `departments` phục vụ bộ lọc phòng ban). |
 
 `x-api-key` dùng header `x-api-key: <HRM_API_KEY>`. Nếu không gửi API key, các route cho phép API key vẫn chấp nhận JWT của HR/ADMIN; request không xác thực bị từ chối.
 

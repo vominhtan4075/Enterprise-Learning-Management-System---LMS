@@ -42,9 +42,9 @@ hoặc kiểm thử UAT. Mã `LMS-TC-xx` trong tài liệu này độc lập v�
 - **Thực hiện:** đăng nhập với thông tin hợp lệ; gọi `/auth/me` bằng bearer token;
   thử token không hợp lệ/hết hạn; đăng nhập sai thông tin.
 - **Mong đợi:** token và hồ sơ/role đúng; request không xác thực bị từ chối; đăng
-  nhập sai không cấp token. Claim `exp - iat` khớp biến `JWT_EXPIRES_IN=45m` (= 2.700 giây + `sessionStorage` theo commit `14a0364`; **đã đồng bộ Staging/CI** tại PR #68 @ `924c455`, đóng `BUG-OPS-02`).
-- **Mức/bằng chứng:** Unit và E2E; `auth.service.spec.ts`, Playwright TC05.
-  Verify lại hết hạn JWT `45m` trên Staging sau PR #68 (`924c455`).
+  nhập sai không cấp token. Claim `exp - iat` khớp biến `JWT_EXPIRES_IN=45m` (= 2.700 giây + `sessionStorage`) và phiên `auth_sessions` cố định 8 giờ kèm xoay vòng HttpOnly cookie `lms_refresh` qua `POST /api/v1/auth/refresh` (PR #68 & PR #84; đã đóng `BUG-OPS-02`).
+- **Mức/bằng chứng:** Unit và E2E; `auth.service.spec.ts`, Playwright TC05,
+  `auth-session.spec.ts` và `session.spec.ts` (đã xác minh PASS trên Staging).
 
 #### LMS-TC-02 — Đổi mật khẩu bắt buộc, đăng xuất và thu hồi token (P0)
 
@@ -58,18 +58,19 @@ hoặc kiểm thử UAT. Mã `LMS-TC-xx` trong tài liệu này độc lập v�
 - **Mức/bằng chứng:** Unit có sẵn trong `auth.service.spec.ts`; xác minh luồng UI
   đổi mật khẩu/đăng xuất vẫn cần E2E hoặc UAT.
 
-#### LMS-TC-03 — Quản trị người dùng và bảo vệ Admin cuối (P0)
+#### LMS-TC-03 — Quản trị người dùng, Nhật ký quản trị và bảo vệ Admin cuối (P0)
 
-- **Truy vết:** FR-004, FR-006; UC-03; AC-UC03-01–04.
+- **Truy vết:** FR-004, FR-006, FR-007; UC-03; AC-UC03-01–05.
 - **Vai trò/dữ liệu:** Admin; user hợp lệ, email/mã nhân viên trùng; Trainer và
   Employee không có quyền quản trị.
 - **Thực hiện:** tạo/cập nhật user, đổi role, khóa/mở khóa, xóa mềm; thử tự khóa,
-  tự hạ quyền, xóa/hạ quyền Admin hoạt động cuối cùng; lặp thao tác bằng role
-  không được phép.
-- **Mong đợi:** CRUD hợp lệ thành công; dữ liệu trùng bị từ chối; backend chặn
-  thao tác nguy hiểm và mọi thao tác trái quyền.
+  tự hạ quyền, xóa/hạ quyền Admin hoạt động cuối cùng; tra cứu `/audit-logs`
+  (`GET /users/audit-logs`); lặp thao tác bằng role không được phép.
+- **Mong đợi:** CRUD hợp lệ thành công và ghi vết bất biến vào `user_audit_logs`
+  trong cùng transaction (không lưu mật khẩu/mã băm); dữ liệu trùng bị từ chối;
+  backend chặn thao tác nguy hiểm và mọi thao tác trái quyền.
 - **Mức/bằng chứng:** Unit `users.service.spec.ts`, `auth.service.spec.ts`;
-  chưa có E2E bao phủ đủ CRUD.
+  UI E2E `admin-users.spec.ts`, `audit-logs.spec.ts` (Staging `UI-R20-01..03` PASS 24/12).
 
 #### LMS-TC-04 — Tìm kiếm, lọc, phân trang và phạm vi danh sách user (P1)
 
@@ -398,18 +399,19 @@ hoặc kiểm thử UAT. Mã `LMS-TC-xx` trong tài liệu này độc lập v�
 - **Mức/bằng chứng:** file cấu hình/CI là evidence, không thay thế test triển khai;
   load, restore và production security review hiện là **gap**.
 
-#### LMS-TC-31 — AI Tutor RAG (P2 — Đã triển khai Backend/UI, chờ chốt UAT)
+#### LMS-TC-31 — AI Tutor RAG (P2 — Đã triển khai & verify Staging; ngoài 44 ca MVP)
 
-- **Truy vết:** FR-080–082, UC-15 (bổ sung PR #64–#66); liên quan D-11.
+- **Truy vết:** FR-080–082, UC-15 (PR #64–#66, #82, #84); AC-UC15-01; liên quan D-11.
 - **Vai trò/dữ liệu:** Employee có/không có enrollment; bài học mở/khóa; provider
   AI có/không cấu hình; nguồn RAG liên quan/không liên quan.
-- **Thực hiện:** nếu AI Tutor được xác nhận thuộc MVP, kiểm tra quyền nội dung,
-  trích dẫn nguồn, không bịa khi không có nguồn, giới hạn lượt hỏi và lỗi provider.
+- **Thực hiện:** kiểm tra `GET /ai/status`, quyền nội dung `NOT_ENROLLED`/`BR02_LOCK_CONSTRAINT`,
+  trích dẫn nguồn `[Nguồn X]`, xác minh lịch sử `citations`, giới hạn lượt hỏi
+  (15 câu/60s) và lỗi provider.
 - **Mong đợi:** nội dung chỉ lấy từ học liệu được phép; bài khóa/không ghi danh bị
-  chặn; câu trả lời dẫn nguồn phù hợp; lỗi provider trả lỗi rõ ràng.
-- **Mức/bằng chứng:** backend AI RAG có unit tests trong `ai.service.spec.ts`;
-  chưa có UI Frontend/AC end-to-end; không nghiệm thu trải nghiệm MVP khi chưa
-  chốt phạm vi.
+  chặn; câu trả lời dẫn nguồn phù hợp; lỗi provider trả `503` rõ ràng.
+- **Mức/bằng chứng:** Unit `ai.service.spec.ts`, Playwright UI E2E `ai-tutor.spec.ts`
+  và xác minh thực tế **PASS** trên Azure Staging với `GEMINI_API_KEY` thật (PR #100);
+  vẫn giữ ngoài 44 ca UAT chức năng MVP đợt này (`N/A`).
 
 #### LMS-TC-32 — UAT giao diện theo vai trò (P2)
 
@@ -427,7 +429,7 @@ hoặc kiểm thử UAT. Mã `LMS-TC-xx` trong tài liệu này độc lập v�
 |---|---|
 | FR-001 | LMS-TC-01 |
 | FR-002–003 | LMS-TC-02 |
-| FR-004 | LMS-TC-03 |
+| FR-004, FR-007 | LMS-TC-03 |
 | FR-005 | LMS-TC-04 |
 | FR-006 | LMS-TC-01–05, LMS-TC-27 |
 | FR-010–011 | LMS-TC-05 |
@@ -452,17 +454,18 @@ hoặc kiểm thử UAT. Mã `LMS-TC-xx` trong tài liệu này độc lập v�
 | FR-064 | LMS-TC-23 |
 | FR-070 | LMS-TC-24–25 |
 | FR-071 | LMS-TC-26 |
+| FR-080–082 | LMS-TC-31 |
 
-## 5. Kết quả chạy của đợt rà soát
+## 5. Kết quả chạy của đợt rà soát (cập nhật `26/12/2026` @ `e6a5897`, PR #100)
 
 | Nhóm | Lệnh/phạm vi | Kết quả |
 |---|---|---|
-| Backend unit | `cd backend && npm run test:unit -- --runInBand` | **Pass:** 17 suites, 202 tests (`develop` @ `3ffd00d`, sau PR #82). |
-| Backend typecheck/lint | `cd backend && npm run typecheck`; `npm run lint` | **Pass.** |
-| Frontend build/typecheck | `cd frontend && npm run build`; `npm run typecheck` | **Pass.** Đã xóa riêng route types sinh tự động cũ trong `.next/dev/types` (timestamp 19/11/2026), sau đó build tạo đủ 20 routes và typecheck thành công. |
-| Frontend lint | `cd frontend && npm run lint` | **Pass có cảnh báo:** 0 lỗi, 3 cảnh báo unused variables có sẵn. |
-| Playwright E2E | `cd e2e && npm run test:e2e -- --workers=1` | **19/19 kịch bản API E2E** (`e2e/tests/`, gồm `auth-session.spec.ts`) + **5 bộ UI E2E** (`e2e/ui-tests/`). TC05 không còn gọi đăng nhập sai trùng lặp; unit test vẫn kiểm tra sai mật khẩu. |
-| Playwright UI/UX Smoke | `cd e2e && npm run test:ui-smoke` | **Pass:** 5/5 (PR #78): 0 lỗi console/asset và 0px tràn ngang trên 16 routes (`1440×900` & `375×812`), xác minh bảo vệ Admin `/users`, màn `403` và banner `502` (`MT-044`). |
+| Backend unit | `cd backend && npm run test:unit -- --runInBand` | **Pass:** 17 suites, **229/229 tests** (`develop` @ `e6a5897`, sau PR #90–#97). |
+| Backend typecheck/lint | `cd backend && npm run typecheck`; `npm run lint` | **Pass** (`0 warnings, 0 errors`, `119` files, `nest build` & `prisma generate` PASS). |
+| Frontend build/typecheck | `cd frontend && npm run build`; `npm run typecheck` | **Pass** (đủ 20 routes gồm `/audit-logs`). |
+| Playwright API E2E | `cd e2e && npm run test:e2e -- --workers=1` | **19/19 kịch bản API E2E** (`e2e/tests/`, gồm `auth-session.spec.ts`). |
+| Playwright UI/UX Smoke | `cd e2e && npm run test:ui-smoke` | **Pass:** **19/19** trên Azure Staging (26/12, PR #100 — 5 file spec: `ui-ux-smoke`, `admin-users`, `audit-logs`, `ai-tutor`, `session`; `0` lỗi console/hydration, `0px` tràn ngang `1440×900` & `375×812`). |
+| Manual Functional UAT | 44 kịch bản (`MT-001`–`MT-044`) | **44/44 PASS** (đóng 8/8 lỗi PR #68/#71 tại [full-44-manual-test-results.md](./full-44-manual-test-results.md)). |
 
 Không đánh dấu yêu cầu đạt chỉ vì test đã tồn tại; chỉ ghi **Pass** khi test chạy
 thành công trên môi trường và dữ liệu được xác định.
