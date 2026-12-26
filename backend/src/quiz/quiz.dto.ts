@@ -38,9 +38,10 @@ export class SubmitQuizDto {
   @IsString()
   userId?: string;
 
-  @IsOptional()
+  @ApiProperty({ description: 'Mã phiên nhận từ POST /quizzes/:id/start' })
   @IsString()
-  attemptId?: string;
+  @IsNotEmpty()
+  attemptId!: string;
 
   @IsArray()
   @ValidateNested({ each: true })
