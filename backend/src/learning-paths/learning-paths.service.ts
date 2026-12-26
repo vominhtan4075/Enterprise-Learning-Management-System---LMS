@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../prisma.service.js';
 import { RedisService } from '../common/redis/redis.service.js';
-import { calculateProgressPercentage } from '../enrollments/enrollment.helpers.js';
+import { activePathEnrollment, calculateProgressPercentage } from '../enrollments/enrollment.helpers.js';
 import { AccessService } from '../progress/access.service.js';
 import { BusinessException } from '../common/exceptions/business.exception.js';
 import { ErrorCode } from '../common/constants/error-codes.js';
@@ -612,7 +612,7 @@ export class LearningPathsService {
 
     const [enrollments, pathCourses] = await Promise.all([
       this.prisma.pathEnrollment.findMany({
-        where: { pathId },
+        where: { pathId, ...activePathEnrollment },
         select: {
           id: true,
           userId: true,

@@ -4,7 +4,7 @@ import ExcelJS from 'exceljs';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { ReportsService } from './reports.service.js';
-import { ExportCompetencyMatrixDto, QueryReportsDto } from './dto/report.dto.js';
+import { ExportCompetencyMatrixDto, QueryReportsDto, TrainingReportDto } from './dto/report.dto.js';
 import { PrismaService } from '../prisma.service.js';
 import { RedisService } from '../common/redis/redis.service.js';
 import { CompetencyService } from '../competency/competency.service.js';
@@ -297,6 +297,35 @@ describe('WP11 – ReportsService (Dashboard, Competency Matrix, Completion, Qui
     expect(res.data.employees[0].userId).toBe('emp-1');
   });
 
+  it('giữ lịch sử hoàn thành nhưng chỉ tính hạn cho khóa và lộ trình còn hoạt động trong phạm vi Trainer', async () => {
+    await service.getCompletionReport(trainerUser, {});
+    await service.getDashboard(trainerUser, {});
+    const courseScope = expect.objectContaining({
+      OR: [{ assignedById: trainerUser.id }, { course: { createdById: trainerUser.id } }],
+      AND: { OR: [{ status: 'COMPLETED' }, { course: { deletedAt: null } }] },
+    });
+    const pathScope = expect.objectContaining({
+      assignedById: trainerUser.id,
+      AND: {
+        OR: [
+          { status: 'COMPLETED' },
+          { learningPath: {
+            archivedAt: null,
+            pathCourses: { some: { course: { deletedAt: null } } },
+          } },
+        ],
+      },
+    });
+    for (const nth of [1, 2]) {
+      expect(prismaMock.courseEnrollment.findMany).toHaveBeenNthCalledWith(
+        nth, expect.objectContaining({ where: courseScope }),
+      );
+      expect(prismaMock.pathEnrollment.findMany).toHaveBeenNthCalledWith(
+        nth, expect.objectContaining({ where: pathScope }),
+      );
+    }
+  });
+
   it('getCompletionReport & getQuizScoresReport: nên tổng hợp tỷ lệ hoàn thành theo phòng ban và điểm trung bình Quiz', async () => {
     const comp = await service.getCompletionReport(hrUser, {});
     expect(comp.summary.totalEnrollments).toBe(1);
@@ -343,6 +372,113 @@ describe('WP11 – ReportsService (Dashboard, Competency Matrix, Completion, Qui
     const mixedQuizReport = await service.getQuizScoresReport(hrUser, {});
     expect(mixedQuizReport.totalQuizzes).toBe(2);
     expect(mixedQuizReport.overallAvgScore).toBe(80);
+  });
+
+  it('lọc quý theo giờ Việt Nam, tách ngày giao, hoàn thành và quá hạn', async () => {
+    const item = {
+      user: { id: 'u', department: 'IT' },
+      createdAt: new Date('2024-03-31T16:59:59.999Z'),
+      completedAt: new Date('2024-03-31T17:00:00Z'),
+      deadline: new Date('2024-03-31T16:59:59.999Z'),
+      status: EnrollmentStatus.COMPLETED,
+      progressPercentage: 100,
+      course: { deletedAt: new Date('2024-04-15T00:00:00Z') },
+    };
+    prismaMock.courseEnrollment.findMany.mockResolvedValue([
+      item,
+      {
+        ...item,
+        status: EnrollmentStatus.OVERDUE,
+        completedAt: null,
+        progressPercentage: 30,
+        deadline: new Date('2024-05-01T00:00:00Z'),
+      },
+    ]);
+    const result = await service.getCompletionReport(hrUser, {
+      year: 2024,
+      quarter: 1,
+      courseId: 'c',
+    });
+    expect(prismaMock.pathEnrollment.findMany).not.toHaveBeenCalled();
+    expect(result.summary).toMatchObject({
+      totalEnrollments: 2,
+      totalCompleted: 1,
+      totalStopped: 1,
+      totalOverdue: 0,
+      overallCompletionRate: 50,
+    });
+    expect(result.quarters[0]).toMatchObject({
+      assigned: 2,
+      completed: 1,
+      completionsInPeriod: 0,
+      missedDeadlines: 1,
+    });
+    expect(result.quarters[1]).toMatchObject({
+      assigned: 0,
+      completionsInPeriod: 1,
+      missedDeadlines: 0,
+    });
+    const next = await service.getCompletionReport(hrUser, {
+      year: 2024,
+      quarter: 2,
+      courseId: 'c',
+    });
+    expect(next.summary.totalEnrollments).toBe(0);
+    expect(next.quarters).toEqual(result.quarters);
+  });
+
+  it('giữ điểm khóa đã xóa, tách hết giờ và dùng ngày nộp thay cho ngày bắt đầu', async () => {
+    const module = { course: { deletedAt: new Date() } };
+    const attempt = {
+      userId: 'u',
+      score: 90,
+      isPassed: true,
+      status: 'SUBMITTED',
+      createdAt: new Date('2024-03-31T16:50:00Z'),
+      submittedAt: new Date('2024-03-31T17:00:00Z'),
+    };
+    prismaMock.quiz.findMany.mockResolvedValue([
+      {
+        id: 'q1',
+        module,
+        quizAttempts: [
+          attempt,
+          { ...attempt, score: 0, isPassed: false, status: 'EXPIRED' },
+          { ...attempt, submittedAt: null, status: null },
+        ],
+      },
+      {
+        id: 'q2',
+        module,
+        quizAttempts: [
+          { ...attempt, score: 60, isPassed: false },
+          { ...attempt, score: 60, isPassed: false },
+        ],
+      },
+    ]);
+    const result = await service.getQuizScoresReport(trainerUser, { year: 2024, quarter: 2 });
+    expect(result).toMatchObject({ totalAttempts: 3, totalExpired: 1, overallAvgScore: 70 });
+    expect(result.quizzes[0]).toMatchObject({ courseDeleted: true, avgScore: 90, passRate: 100 });
+    expect(result.quarters[0].submitted).toBe(1);
+    expect(result.quarters[1]).toMatchObject({ submitted: 3, expired: 1, passed: 1 });
+    const args = prismaMock.quiz.findMany.mock.calls[0][0];
+    expect(args.where.module.course.createdById).toBe(trainerUser.id);
+    expect(args.include.quizAttempts.where.AND[0]).toEqual({
+      OR: [{ OR: [{ status: 'SUBMITTED' }, { status: null }] }, { status: 'EXPIRED' }],
+    });
+    expect(args.include.quizAttempts.where.AND[1].OR[0].submittedAt).toEqual({
+      gte: new Date('2023-12-31T17:00:00Z'),
+      lt: new Date('2024-12-31T17:00:00Z'),
+    });
+  });
+
+  it('từ chối quý thiếu năm hoặc ngoài khoảng 1–4', async () => {
+    await expect(service.getCompletionReport(hrUser, { quarter: 1 })).rejects.toThrow(
+      BusinessException,
+    );
+    const dto = plainToInstance(TrainingReportDto, { year: '2026', quarter: '5' });
+    expect(dto.year).toBe(2026);
+    expect(await validate(dto)).toHaveLength(1);
   });
 
   async function exportWorkbook(actor: AuthenticatedUser, query: ExportCompetencyMatrixDto) {

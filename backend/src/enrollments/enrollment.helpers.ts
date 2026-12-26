@@ -2,6 +2,28 @@ import { HttpStatus } from '@nestjs/common';
 import { BusinessException } from '../common/exceptions/business.exception.js';
 import { ErrorCode } from '../common/constants/error-codes.js';
 import { EnrollmentStatus } from '../generated/prisma/enums.js';
+import type { Prisma } from '../generated/prisma/client.js';
+
+// A removed course cannot generate work. A path still can if another course remains.
+export const activeCourseEnrollment = {
+  course: { deletedAt: null },
+} satisfies Prisma.CourseEnrollmentWhereInput;
+
+export const activePathEnrollment = {
+  learningPath: {
+    archivedAt: null,
+    pathCourses: { some: activeCourseEnrollment },
+  },
+} satisfies Prisma.PathEnrollmentWhereInput;
+
+// Keep completed history in reports. AND avoids overriding the trainer's OR scope.
+export const reportableCourseEnrollment = {
+  AND: { OR: [{ status: EnrollmentStatus.COMPLETED }, activeCourseEnrollment] },
+} satisfies Prisma.CourseEnrollmentWhereInput;
+
+export const reportablePathEnrollment = {
+  AND: { OR: [{ status: EnrollmentStatus.COMPLETED }, activePathEnrollment] },
+} satisfies Prisma.PathEnrollmentWhereInput;
 
 /**
  * Tính trạng thái hiệu lực thực tế của Enrollment tại thời điểm đọc (WP7 mục 3.6 & 715):

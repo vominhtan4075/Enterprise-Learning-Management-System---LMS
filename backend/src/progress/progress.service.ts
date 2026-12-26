@@ -4,7 +4,7 @@ import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma.service.js';
 import { RedisService } from '../common/redis/redis.service.js';
 import { EnrollmentsService } from '../enrollments/enrollments.service.js';
-import { computeEffectiveStatus } from '../enrollments/enrollment.helpers.js';
+import { activePathEnrollment, computeEffectiveStatus } from '../enrollments/enrollment.helpers.js';
 import { BusinessException } from '../common/exceptions/business.exception.js';
 import { ErrorCode } from '../common/constants/error-codes.js';
 import {
@@ -45,7 +45,7 @@ export class ProgressService {
     const [pathEnrollments, courseEnrollments, completedLessons, passedQuizzes] =
       await Promise.all([
         this.prisma.pathEnrollment.findMany({
-          where: { userId: actor.id, learningPath: { archivedAt: null } },
+          where: { userId: actor.id, ...activePathEnrollment },
           orderBy: { createdAt: 'asc' },
           include: {
             learningPath: {
