@@ -1,3 +1,4 @@
+import { accountAudit } from '../common/utils/audit.util.js';
 import { COMPETENCY_CACHE_PREFIX } from '../competency/competency.constants.js';
 import { requiredLessons } from '../progress/unlock-engine.js';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
@@ -457,9 +458,7 @@ export class EnrollmentsService {
     newDeadline?: Date,
   ): Prisma.UserAuditLogCreateManyInput {
     return {
-      actorId: actor.id, actorName: actor.fullName, actorEmail: actor.email, action,
-      targetId: user.id, targetName: user.fullName, targetEmail: user.email,
-      employeeCode: user.employeeCode,
+      ...accountAudit(actor, user), action,
       previousValue: action === 'ENROLL' ? null : row.deadline.toISOString(),
       newValue: action === 'UNENROLL' ? null : (newDeadline ?? row.deadline).toISOString(),
       enrollment: {

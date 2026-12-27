@@ -1,3 +1,4 @@
+import { accountAudit, withAudit } from '../common/utils/audit.util.js';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma.service.js';
@@ -75,11 +76,21 @@ export class UsersService {
     return rows.map(({ id, name, _count }) => ({ id, name, userCount: _count.users }));
   }
 
-  async saveDepartment(name: string, id?: string) {
+  async saveDepartment(name: string, actor: AuthenticatedUser, id?: string) {
     try {
-      if (!id) return await this.prisma.department.create({ data: { name } });
-      // The FK cascades the rename to all accounts in the same transaction.
-      const saved = await this.prisma.department.update({ where: { id }, data: { name } });
+      const saved = await withAudit(this.prisma, actor, async (tx, log) => {
+        if (!id) {
+          const created = await tx.department.create({ data: { name } });
+          await log('DEPARTMENT_CREATE', created);
+          return created;
+        }
+        const before = await tx.department.findUniqueOrThrow({ where: { id } });
+        if (before.name === name) return before;
+        // The FK cascades the rename to all accounts in the same transaction.
+        const updated = await tx.department.update({ where: { id, name: before.name }, data: { name } });
+        await log('DEPARTMENT_RENAME', updated, { previousValue: before.name, newValue: name });
+        return updated;
+      });
       await this.invalidateUserAndReportCaches();
       return saved;
     } catch (err) {
@@ -137,8 +148,8 @@ export class UsersService {
     return result;
   }
 
-  async deleteDepartment(id: string) {
-    const removed = await this.prisma.$transaction(async (tx) => {
+  async deleteDepartment(id: string, actor: AuthenticatedUser) {
+    const removed = await withAudit(this.prisma, actor, async (tx, log) => {
       const { name } = await tx.department.findUniqueOrThrow({ where: { id } });
       const count = await tx.user.count({ where: { department: name, deletedAt: null } });
       if (count) {
@@ -154,7 +165,9 @@ export class UsersService {
         where: { department: name, deletedAt: { not: null } },
         data: { department: null },
       });
-      return tx.department.delete({ where: { id } });
+      const deleted = await tx.department.delete({ where: { id } });
+      await log('DEPARTMENT_DELETE', deleted);
+      return deleted;
     });
     await this.invalidateUserAndReportCaches();
     return removed;
@@ -194,6 +207,8 @@ export class UsersService {
         { targetName: match },
         { targetEmail: match },
         { employeeCode: match },
+        { previousValue: match },
+        { newValue: match },
         { actorId: keyword },
         { targetId: keyword },
         { enrollment: { path: ['code'], string_contains: keyword, mode: 'insensitive' } },
@@ -228,16 +243,7 @@ export class UsersService {
     target: Pick<Account, 'id' | 'fullName' | 'email' | 'employeeCode'>,
     change: AuditChange,
   ) {
-    return {
-      actorId: actor.id,
-      actorName: actor.fullName,
-      actorEmail: actor.email,
-      targetId: target.id,
-      targetName: target.fullName,
-      targetEmail: target.email,
-      employeeCode: target.employeeCode,
-      ...change,
-    };
+    return { ...accountAudit(actor, target), ...change };
   }
 
   private async auditedWrite(

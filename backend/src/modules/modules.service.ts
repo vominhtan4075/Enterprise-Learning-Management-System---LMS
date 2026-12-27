@@ -1,3 +1,4 @@
+import { withAudit } from '../common/utils/audit.util.js';
 import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma.service.js';
@@ -168,9 +169,9 @@ export class ModulesService {
       }
     }
 
-    const removed = await this.prisma.$transaction(async (tx) => {
+    const removed = await withAudit(this.prisma, actor, async (tx, log) => {
       const softDeleted = await tx.module.update({
-        where: { id },
+        where: { id, deletedAt: null },
         data: { deletedAt: new Date() },
       });
 
@@ -188,6 +189,7 @@ export class ModulesService {
         });
       }
 
+      await log('MODULE_DELETE', { ...softDeleted, code: existing.course.code });
       return softDeleted;
     });
 
@@ -313,7 +315,7 @@ export class ModulesService {
       where: { id, deletedAt: null, course: { deletedAt: null } },
       include: {
         course: {
-          select: { id: true, createdById: true },
+          select: { id: true, code: true, createdById: true },
         },
       },
     });
