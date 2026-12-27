@@ -67,7 +67,7 @@ jobs:
           NEXT_PUBLIC_API_URL: "http://localhost:3000/api/v1"
         run: |
           npm install --include=dev --no-audit --no-fund
-          npm run lint || true
+          npm run lint
           npm run build
 
       # 2. Cài đặt dependencies Backend
@@ -116,11 +116,31 @@ jobs:
           npx playwright install --with-deps chromium
           BACKEND_URL=http://localhost:3000 npm run test:e2e
 
-      # 9. Upload báo cáo Playwright E2E lên GitHub Actions Artifacts
+      # 9. Chạy bộ Playwright UI Smoke (24 kịch bản giao diện & hồi quy UI/UX)
+      - name: Run Playwright UI Smoke Tests
+        env:
+          NODE_ENV: "development"
+          BACKEND_URL: "http://localhost:3000"
+          FRONTEND_URL: "http://localhost:3001"
+        run: |
+          cd e2e
+          npm run test:ui-smoke
+
+      # 10. Upload báo cáo Playwright E2E & UI Smoke lên GitHub Actions Artifacts
       - name: Upload Playwright E2E Report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-e2e-report
           path: e2e/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload Playwright UI Smoke Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-ui-smoke-report
+          path: e2e/playwright-ui-report/
+          if-no-files-found: ignore
           retention-days: 7
