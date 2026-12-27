@@ -1,5 +1,6 @@
 'use client';
 
+import { STAFF_TITLES } from '@/lib/rbac';
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -372,7 +373,7 @@ export default function LearningPathDetailPage() {
           href="/learning-paths"
           className="inline-flex items-center gap-1 font-medium hover:text-[var(--accent)]"
         >
-          <ArrowLeft className="size-3.5" /> Lộ trình đào tạo
+          <ArrowLeft className="size-3.5" /> {STAFF_TITLES.paths}
         </Link>
         <span>·</span>
         <span>
@@ -582,8 +583,8 @@ export default function LearningPathDetailPage() {
                   }
                 >
                   {validation.valid
-                    ? 'Đủ điều kiện giao bài'
-                    : 'Chưa đủ điều kiện giao bài'}
+                    ? 'Đủ điều kiện ghi danh'
+                    : 'Chưa đủ điều kiện ghi danh'}
                 </span>
               </div>
 

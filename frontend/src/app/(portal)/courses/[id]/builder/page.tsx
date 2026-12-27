@@ -1,5 +1,6 @@
 'use client';
 
+import { STAFF_TITLES } from '@/lib/rbac';
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -177,7 +178,7 @@ export default function CourseBuilderStudioPage() {
         .catch((err) => {
           if (!active) return;
           showError(
-            'Không thể tải dữ liệu Studio khóa học',
+            'Không thể tải nội dung khóa học',
             err instanceof ApiError ? err.message : undefined,
           );
         })
@@ -626,7 +627,7 @@ export default function CourseBuilderStudioPage() {
               href={`/courses/${course.id}`}
               className="inline-flex h-10 items-center gap-1.5 rounded border border-[var(--border-default)] bg-white px-2 text-xs font-medium hover:bg-[var(--bg-subtle)] md:h-7"
             >
-              <Eye className="size-3.5" /> Xem phòng học
+              <Eye className="size-3.5" /> Xem khóa học
             </Link>
             <Button
               size="sm"
@@ -645,7 +646,7 @@ export default function CourseBuilderStudioPage() {
           className="inline-flex items-center gap-1 font-medium hover:text-[var(--accent)]"
         >
           <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
-          Kho khóa học
+          {STAFF_TITLES.courses}
         </Link>
         <span>·</span>
         <span className="font-mono text-[11px] text-[var(--text-muted)]">
@@ -723,7 +724,7 @@ export default function CourseBuilderStudioPage() {
                 }}
                 className="text-[11px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
               >
-                {allOutlineExpanded ? 'Thu gọn cây' : 'Mở toàn bộ cây'}
+                {allOutlineExpanded ? 'Thu gọn tất cả' : 'Mở rộng tất cả'}
               </button>
             )}
           </div>
@@ -1314,7 +1315,7 @@ export default function CourseBuilderStudioPage() {
                               disabled={readingMarkdown || uploadingPdf}
                               onClick={() => void submitLesson(true)}
                             >
-                              Lưu & Thêm bài tiếp
+                              Lưu và thêm bài tiếp
                             </Button>
                           )}
                           <Button
@@ -1323,7 +1324,7 @@ export default function CourseBuilderStudioPage() {
                             loading={savingLesson}
                             disabled={readingMarkdown || uploadingPdf}
                           >
-                            {editingLesson ? 'Lưu cập nhật' : 'Lưu bài giảng'}
+                            {editingLesson ? 'Lưu thay đổi' : 'Lưu bài giảng'}
                           </Button>
                         </div>
                       </form>

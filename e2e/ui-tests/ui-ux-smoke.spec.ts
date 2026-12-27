@@ -325,7 +325,7 @@ test('HR chỉ đồng bộ nhân sự và gỡ khóa học sau khi xác nhận 
     await expect(page.getByText('Marketing 1')).toBeVisible();
     await button('Xóa bộ lọc').click();
     await expect(page.getByText('QA 1')).toBeVisible();
-    await button('Nguồn nhân sự HRM').click();
+    await button('Nhân sự từ HRM').click();
     await expect(department).toHaveValue('Kỹ thuật');
 
     await page.goto('/learning-paths/p1');
@@ -458,12 +458,12 @@ test('Ghi danh theo chương trình giữ đúng đối tượng khi thêm học
       await expect(button('Xem học viên của ' + title)).toHaveText('0');
       await button(title).click();
       await expect(page.getByText(/Chưa có học viên/)).toBeVisible();
-      await button('Thêm học viên').click();
+      await button('Ghi danh học viên').click();
       await expect(
         page.locator('form').getByText(title, { exact: true }),
       ).toBeVisible();
       await page.locator('form').getByRole('checkbox').check();
-      await button('Xác nhận giao bài (1 học viên)').click();
+      await button('Xác nhận ghi danh (1 học viên)').click();
       await expect(
         page.getByRole('table', { name: 'Học viên của ' + title }),
       ).toContainText('Lê An');
@@ -798,8 +798,11 @@ for (const role of ['ADMIN', 'HR', 'TRAINER'] as const) {
       const header = shell.locator('header').first();
       const sidebar = shell.locator('aside:visible');
       await expect(header.getByRole('heading', { level: 1 })).toContainText(
-        'Xin chào',
+        'Tổng quan đào tạo',
       );
+      await expect(header.locator('a[href="/courses"]')).toHaveCount(0);
+      await expect(header.getByRole('combobox', { name: 'Năm' })).toBeVisible();
+      await expect(header.getByRole('combobox', { name: 'Quý' })).toBeVisible();
       await expect(header).toHaveCSS('height', '48px');
       await page.mouse.move(600, 300);
       await expect(sidebar).toHaveCSS('width', '56px');
@@ -838,23 +841,34 @@ for (const role of ['ADMIN', 'HR', 'TRAINER'] as const) {
         if (!allowed)
           await expect(shell.locator('main ' + link)).toHaveCount(0);
       }
+      const desktop = page.viewportSize()!;
+      await page.setViewportSize({ width: 375, height: 812 });
+      await expect
+        .poll(() =>
+          header.locator('h1').evaluate((el) => el.scrollWidth <= el.clientWidth),
+        )
+        .toBe(true);
+      await page.setViewportSize(desktop);
       // Expand first so the local Next.js indicator cannot cover the account button.
       await sidebar.hover();
       await expect(sidebar).toHaveCSS('width', '212px');
+      for (const name of ['Tổng quan đào tạo', 'Quản lý khóa học', 'Quản lý lộ trình', 'Quản lý ghi danh']) {
+        await expect(sidebar.getByRole('link', { name, exact: true })).toBeVisible();
+      }
       await sidebar.getByRole('button', { name: /Tài khoản của/ }).click();
       await expect(
         page.getByRole('link', { name: 'Hồ sơ cá nhân' }),
       ).toBeVisible();
       await page.keyboard.press('Escape');
       await sidebar.locator('a[href="/courses"]').click();
-      await expect(header.getByRole('heading')).toContainText(/khóa học/i);
+      await expect(header.getByRole('heading')).toHaveText('Quản lý khóa học');
       await expect(
-        page.getByRole('button', { name: 'Tạo khóa học mới' }),
+        page.getByRole('button', { name: 'Tạo khóa học' }),
       ).toHaveCount(role === 'HR' ? 0 : 1);
       await sidebar.locator('a[href="/learning-paths"]').click();
-      await expect(header.getByRole('heading')).toHaveText('Lộ trình đào tạo');
+      await expect(header.getByRole('heading')).toHaveText('Quản lý lộ trình');
       await expect(
-        page.getByRole('button', { name: 'Tạo lộ trình mới' }),
+        page.getByRole('button', { name: 'Tạo lộ trình' }),
       ).toHaveCount(role === 'TRAINER' ? 0 : 1);
       await page.setViewportSize({ width: 375, height: 812 });
       // The floating Next.js dev indicator can cover the button's center on localhost.
@@ -867,7 +881,7 @@ for (const role of ['ADMIN', 'HR', 'TRAINER'] as const) {
         page.getByRole('button', { name: /Xuất Excel/ }),
       ).toBeVisible();
       await expect(
-        page.getByRole('button', { name: 'Đồng bộ điểm' }),
+        page.getByRole('button', { name: 'Tính lại điểm' }),
       ).toHaveCount(role === 'TRAINER' ? 0 : 1);
       const matrix = page.getByRole('table', { name: 'Ma trận năng lực' });
       const numbers = matrix.locator('td[data-column="stt"]');

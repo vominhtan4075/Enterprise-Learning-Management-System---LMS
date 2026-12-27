@@ -110,7 +110,7 @@ test('Admin quản lý phòng ban, chọn khi sửa hồ sơ và lọc nhân vi�
   await page.getByLabel('Xóa bộ lọc', { exact: true }).click();
   await button('Sửa hồ sơ Nhân viên 0').click();
   await page.locator('#user-department').selectOption('Dữ liệu');
-  await button('Lưu cập nhật').click();
+  await button('Lưu thay đổi').click();
   await expect(page.locator('tbody tr').first()).toContainText('Dữ liệu');
   expect(writes).toEqual([
     'POST users/departments', 'PATCH users/departments/new',

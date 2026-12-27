@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, ArrowRight } from 'lucide-react';
 import type { RosterCounts } from '@/types/api.types';
-import { getNavItemsForRole } from '@/lib/rbac';
+import { getNavItemsForRole, STAFF_TITLES } from '@/lib/rbac';
 import { useAuth } from '@/context/auth-context';
 import { ROLE_LABELS } from '@/lib/formatters';
 import { reportsService } from '@/services/reports.service';
@@ -574,10 +574,7 @@ export function StaffDashboardView() {
 
   if (!user || user.role === 'EMPLOYEE') return null;
   const { role } = user;
-  const isTrainer = role === 'TRAINER';
 
-  const shortName =
-    user.fullName.trim().split(/\s+/).slice(-2).join(' ') || 'bạn';
   const nav = getNavItemsForRole(role);
   const shortcuts = shortcutsByRole[role].flatMap((href) => {
     const item = nav.find((entry) => entry.href === href);
@@ -587,8 +584,19 @@ export function StaffDashboardView() {
   return (
     <div className="space-y-3">
       <PageHeader
-        title={`Xin chào, ${shortName}`}
-        badge={<Badge tone="accent">{ROLE_LABELS[role]}</Badge>}
+        title={STAFF_TITLES.dashboard}
+        badge={
+          <Badge tone="accent" className="max-[360px]:hidden">
+            {role === 'HR' ? (
+              <>
+                <span className="sm:hidden">HR</span>
+                <span className="hidden sm:inline">{ROLE_LABELS[role]}</span>
+              </>
+            ) : (
+              ROLE_LABELS[role]
+            )}
+          </Badge>
+        }
         secondaryAction={
           <div className="flex flex-wrap items-center gap-2 text-sm sm:justify-end">
             <select
@@ -627,16 +635,6 @@ export function StaffDashboardView() {
               ))}
             </select>
           </div>
-        }
-        action={
-          isTrainer && (
-            <Link
-              href="/courses"
-              className="inline-flex h-10 items-center gap-2 rounded bg-[var(--accent)] px-3 text-sm font-semibold text-white hover:bg-[var(--accent-hover)] md:h-8 md:text-[13px]"
-            >
-              Mở kho khóa học
-            </Link>
-          )
         }
       />
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { STAFF_TITLES } from '@/lib/rbac';
 import React, { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
@@ -199,9 +200,9 @@ export default function DetailedReportsPage() {
   const metrics =
     tab === 'COMPLETION'
       ? [
-          'Giao trong quý',
-          'Đã xong trong nhóm được giao',
-          'Tỷ lệ hoàn tất của nhóm',
+          'Ghi danh trong quý',
+          'Đã hoàn thành trong nhóm ghi danh',
+          'Tỷ lệ hoàn thành của nhóm',
           'Hoàn thành trong quý',
           'Trễ hạn trong quý',
         ]
@@ -209,7 +210,7 @@ export default function DetailedReportsPage() {
 
   return (
     <div className="staff-directory">
-      <PageHeader title="Báo cáo đào tạo" />
+      <PageHeader title={STAFF_TITLES.reports} />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <TableTabs
@@ -220,7 +221,7 @@ export default function DetailedReportsPage() {
           }}
           items={[
             { key: 'COMPLETION', label: 'Tiến độ hoàn thành' },
-            { key: 'QUIZ_SCORES', label: 'Kết quả đề kiểm tra' },
+            { key: 'QUIZ_SCORES', label: 'Kết quả kiểm tra' },
           ]}
         />
         <div className="flex items-center gap-2 text-[13px]">
@@ -384,14 +385,14 @@ export default function DetailedReportsPage() {
           </div>
           <p className="mt-2">
             {tab === 'COMPLETION'
-              ? 'Tỷ lệ tính theo ngày giao và kết quả đến hiện tại. Hai dòng cuối tính theo ngày hoàn thành và hạn chót, kể cả bài giao từ quý trước. Lượt đã dừng trước hạn không tính trễ.'
+              ? 'Tỷ lệ tính theo ngày ghi danh và kết quả đến hiện tại. Hai dòng cuối tính theo ngày hoàn thành và hạn chót, kể cả lượt ghi danh từ quý trước. Lượt đã dừng trước hạn không tính trễ.'
               : 'Theo ngày nộp bài (giờ Việt Nam). Lượt hết giờ được thống kê riêng, không tính vào điểm và tỷ lệ đạt.'}
           </p>
         </details>
       )}
       {year && tab === 'COMPLETION' && (
         <p className="text-xs text-[var(--text-secondary)]">
-          Kết quả đến nay của nhóm được giao trong{' '}
+          Kết quả đến nay của nhóm ghi danh trong{' '}
           {quarter ? quarterNames[Number(quarter) - 1] + ' năm ' : 'năm '}
           {year}, gồm cả lượt đã dừng.
         </p>
@@ -425,7 +426,7 @@ export default function DetailedReportsPage() {
               )}
             </span>
             <span>
-              Tỷ lệ hoàn tất
+              Tỷ lệ hoàn thành
               {loading || !completion?.summary ? (
                 <Skeleton className="h-7 w-20" />
               ) : (
@@ -639,7 +640,7 @@ export default function DetailedReportsPage() {
           </div>
           <DataTable
             key={JSON.stringify([year, quarter, courseId, keyword])}
-            label="Kết quả đề kiểm tra"
+            label="Kết quả kiểm tra"
             tableClassName="md:min-w-[990px]"
             loading={loading}
             data={filteredQuizzes}

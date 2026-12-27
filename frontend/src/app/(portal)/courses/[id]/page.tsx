@@ -1,5 +1,6 @@
 'use client';
 
+import { STAFF_TITLES } from '@/lib/rbac';
 import React, {
   Suspense,
   useCallback,
@@ -223,7 +224,7 @@ function ClassroomInner() {
   const currentPath = coursePath?.courseId === params.id ? coursePath : null;
   const resolvedPathId = requestedPathId || currentPath?.pathId;
   const catalogHref = isEmployee ? '/my-learning' : '/courses';
-  const catalogLabel = isEmployee ? 'Khóa học của tôi' : 'Kho khóa học';
+  const catalogLabel = isEmployee ? 'Khóa học của tôi' : STAFF_TITLES.courses;
   const backHref = resolvedPathId
     ? `/learning-paths/${resolvedPathId}`
     : catalogHref;
@@ -570,7 +571,7 @@ function ClassroomInner() {
               className="w-full justify-center"
               leftIcon={<Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />}
             >
-              Mở Studio biên soạn
+              Biên soạn khóa học
             </Button>
           </Link>
         )}

@@ -1,5 +1,6 @@
 'use client';
 
+import { STAFF_TITLES } from '@/lib/rbac';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -290,7 +291,7 @@ function ProgramDirectory({
             {(p.published !== false || user?.role === 'ADMIN') && (
               <button type="button" onClick={() => onAssign(p)}>
                 <UserPlus className="size-4" />
-                Thêm học viên
+                Ghi danh học viên
               </button>
             )}
           </RowMenu>
@@ -396,7 +397,7 @@ type AssignmentPeriod = { from: string; to: string };
 type ExtensionTarget = Program | EnrollmentItem | 'LEARNERS';
 
 function periodLabel(period: AssignmentPeriod) {
-  return `Giao từ ${formatLearningDeadline(period.from)} đến ${formatLearningDeadline(period.to)}`;
+  return `Ghi danh từ ${formatLearningDeadline(period.from)} đến ${formatLearningDeadline(period.to)}`;
 }
 
 function ExtensionDialog({
@@ -1239,7 +1240,7 @@ function EnrollmentDirectory({
       } catch {
         if (active) {
           setWizardOpen(false);
-          showError('Không thể tải dữ liệu giao bài. Vui lòng thử lại.');
+          showError('Không thể tải dữ liệu ghi danh. Vui lòng thử lại.');
         }
       } finally {
         if (active) setLoadingEmployees(false);
@@ -1299,7 +1300,7 @@ function EnrollmentDirectory({
             });
 
       success(
-        `Đã giao bài thành công cho ${res.createdCount} học viên`,
+        `Đã ghi danh cho ${res.createdCount} học viên`,
         res.skippedCount > 0
           ? `Đã bỏ qua ${res.skippedCount} nhân sự do đã được ghi danh trước đó.`
           : undefined,
@@ -1308,7 +1309,7 @@ function EnrollmentDirectory({
       refresh();
     } catch (err) {
       showError(
-        'Giao bài thất bại',
+        'Ghi danh thất bại',
         err instanceof ApiError ? err.message : undefined,
       );
     } finally {
@@ -1321,7 +1322,7 @@ function EnrollmentDirectory({
     setDeleting(true);
     try {
       await enrollmentsService.remove(deletingEnrollment.id);
-      success('Đã hủy bản ghi giao bài.');
+      success('Đã hủy ghi danh.');
       setDeletingEnrollment(null);
       refresh();
     } catch (err) {
@@ -1357,7 +1358,7 @@ function EnrollmentDirectory({
     program
       ? {
           key: 'assignedAt',
-          header: 'Ngày giao',
+          header: 'Ngày ghi danh',
           className: 'md:w-[112px]',
           render: (r) => formatDate(r.assignedAt),
         }
@@ -1492,13 +1493,13 @@ function EnrollmentDirectory({
 
   const confirmButtonLabel =
     recipientMode === 'USERS' && selectedUsers.length > 0
-      ? `Xác nhận giao bài (${selectedUsers.length} học viên)`
-      : 'Xác nhận giao bài';
+      ? `Xác nhận ghi danh (${selectedUsers.length} học viên)`
+      : 'Xác nhận ghi danh';
 
   return (
     <div className="staff-directory">
       <PageHeader
-        title="Giao bài & Ghi danh"
+        title={STAFF_TITLES.enrollments}
         action={
           <div className="flex flex-wrap gap-2">
             {showRoster && (
@@ -1528,11 +1529,7 @@ function EnrollmentDirectory({
                     )
                   }
                 >
-                  {program
-                    ? 'Thêm học viên'
-                    : view === 'PATH'
-                      ? 'Giao lộ trình'
-                      : 'Giao bài đào tạo'}
+                  Ghi danh học viên
                 </Button>
               )}
           </div>
@@ -1596,7 +1593,7 @@ function EnrollmentDirectory({
                 setPeriod(null);
                 setPage(1);
               }}
-              aria-label={periodLabel(period) + ' · Bỏ lọc ngày giao'}
+              aria-label={periodLabel(period) + ' · Bỏ lọc ngày ghi danh'}
             >
               {periodLabel(period)} ×
             </button>
@@ -1700,7 +1697,7 @@ function EnrollmentDirectory({
               emptyTitle={
                 program && !statusFilter && !deptFilter && !localKeyword
                   ? program.mode === 'COURSE'
-                    ? 'Chưa có học viên được giao trực tiếp'
+                    ? 'Chưa có học viên ghi danh trực tiếp'
                     : 'Chưa có học viên trong lộ trình'
                   : 'Không có bản ghi ghi danh phù hợp'
               }
@@ -1713,7 +1710,7 @@ function EnrollmentDirectory({
       <Modal
         open={wizardOpen}
         onClose={() => setWizardOpen(false)}
-        title="Phân công chương trình đào tạo"
+        title="Ghi danh học viên"
         maxWidth="max-w-2xl"
         footer={
           <>
@@ -1746,7 +1743,7 @@ function EnrollmentDirectory({
                     : 'text-[var(--text-secondary)]'
                 }`}
               >
-                Giao Khóa học lẻ
+                Khóa học lẻ
               </button>
               <button
                 type="button"
@@ -1757,7 +1754,7 @@ function EnrollmentDirectory({
                     : 'text-[var(--text-secondary)]'
                 }`}
               >
-                Giao Lộ trình
+                Lộ trình
               </button>
             </div>
           )}
@@ -1776,7 +1773,7 @@ function EnrollmentDirectory({
                 </div>
               ) : assignMode === 'COURSE' ? (
                 <Select
-                  label="Chương trình cần giao *"
+                  label="Khóa học *"
                   value={selectedCourseId}
                   onChange={(e) => setSelectedCourseId(e.target.value)}
                   options={courses.map((c) => ({
@@ -1786,7 +1783,7 @@ function EnrollmentDirectory({
                 />
               ) : (
                 <Select
-                  label="Lộ trình đào tạo cần giao *"
+                  label="Lộ trình *"
                   value={selectedPathId}
                   onChange={(e) => setSelectedPathId(e.target.value)}
                   options={paths.map((p) => ({
@@ -2125,7 +2122,7 @@ function EnrollmentDirectory({
         onConfirm={handleDeleteEnrollment}
         loading={deleting}
         title="Hủy ghi danh chương trình này?"
-        description="Bản ghi giao bài sẽ bị gỡ bỏ, nhưng lịch sử bài học và kết quả Quiz trước đó vẫn được bảo toàn."
+        description="Hệ thống sẽ hủy ghi danh và giữ lại lịch sử học tập cùng kết quả kiểm tra."
         confirmLabel="Hủy ghi danh"
       />
     </div>

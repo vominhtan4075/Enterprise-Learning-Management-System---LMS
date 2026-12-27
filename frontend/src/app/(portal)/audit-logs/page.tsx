@@ -1,28 +1,20 @@
 'use client';
 
+import { STAFF_TITLES } from '@/lib/rbac';
 import { useEffect, useState } from 'react';
 import { ArrowRight, RefreshCw } from 'lucide-react';
 import { Badge, Button, PageHeader } from '@/components/ui/primitives';
-import { ROLE_LABELS } from '@/lib/formatters';
+import { POSITION_LABELS, QUIZ_TYPE_LABELS, ROLE_LABELS } from '@/lib/formatters';
 import {
   getAuditLogs,
-  type AuditAction,
+  auditActions,
   type AuditEntry,
   type AuditQuery,
 } from '@/services/audit-logs.service';
 import type { PaginatedResponse } from '@/types/api.types';
 
-const actions = {
-  ENROLL: ['Ghi danh', 'success'],
-  DEADLINE_CHANGE: ['Đổi hạn học', 'info'],
-  UNENROLL: ['Hủy ghi danh', 'warning'],
-  CREATE: ['Tạo tài khoản', 'success'],
-  PROFILE_UPDATE: ['Cập nhật hồ sơ', 'neutral'],
-  ROLE_CHANGE: ['Đổi vai trò', 'info'],
-  LOCK: ['Khóa tài khoản', 'warning'],
-  UNLOCK: ['Mở khóa', 'success'],
-  DELETE: ['Xóa tài khoản', 'danger'],
-} as const satisfies Record<AuditAction, readonly [string, string]>;
+const actionOptions = Object.entries(auditActions);
+const groups = [...new Set(actionOptions.map(([, option]) => option[2]))];
 
 const labels: Record<string, string> = {
   ...ROLE_LABELS,
@@ -35,6 +27,26 @@ const labels: Record<string, string> = {
   department: 'Phòng ban',
   jobTitle: 'Chức danh',
   password: 'Đặt lại mật khẩu',
+  targetPosition: 'Cấp bậc',
+  estimatedDays: 'Thời hạn',
+  isMandatory: 'Yêu cầu học',
+  passingScore: 'Điểm đạt',
+  maxAttempts: 'Số lượt thi',
+  timeLimitMin: 'Thời gian làm bài',
+  quizType: 'Loại đề',
+  contentType: 'Loại học liệu',
+  contentText: 'Nội dung',
+  contentUrl: 'Liên kết',
+  fileId: 'Tệp đính kèm',
+  isRequired: 'Yêu cầu hoàn thành',
+  questionText: 'Nội dung câu hỏi',
+  options: 'Các lựa chọn',
+  correctAnswer: 'Đáp án đúng',
+  relatedLessonId: 'Bài học liên quan',
+  skillName: 'Kỹ năng',
+  explanation: 'Giải thích',
+  conceptTag: 'Chủ đề',
+  isActive: 'Trạng thái',
 };
 
 const initial: AuditQuery = {
@@ -60,7 +72,7 @@ const time = new Intl.DateTimeFormat('vi-VN', {
 });
 
 function Change({ entry }: { entry: AuditEntry }) {
-  const [name, tone] = actions[entry.action];
+  const [name, tone] = auditActions[entry.action] ?? [entry.action, 'neutral'];
   const before = entry.previousValue;
   const after = entry.newValue;
   if (entry.enrollment) {
@@ -74,6 +86,41 @@ function Change({ entry }: { entry: AuditEntry }) {
           .map(value => date.format(new Date(value!))).join(' → ')}</p>
         {entry.action === 'UNENROLL' && <p>{status[item.status]} · {item.progressPercentage}%
           {item.completedAt && ' · ' + date.format(new Date(item.completedAt))}</p>}
+      </div>
+    );
+  }
+  if (entry.targetEmail === null) {
+    const settings = entry.action === 'QUIZ_SETTINGS_CHANGE' || entry.action === 'PATH_UPDATE';
+    const question = entry.action.startsWith('QUESTION_');
+    const oldValues = before?.split(' · ');
+    const newValues = after?.split(' · ');
+    const values: Record<string, string> = { ...POSITION_LABELS, ...QUIZ_TYPE_LABELS };
+    return (
+      <div className="space-y-1 text-xs [overflow-wrap:anywhere]">
+        <Badge tone={tone}>{name}</Badge>
+        {settings ? entry.changedFields.map((key, index) => {
+          const oldValue = oldValues?.[index] ?? '';
+          const newValue = newValues?.[index] ?? '';
+          return (
+            <p key={key}>
+              {labels[key] ?? key} · {values[oldValue] ?? oldValue} → {values[newValue] ?? newValue}
+            </p>
+          );
+        }) : (
+          <>
+            {question && <p>Mã câu hỏi · {after ?? before}</p>}
+            {!question && (before || after) && (
+              entry.action === 'PATH_REORDER' ? (
+                <><p>Trước · {before}</p><p>Sau · {after}</p></>
+              ) : (
+                <p>{[before, after].filter(Boolean).join(' → ')}</p>
+              )
+            )}
+            {entry.changedFields.length > 0 && (
+              <p>{entry.changedFields.map(key => labels[key] ?? key).join(' · ')}</p>
+            )}
+          </>
+        )}
       </div>
     );
   }
@@ -107,7 +154,7 @@ function Person({
   code,
 }: {
   name: string;
-  email: string;
+  email: string | null;
   code?: string | null;
 }) {
   return (
@@ -120,7 +167,7 @@ function Person({
           </span>
         )}
       </div>
-      <div className="text-xs text-[var(--text-secondary)]">{email}</div>
+      {email && <div className="text-xs text-[var(--text-secondary)]">{email}</div>}
     </div>
   );
 }
@@ -175,7 +222,7 @@ export default function AuditLogsPage() {
   return (
     <div className="staff-directory">
       <PageHeader
-        title="Nhật ký quản trị"
+        title={STAFF_TITLES.auditLogs}
 
         action={
           <Button
@@ -200,7 +247,7 @@ export default function AuditLogsPage() {
       <FilterBar
         expanded
         searchId="audit-search"
-        placeholder="Nhân viên, khóa học, lộ trình"
+        placeholder="Người, đối tượng, nội dung thay đổi"
         search={search}
         onSearch={(value) => change({ search: value })}
         active={[action, from, to].filter(Boolean).length}
@@ -215,10 +262,12 @@ export default function AuditLogsPage() {
           }
         >
           <option value="">Tất cả thao tác</option>
-          {Object.entries(actions).map(([value, [label]]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
+          {groups.map(group => (
+            <optgroup key={group} label={group}>
+              {actionOptions.filter(([, option]) => option[2] === group).map(([value, [label]]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </optgroup>
           ))}
         </select>
         <label>
@@ -265,7 +314,7 @@ export default function AuditLogsPage() {
         <p>Đang tải nhật ký…</p>
       ) : (
         <DataTable
-          label="Nhật ký quản trị"
+          label={STAFF_TITLES.auditLogs}
           tableClassName="md:min-w-[940px]"
           data={result.data}
           rowKey={(row) => row.id}
@@ -283,7 +332,7 @@ export default function AuditLogsPage() {
           emptyDescription={
             filtered
               ? 'Thử thay đổi từ khóa, loại thao tác hoặc khoảng ngày.'
-              : 'Các thay đổi tài khoản và phân quyền sẽ xuất hiện tại đây.'
+              : 'Các thao tác quản trị sẽ xuất hiện tại đây.'
           }
           columns={[
             {
@@ -309,7 +358,7 @@ export default function AuditLogsPage() {
             },
             {
               key: 'target',
-              header: 'Tài khoản liên quan',
+              header: 'Đối tượng liên quan',
               className: 'md:w-[28%]',
               render: (row) => (
                 <Person
