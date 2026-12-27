@@ -2,7 +2,7 @@
 
 ## 1. Mục đích và quy ước
 
-Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 15 Use Case trong [Use Cases](./USE-CASES.md) (đồng bộ `develop` @ `e6a5897`, ngày `26/12/2026`). Mỗi AC dùng dạng **Given / When / Then** và bám theo hành vi hiện có trong repository; các chính sách chưa thống nhất được ghi **Cần xác nhận** thay vì coi là tiêu chí đã phê duyệt.
+Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 15 Use Case trong [Use Cases](./USE-CASES.md) (đồng bộ `develop` @ `0fade77`, ngày `28/12/2026`, sau PR #101–#106). Mỗi AC dùng dạng **Given / When / Then** và bám theo hành vi hiện có trong repository; các chính sách chưa thống nhất được ghi **Cần xác nhận** thay vì coi là tiêu chí đã phê duyệt.
 
 - **Đang triển khai:** tiêu chí phản ánh hành vi backend/frontend hiện có.
 - **Cần xác nhận:** cần Product Owner/HR quyết định trước khi dùng làm tiêu chí nghiệm thu chính thức.
@@ -43,7 +43,9 @@ Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 15
 | AC-UC03-02 | **Given** tài khoản đã có cùng email hoặc mã nhân viên, **When** tạo bản ghi trùng, **Then** API từ chối do xung đột và không tạo tài khoản thứ hai. | Đang triển khai |
 | AC-UC03-03 | **Given** người gọi không phải ADMIN, **When** gọi thao tác quản trị người dùng, **Then** backend từ chối với lỗi phân quyền. | Đang triển khai |
 | AC-UC03-04 | **Given** thao tác sẽ khóa/hạ quyền/quản lý khiến hệ thống không còn ADMIN hoạt động, **When** ADMIN gửi yêu cầu, **Then** backend từ chối để bảo vệ tài khoản ADMIN cuối cùng. | Đang triển khai |
-| AC-UC03-05 | **Given** ADMIN thực hiện tạo, sửa hồ sơ, đổi vai trò, khóa/mở khóa hoặc xóa mềm tài khoản thành công, **When** ADMIN tra cứu `/audit-logs` (`GET /api/v1/users/audit-logs`), **Then** nhật ký bất biến `user_audit_logs` hiển thị đầy đủ hành động, người thực hiện, đối tượng, trường thay đổi (không lưu mật khẩu/mã băm) và hỗ trợ lọc theo từ khóa, loại hành động, khoảng ngày giờ Việt Nam; các vai trò ngoài ADMIN bị chặn `403`. | Đã triển khai (`PR #87`, `audit-logs.spec.ts`) |
+| AC-UC03-05 | **Given** ADMIN thực hiện các thao tác quản trị hệ thống (35 hành động thuộc 6 nhóm trong `UserAuditAction`, gồm cả đối tượng tài khoản lẫn đối tượng phi tài khoản có `targetEmail = null`), **When** ADMIN tra cứu `/audit-logs` (`GET /api/v1/users/audit-logs`), **Then** nhật ký bất biến `user_audit_logs` hiển thị đầy đủ hành động, người thực hiện, đối tượng, giá trị trước/sau (không lưu mật khẩu/mã băm) và hỗ trợ lọc theo 6 nhóm / 35 hành động, khoảng ngày giờ Việt Nam, từ khóa (người thực hiện, đối tượng, mã/tên ghi danh); các vai trò ngoài ADMIN bị chặn `403`. | Đã triển khai (`PR #87`, `PR #101–#106`, `audit-logs.spec.ts`) |
+| AC-UC03-06 | **Given** ADMIN thao tác danh mục phòng ban (`/api/v1/users/departments*`), **When** tạo mới, đổi tên hoặc xóa phòng ban, **Then** tạo/đổi tên hợp lệ được lưu và đổi tên đồng bộ tới người dùng liên kết qua FK; xóa phòng ban còn nhân sự đang hoạt động (chưa xóa mềm) bị chặn `409 CONFLICT`. | Đã triển khai (`PR #101–#106`) |
+| AC-UC03-07 | **Given** ADMIN điều chuyển nhân sự giữa các phòng ban ở chế độ `ALL` hoặc `SELECTED`, **When** gửi yêu cầu kèm `expectedCount`, **Then** hệ thống thực thi trong transaction `Serializable`, trả `409 CONFLICT` nếu `expectedCount` lệch số lượng thực tế, chuyển cả tài khoản đang bị khóa, bảo toàn tiến độ học tập và điểm thi, đồng thời ghi nhật ký `PROFILE_UPDATE`. | Đã triển khai (`PR #101–#106`) |
 
 ### UC-04 — Biên soạn và xuất bản khóa học
 
@@ -56,6 +58,7 @@ Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 15
 | AC-UC04-03 | **Given** tải lên PDF hợp lệ có dung lượng không quá 20 MB, **When** gửi file, **Then** hệ thống lưu file và metadata; file sai định dạng hoặc quá giới hạn bị từ chối. | Đang triển khai |
 | AC-UC04-04 | **Given** nội dung lesson thuộc VIDEO/PDF/MARKDOWN, **When** lưu lesson kèm dữ liệu không hợp lệ (file `.md` sai đuôi/không phải UTF-8/vượt 1 MB, hoặc URL video nhập vào loại PDF — PR #93), **Then** backend trả lỗi `400 BAD_REQUEST` và không lưu nội dung sai; khi tải tệp `.md` UTF-8 hợp lệ (`<= 1 MB`), hệ thống trích nội dung lưu vào `contentText`. | Đã triển khai (`PR #93`, `lessons.service.spec.ts`) |
 | AC-UC04-05 | **Given** khóa học đang được giao hoặc có lịch sử học/thi, **When** TRAINER thực hiện thay đổi cấu trúc bị hạn chế, **Then** backend chặn thao tác; ADMIN chỉ được vượt chặn theo quyền được định nghĩa. | Đang triển khai |
+| AC-UC04-06 | **Given** TRAINER hoặc ADMIN tạo mới khóa học qua `POST /api/v1/courses`, **When** gửi trường `skillName`, **Then** backend chỉ chấp nhận 1 trong 4 kỹ năng chuẩn (`Onboarding`, `Java Backend`, `React Frontend`, `Cloud & DevOps`) và từ chối `400 BAD_REQUEST` nếu thiếu hoặc nằm ngoài danh mục chuẩn. | Đã triển khai (`PR #101–#106`) |
 
 ### UC-05 — Quản lý quiz và ngân hàng câu hỏi
 
@@ -68,7 +71,8 @@ Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 15
 | AC-UC05-03 | **Given** học viên (hoặc HR) xem quiz trước khi nộp, **When** lấy chi tiết quiz, **Then** dữ liệu không chứa `correctAnswer` hoặc `explanation`. | Đã triển khai |
 | AC-UC05-04 | **Given** cấu hình quiz, **When** lưu `passingScore` ngoài 70–100 hoặc `maxAttempts` ngoài 1–20, **Then** backend từ chối validation. | Đã triển khai |
 | AC-UC05-05 | **Given** ADMIN publish quiz chưa có câu active, **When** lưu quiz, **Then** backend chặn đồng nhất như luồng TRAINER (`422`, xác minh bằng unit test `quiz.service.spec.ts` và chốt tại `DEC-QUIZ-05`). | Đã chốt & triển khai |
-| AC-UC05-06 | **Given** quiz đã có lượt thi, **When** TRAINER xóa quiz, **Then** backend chặn thao tác; ADMIN có thể quản trị vượt giới hạn này theo hành vi hiện tại. | Đang triển khai |
+| AC-UC05-06 | **Given** quiz đã có lượt thi hoặc còn phiên thi đang mở (`QuizSession`), **When** TRAINER hoặc ADMIN gửi `DELETE /api/v1/quizzes/:id`, **Then** backend chặn **cả ADMIN và TRAINER** (`422 UNPROCESSABLE_ENTITY`) để bảo toàn dữ liệu đánh giá; thao tác `DELETE /api/v1/questions/:id` xóa mềm câu hỏi và vẫn giữ nguyên snapshot của các lượt thi cũ. | Đã triển khai (`PR #101`, `quiz.service.spec.ts`) |
+| AC-UC05-07 | **Given** quiz đã phát sinh phiên bản snapshot từ các lượt làm bài, **When** ADMIN hoặc TRAINER chủ khóa gọi `GET /api/v1/quizzes/:id/versions` và `GET /api/v1/quizzes/:id/versions/:versionId`, **Then** hệ thống trả danh sách và nội dung đề thi lịch sử theo `versionId` (SHA-256); vai trò không hợp lệ hoặc TRAINER không sở hữu khóa bị từ chối. | Đã triển khai (`PR #101`, `quiz.service.spec.ts`) |
 
 ### UC-06 — Quản lý và kiểm định lộ trình
 
@@ -93,8 +97,9 @@ Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 15
 | AC-UC07-04 | **Given** EMPLOYEE không có quyền giao khóa học, **When** gọi endpoint assignment, **Then** backend từ chối dù giao diện có thể ẩn thao tác. | Đang triển khai |
 | AC-UC07-05 | **Given** người dùng được phép xem enrollment, **When** truy vấn danh sách/chi tiết, **Then** response chỉ bao gồm dữ liệu trong phạm vi vai trò và quyền sở hữu hiện hành. | Đang triển khai |
 | AC-UC07-06 | **Given** người có quyền cập nhật deadline gửi deadline mới hợp lệ, **When** lưu thay đổi, **Then** deadline được cập nhật và nhắc hạn cũ được reset; TRAINER chỉ được sửa assignment thuộc phạm vi của mình. | Đang triển khai |
-| AC-UC07-07 | **Given** HR/ADMIN hủy enrollment, **When** xóa bản ghi giao bài, **Then** enrollment bị xóa nhưng lịch sử `UserProgress` và `QuizAttempt` vẫn được giữ. | Đang triển khai |
+| AC-UC07-07 | **Given** HR/ADMIN hủy enrollment qua `DELETE /api/v1/enrollments/:id`, **When** xóa bản ghi giao bài, **Then** enrollment bị xóa nhưng lịch sử `UserProgress` và `QuizAttempt` vẫn được bảo toàn, đồng thời hệ thống ghi nhật ký kiểm toán `UNENROLL` kèm snapshot JSONB của bản ghi `enrollment`. | Đã triển khai (`PR #101–#106`) |
 | AC-UC07-08 | **Given** một khóa học bị xóa mềm sau khi đã có học viên ghi danh, **When** truy vấn danh sách ghi danh/học tập hoặc chạy job nhắc hạn, **Then** khóa đã xóa không còn tạo tác vụ học/nhắc hạn; đồng thời các ghi danh đã `COMPLETED` vẫn được bảo toàn trong báo cáo và đối soát HRM (PR #97). | Đã triển khai (`PR #97`, `reports.service.spec.ts`, `notifications.service.spec.ts`) |
+| AC-UC07-09 | **Given** HR/ADMIN (chế độ `COURSE`, `PATH`, `MIXED`) hoặc TRAINER (chỉ `COURSE` thuộc phạm vi phụ trách/sở hữu) gọi `POST /api/v1/enrollments/extend` kèm `previousDeadline`, **When** gia hạn đơn lẻ hoặc hàng loạt, **Then** backend kiểm tra lạc quan `previousDeadline` (`409` nếu xung đột), từ chối `400` với bản ghi `COMPLETED` hoặc `newDeadline <= currentDeadline`, chặn `403` nếu TRAINER gia hạn lộ trình hoặc khóa ngoài phạm vi, rollback toàn phần khi có lỗi; khi thành công sẽ chuyển `OVERDUE` về `IN_PROGRESS`, xóa khóa nhắc cũ `reminder:<id>:*`, tạo thông báo gia hạn `DEADLINE_REMINDER` (`extension:<type>:<id>:<iso>`) và ghi nhật ký `DEADLINE_CHANGE`. | Đã triển khai (`PR #101–#106`) |
 
 ### UC-08 — Giao lộ trình
 
@@ -118,6 +123,7 @@ Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 15
 | AC-UC09-04 | **Given** EMPLOYEE đánh dấu một lesson hoàn thành, **When** gửi `isCompleted=true`, **Then** UserProgress được lưu và tiến độ enrollment được tính lại; request `isCompleted=false` bị từ chối trong MVP. | Đang triển khai |
 | AC-UC09-05 | **Given** `STRICT_LESSON_ORDER` không được bật, **When** học viên đang trong cùng module, **Then** bài học không bị buộc mở theo thứ tự từng bài; thứ tự module/course trong lộ trình vẫn được áp dụng. Phạm vi và cấu hình mặc định phải được PO/HR xác nhận trước khi dùng làm tiêu chí nghiệm thu. | Cần xác nhận |
 | AC-UC09-06 | **Given** EMPLOYEE mở trang tiến độ, **When** yêu cầu `my-progress`, **Then** response thể hiện enrollment, phần trăm hoàn thành, deadline, trạng thái mở khóa và nội dung tiếp theo có thể học theo dữ liệu hiện tại. | Đang triển khai |
+| AC-UC09-07 | **Given** một học phần không có quiz đã xuất bản và toàn bộ bài học trong học phần đều có `isRequired = false`, **When** hệ thống tính tiến độ khóa học/lộ trình và điều kiện mở khóa, **Then** toàn bộ bài học của học phần đó được tính vào tập bài bắt buộc (`requiredLessons`) đồng nhất trên `unlock-engine`, `courses`, `enrollments` và `learning-paths`. | Đã triển khai (`PR #101–#106`) |
 
 ### UC-10 — Làm quiz và xem kết quả
 
@@ -125,13 +131,13 @@ Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 15
 
 | ID | Tiêu chí nghiệm thu | Trạng thái |
 |---|---|---|
-| AC-UC10-01 | **Given** EMPLOYEE có quyền truy cập quiz và còn lượt, **When** nộp câu trả lời, **Then** backend chấm trên các câu active, lưu QuizAttempt, trả điểm/đạt-không đạt và số lượt còn lại. | Đang triển khai |
+| AC-UC10-01 | **Given** EMPLOYEE đã khởi tạo phiên thi (`QuizSession`) qua `POST /quizzes/:id/start` và còn lượt, **When** nộp câu trả lời kèm `attemptId`, **Then** backend chấm điểm theo `QuizSnapshot` bất biến của phiên, chống gửi đúp bằng `idempotencyKey = attemptId`, lưu `QuizAttempt` kèm `versionId` (SHA-256) và `quizSnapshot`, trả điểm/đạt-không đạt và số lượt còn lại. | Đã triển khai (`PR #101`, `quiz.service.spec.ts`) |
 | AC-UC10-02 | **Given** điểm bằng hoặc cao hơn `passingScore`, **When** quiz được chấm, **Then** `isPassed=true`; điểm thấp hơn ngưỡng trả `isPassed=false`. | Đang triển khai |
 | AC-UC10-03 | **Given** quiz chưa mở khóa hoặc đã dùng hết lượt, **When** EMPLOYEE nộp bài, **Then** backend lần lượt trả `BR02_LOCK_CONSTRAINT` hoặc `QUIZ_MAX_ATTEMPTS_REACHED`. | Đang triển khai |
 | AC-UC10-04 | **Given** EMPLOYEE không đạt, **When** nhận kết quả, **Then** API trả `suggestedLessons` theo `relatedLessonId` (fallback bài đầu module) và UI lớp học hiển thị danh sách bài giảng của học phần vừa trượt (`DEC-QUIZ-04`); khi đạt, danh sách gợi ý rỗng. Nếu còn lượt sau khi đạt, học viên vẫn được phép làm lại cải thiện `bestScore` (`DEC-QUIZ-02`). | Đã chốt & triển khai |
 | AC-UC10-05 | **Given** người gọi là TRAINER/HR/ADMIN, **When** gửi bài thi tính điểm qua endpoint submit, **Then** backend từ chối; xem trước nội dung không tạo QuizAttempt. | Đang triển khai |
-| AC-UC10-06 | **Given** quiz có `timeLimitMin` và phiên thi đã khởi tạo qua `POST /quizzes/:id/start`, **When** hết thời gian, **Then** hệ thống tự nộp bài và kiểm tra thời hạn phía server theo mốc bắt đầu của phiên thi. | Đã triển khai (commit `f9eb786`; `MT-031` PASS) |
-| AC-UC10-07 | **Given** EMPLOYEE đang làm quiz và đã chọn một hoặc nhiều đáp án, **When** tải lại trang bằng F5, **Then** các đáp án đã chọn được khôi phục và thời gian còn lại tiếp tục theo phiên làm bài ban đầu từ server; tải lại không xóa bài hoặc đặt lại thời lượng quiz. | Đã triển khai (commit `f9eb786`; `MT-031` PASS) |
+| AC-UC10-06 | **Given** phiên thi được khởi tạo hoặc khôi phục qua `POST /quizzes/:id/start` lưu bền vững trong bảng PostgreSQL `QuizSession` kèm `QuizSnapshot` bất biến và `attemptId`, **When** gọi `POST /quizzes/:id/submit`, **Then** request bắt buộc truyền `attemptId`; nếu quá hạn `expiresAt` (+ `15 giây` ân hạn mạng), server ghi nhận lượt thi `EXPIRED` (`0%`) và trả `422`. | Đã triển khai (`PR #101`, `quiz.service.spec.ts`, `MT-031` PASS) |
+| AC-UC10-07 | **Given** EMPLOYEE đang làm quiz trong một `QuizSession` đang mở và đã chọn đáp án, **When** tải lại trang bằng F5 (hoặc ngay cả khi khởi động lại dịch vụ cache), **Then** phiên thi cùng `QuizSnapshot` và mốc thời gian gốc được khôi phục từ PostgreSQL `QuizSession`, các đáp án đã chọn không bị mất và thời lượng không bị đặt lại. | Đã triển khai (`PR #101`, `quiz.service.spec.ts`, `MT-031` PASS) |
 
 ### UC-11 — Xem thông báo và chạy nhắc hạn
 
@@ -154,9 +160,10 @@ Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 15
 | AC-UC12-01 | **Given** EMPLOYEE gọi báo cáo cá nhân, **When** lấy tiến độ/năng lực, **Then** chỉ dữ liệu của chính người đó được trả. | Đang triển khai |
 | AC-UC12-02 | **Given** TRAINER gọi báo cáo, **When** lọc dữ liệu, **Then** kết quả không vượt phạm vi đào tạo được cấp quyền. | Đang triển khai |
 | AC-UC12-03 | **Given** HR/ADMIN gọi báo cáo tổ chức, **When** truy vấn ma trận/tiến độ/điểm quiz kèm bộ lọc phòng ban, cấp bậc, khóa học (kể cả khóa đã xóa còn lịch sử từ `GET /reports/course-options`), lộ trình, năm hoặc quý (`year`, `quarter` giờ Việt Nam — PR #97), **Then** response phản ánh đúng phạm vi và từ chối `400` nếu truyền `quarter` mà không có `year`. | Đã triển khai (`PR #97`) |
-| AC-UC12-04 | **Given** người dùng được phép xuất ma trận năng lực, **When** yêu cầu export kèm đủ 5 bộ lọc (`department`, `position`, `learningPathId`, `status`, `search` — PR #91), **Then** hệ thống trả tệp Excel `.xlsx` khớp danh sách đang lọc cùng sheet `Position Summary` đồng bộ; người không đủ quyền bị từ chối. | Đã triển khai & verify Staging (`PR #91`, `MT-037`) |
-| AC-UC12-05 | **Given** quiz results đã được ghi nhận, **When** tính năng lực, **Then** điểm dùng best score từng quiz, trung bình theo kỹ năng và ngưỡng theo cấp bậc như [Business Rules Catalog](./BUSINESS-RULES-CATALOG.md). | Đang triển khai |
+| AC-UC12-04 | **Given** người dùng được phép xuất ma trận năng lực, **When** yêu cầu export kèm đủ 5 bộ lọc (`department`, `position`, `learningPathId`, `status`, `search` — PR #91), **Then** hệ thống trả tệp Excel `.xlsx` khớp danh sách đang lọc với 4 cột kỹ năng cố định, hiển thị `"Chưa đánh giá"` cho ô chưa có điểm (UI hiển thị `"—"`) cùng sheet `Position Summary` đồng bộ; người không đủ quyền bị từ chối. | Đã triển khai (`PR #91`, `PR #101–#106`, `MT-037`) |
+| AC-UC12-05 | **Given** kết quả quiz của nhân viên `EMPLOYEE` đang hoạt động đã được ghi nhận, **When** tổng hợp Ma trận năng lực trên 4 cột kỹ năng chuẩn (`Onboarding`, `Java Backend`, `React Frontend`, `Cloud & DevOps`), **Then** hệ thống loại trừ các lượt `EXPIRED`, lấy điểm cao nhất (`bestScore`) từng quiz rồi tính trung bình theo nhóm kỹ năng và đối chiếu ngưỡng theo cấp bậc như [Business Rules Catalog](./BUSINESS-RULES-CATALOG.md); `TRAINER` chỉ thấy học viên và quiz thuộc phạm vi phụ trách. | Đã triển khai (`PR #101–#106`) |
 | AC-UC12-06 | **Given** người gọi là HR/ADMIN, **When** yêu cầu tính lại competency, **Then** hệ thống cập nhật ma trận từ các kết quả quiz hiện có và trả thống kê xử lý; vai trò khác bị từ chối. | Đang triển khai |
+| AC-UC12-07 | **Given** người dùng thuộc nhóm quản trị/đào tạo (`ADMIN`, `HR`, `TRAINER`) truy cập `/dashboard` (`Tổng quan đào tạo`), **When** chọn bộ lọc Năm/Quý hoặc tương tác banner cảnh báo quá hạn và 5 biểu đồ (`roster`, `monthlyAttempts`, tiến độ, phân bổ), **Then** dữ liệu hiển thị đúng phạm vi vai trò, banner quá hạn hỗ trợ drill-down tới danh sách liên quan, và thanh điều hướng phân 3 nhóm (`Đào tạo`, `Theo dõi và báo cáo`, `Quản trị hệ thống`) theo tiêu đề chuẩn `STAFF_TITLES`. | Đã triển khai (`PR #106`) |
 
 ### UC-13 — Đồng bộ nhân sự từ Mock HRM
 
@@ -170,6 +177,7 @@ Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 15
 | AC-UC13-04 | **Given** hệ thống đang dùng Mock HRM, **When** nghiệm thu tích hợp, **Then** không coi đây là kết nối HRM production hoặc bằng chứng cho retry/tính nhất quán với hệ thống ngoài. | Cần xác nhận phạm vi production |
 | AC-UC13-05 | **Given** HR/ADMIN đã đồng bộ nhân viên, **When** xem Sync Logs hoặc Training Status, **Then** chỉ vai trò được phép truy cập và hệ thống hiển thị kết quả đồng bộ/trạng thái đào tạo của nhân viên. | Đang triển khai |
 | AC-UC13-06 | **Given** nhân viên FRESHER đủ điều kiện và chưa có onboarding path, **When** tạo/đồng bộ tài khoản theo cấu hình, **Then** hệ thống gán onboarding path mặc định và deadline theo số ngày cấu hình. | Đang triển khai |
+| AC-UC13-07 | **Given** `POST /api/v1/hrm/sync-users` nhận bản ghi đồng bộ nhân sự, **When** đối chiếu tài khoản hiện có và danh mục phòng ban, **Then** tài khoản đã bị khóa thủ công (`isActive = false`) được giữ nguyên trạng thái khóa (chỉ cập nhật hồ sơ, không tự động gán lộ trình mới và ghi log `INITIATED` kèm thông điệp rõ ràng), phòng ban nhân sự đang hoạt động phải tồn tại trong danh mục `departments`, và tài khoản đã xóa mềm bị từ chối (`FAILED`). | Đã triển khai (`PR #101–#106`) |
 
 ### UC-14 — Kiểm tra tình trạng hệ thống
 
@@ -193,7 +201,7 @@ Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 15
 2. Với tiêu chí phụ thuộc môi trường (email, `STRICT_LESSON_ORDER`, Mock HRM), test case phải ghi rõ cấu hình và dữ liệu trước khi chạy.
 3. Kết quả kiểm thử phải lưu request/dữ liệu đầu vào, kết quả mong đợi, kết quả thực tế và bằng chứng; không suy luận pass chỉ từ việc giao diện hiển thị thành công.
 4. Các ngưỡng quiz, deadline và năng lực cần thống nhất theo [Business Rules Catalog](./BUSINESS-RULES-CATALOG.md).
-5. AC-UC10-06 và AC-UC10-07 đã được triển khai (commit `f9eb786`) và kiểm thử **PASS** ở `MT-031`.
+5. AC-UC10-06 và AC-UC10-07 đã được triển khai, nâng cấp sang bảng PostgreSQL `QuizSession` kèm `QuizSnapshot` tại PR #101 và kiểm chứng trong bộ kiểm thử tự động trên CI (`258/258` Jest unit tests / 17 suites gồm `22` ca Quiz trong `quiz.service.spec.ts`, `19/19` API E2E và `26` ca Playwright UI Smoke E2E sau PR #105).
 
 ## 4. Tài liệu liên quan
 

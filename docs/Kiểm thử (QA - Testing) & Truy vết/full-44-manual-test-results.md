@@ -102,3 +102,14 @@
 | **Content Bank (`backend/prisma/content-bank/`, PR #96, #98, #99)** | Backend `exceljs@4` + `unpdf@3` (`develop` @ `eeff5bd`) | **PASS (`0` lỗi)** — `12/20` khóa `READY_TEST` (`5/5` Onboarding + `5/5` Cloud + `JAV-L1-01` + `REA-L1-01`), `13/13` Video khớp URL Master, `14/14` MD sạch, `12/12` PDF không lỗi font `< 2 MB`, `17/17` file Quiz đủ `230/230` câu |
 
 > **Lưu ý tách bạch phạm vi:** Các lỗi giao diện UI/UX phát sinh trong đợt rà soát 113 mục Tuần 9 (`BUG-UI-02/03/04/06/07/08/09/10`; đã đóng `BUG-UI-01`, `BUG-UI-05`, `UI-RISK-03`, `UI-RISK-06`) được theo dõi và nghiệm thu độc lập trong [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md) để giữ bảng 44 kịch bản chức năng này minh bạch theo đúng chuẩn UAT.
+
+### 4.1 Cập nhật tự động hóa sau PR #101–#106 (28/12/2026 @ `0fade77`)
+
+*(Ghi chú bổ sung: Bảng kết quả thực thi thủ công 44/44 ở Mục 1–3 giữ nguyên nguyên trạng snapshot chốt Tuần 9 ngày 26/12/2026 @ `eeff5bd`; phần dưới đây ghi nhận số liệu kiểm thử tự động và cổng CI mới nhất sau PR #101–#106.)*
+
+| Hạng mục kiểm chứng | Phạm vi & Chi tiết cập nhật (`develop` @ `0fade77`) | Kết quả |
+| :--- | :--- | :--- |
+| **Backend Unit Tests (Jest)** | **17 suites / 258/258 runtime tests** (246 khai báo tĩnh) — mở rộng độ phủ cho quản lý phòng ban, gia hạn hàng loạt, phiên bản đề thi, nhật ký quản trị 35 hành động và bảo vệ khóa tài khoản HRM | **258/258 PASS** |
+| **Playwright API E2E (`e2e/tests/`)** | **5 files / 19 tests** — xác minh hợp đồng API xuyên suốt các luồng xác thực, khóa học, ghi danh, quiz và HRM | **19/19 PASS** |
+| **Playwright UI Smoke E2E (`e2e/ui-tests/`)** | **5 files / 26 runtime tests** (23 khai báo tĩnh; **+7 kịch bản mới** sau PR #100): `admin-users.spec.ts` (4), `ai-tutor.spec.ts` (2), `audit-logs.spec.ts` (5), `session.spec.ts` (2), `ui-ux-smoke.spec.ts` (13) — phủ CRUD/chuyển nhân sự phòng ban, gia hạn hàng loạt đa trang, drill-down quá hạn Dashboard, phiên bản đề & `attemptId`, nhật ký hủy ghi danh & before/after sửa đề, bản vá hover sidebar Linux CI (`4de609a`) | **26/26 PASS** |
+| **Cổng CI (`.github/workflows/ci.yml`, PR #105 `8faf93a`)** | Siết chặt Frontend ESLint (`npm run lint`, bỏ `|| true`) và tự động chạy `npm run test:ui-smoke` (tự khởi chạy BE + FE qua `playwright.ui.config.ts`) trên mọi push/PR vào `main`/`develop`, xuất artifact `playwright-ui-smoke-report` | **Đã tích hợp & bật chặn lỗi** |
