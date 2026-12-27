@@ -127,6 +127,20 @@ export class QuizController {
     return this.quizService.updateQuiz(id, dto, actor);
   }
 
+  @Get('quizzes/:id/versions')
+  @Roles(RoleCode.ADMIN, RoleCode.TRAINER)
+  @ApiOperation({ summary: 'Các phiên bản đề đã có kết quả' })
+  listVersions(@Param('id') id: string, @CurrentUser() actor: AuthenticatedUser) {
+    return this.quizService.listVersions(id, actor);
+  }
+
+  @Get('quizzes/:id/versions/:versionId')
+  @Roles(RoleCode.ADMIN, RoleCode.TRAINER)
+  @ApiOperation({ summary: 'Xem lại đề và đáp án đã dùng để chấm điểm' })
+  getVersion(@Param('id') id: string, @Param('versionId') versionId: string, @CurrentUser() actor: AuthenticatedUser) {
+    return this.quizService.getVersion(id, versionId, actor);
+  }
+
   @Delete('quizzes/:id')
   @Roles(RoleCode.TRAINER, RoleCode.ADMIN)
   @ApiOperation({

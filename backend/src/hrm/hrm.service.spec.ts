@@ -177,6 +177,15 @@ describe('HrmService (Mock HRM Integration)', () => {
   ];
 
   const createMockPrisma = () => ({
+    quizAttempt: {
+      findMany: async () => [90, 80, 20].map((score, i) => ({
+        userId: 'u-train-1', quizId: i === 1 ? 'q2' : 'q1', score, createdAt: new Date(),
+        quiz: { module: { title: 'Quiz', course: { skillName: 'Java Backend' } } },
+      })),
+    },
+    department: {
+      findMany: async () => [{ name: 'Software Engineering' }, { name: 'Quality Assurance' }],
+    },
     user: {
       findUnique: ({ where }: { where: { email?: string; employeeCode?: string } }) => {
         if (where.email) {
@@ -199,7 +208,7 @@ describe('HrmService (Mock HRM Integration)', () => {
           id: `u-mock-${idCounter}`,
           email: String(data.email),
           fullName: String(data.fullName),
-          department: (data.department as string) ?? null,
+          department: (data.departmentRef as { connect: { name: string } }).connect.name,
           jobTitle: (data.jobTitle as string) ?? null,
           position: data.position as PositionLevel,
           employeeCode: (data.employeeCode as string) ?? null,
@@ -377,6 +386,20 @@ describe('HrmService (Mock HRM Integration)', () => {
     expect(resignedResult.data.mockEmployees[0].employeeCode).toBe('NV-2026-093');
   });
 
+  it('chỉ đồng bộ phòng ban có trong danh mục và dùng đúng tên chuẩn', async () => {
+    const employee = {
+      employeeCode: 'NV-2026-089', fullName: 'Lê Minh Trí',
+      position: 'Fresher Backend Java', email: 'tri.le@novatech.com',
+    };
+    const invalid = await service.syncUsers({ ...employee, department: 'Phòng mới' });
+    expect(invalid.data.summary.failedCount).toBe(1);
+    expect(invalid.data.syncedUsers[0].message).toContain('chưa có trong danh mục');
+    const valid = await service.syncUsers({ ...employee, department: 'software   engineering' });
+    expect(valid.data.syncedUsers[0]).toMatchObject({
+      action: 'CREATED', department: 'Software Engineering',
+    });
+  });
+
   it('Nên đồng bộ nhân sự mới vào DB, gán lộ trình và ghi log hrm_sync_logs đúng API Contract v1.0.0', async () => {
     const result = await service.syncUsers({
       employeeCode: 'NV-2026-089',
@@ -472,6 +495,16 @@ describe('HrmService (Mock HRM Integration)', () => {
     expect(usersStore[0].tokenVersion).toBe(2);
     expect(syncLogsStore.length).toBe(1);
     expect(syncLogsStore[0].status).toBe('INITIATED');
+
+    const resync = await service.syncUsers({
+      employeeCode: 'NV-2026-093', fullName: 'Vũ Hải Yến',
+      email: 'yen.vu@novatech.com', position: 'Fresher QA Engineer',
+      department: 'Quality Assurance',
+    });
+    expect(resync.data.action).toBe('UPDATED');
+    expect(resync.data.isActive).toBe(false);
+    expect(resync.data.assignedPathId).toBeNull();
+    expect(usersStore[0].isActive).toBe(false);
   });
 
   it('Nên ghi log SKIPPED khi nhận yêu cầu nghỉ việc (RESIGNED) cho email chưa có trên LMS', async () => {
@@ -733,6 +766,9 @@ describe('HrmService (Mock HRM Integration)', () => {
     expect(allStatus.data[0].overallStatus).toBe('COMPLETED');
     expect(allStatus.data[0].overallProgressPercentage).toBe(100);
     expect(allStatus.data[0].avgCompetencyScore).toBe(85);
+    expect(allStatus.data[0].competencies).toEqual([
+      expect.objectContaining({ skillName: 'Java Backend', proficiencyScore: 85 }),
+    ]);
     expect(allStatus.data[1].overallStatus).toBe('OVERDUE');
     expect(allStatus.data[1].overallProgressPercentage).toBe(40);
     expect(allStatus.data[1].avgCompetencyScore).toBe(0);

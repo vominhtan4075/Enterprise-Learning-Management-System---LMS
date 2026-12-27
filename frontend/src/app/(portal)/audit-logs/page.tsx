@@ -13,6 +13,9 @@ import {
 import type { PaginatedResponse } from '@/types/api.types';
 
 const actions = {
+  ENROLL: ['Ghi danh', 'success'],
+  DEADLINE_CHANGE: ['Đổi hạn học', 'info'],
+  UNENROLL: ['Hủy ghi danh', 'warning'],
   CREATE: ['Tạo tài khoản', 'success'],
   PROFILE_UPDATE: ['Cập nhật hồ sơ', 'neutral'],
   ROLE_CHANGE: ['Đổi vai trò', 'info'],
@@ -60,11 +63,27 @@ function Change({ entry }: { entry: AuditEntry }) {
   const [name, tone] = actions[entry.action];
   const before = entry.previousValue;
   const after = entry.newValue;
+  if (entry.enrollment) {
+    const item = entry.enrollment;
+    const status = { COMPLETED: 'Hoàn thành', IN_PROGRESS: 'Đang học', OVERDUE: 'Quá hạn' };
+    return (
+      <div className="space-y-1 text-xs">
+        <Badge tone={tone}>{name}</Badge>
+        <p className="break-words">{item.type === 'COURSE' ? 'Khóa' : 'Lộ trình'} {item.code} · {item.title}</p>
+        <p>Giao {date.format(new Date(item.assignedAt))} · Hạn {[before, after].filter(Boolean)
+          .map(value => date.format(new Date(value!))).join(' → ')}</p>
+        {entry.action === 'UNENROLL' && <p>{status[item.status]} · {item.progressPercentage}%
+          {item.completedAt && ' · ' + date.format(new Date(item.completedAt))}</p>}
+      </div>
+    );
+  }
+  const isTransfer = entry.action === 'PROFILE_UPDATE' &&
+    entry.changedFields.includes('department') && before && after;
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <Badge tone={tone}>{name}</Badge>
+      <Badge tone={tone}>{isTransfer ? 'Chuyển phòng ban' : name}</Badge>
       <div className="flex flex-wrap items-center gap-x-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-        {before && <span>{labels[before] ?? before}</span>}
+        {before && <span>{isTransfer ? before : labels[before] ?? before}</span>}
         {before && after && (
           <>
             <ArrowRight aria-hidden className="size-3.5" />
@@ -73,10 +92,10 @@ function Change({ entry }: { entry: AuditEntry }) {
         )}
         {after && (
           <span className="font-medium text-[var(--text-primary)]">
-            {labels[after] ?? after}
+            {isTransfer ? after : labels[after] ?? after}
           </span>
         )}
-        {entry.changedFields.map((key) => labels[key] ?? key).join(' · ')}
+        {!isTransfer && entry.changedFields.map((key) => labels[key] ?? key).join(' · ')}
       </div>
     </div>
   );
@@ -181,7 +200,7 @@ export default function AuditLogsPage() {
       <FilterBar
         expanded
         searchId="audit-search"
-        placeholder="Tên, email hoặc mã nhân viên"
+        placeholder="Nhân viên, khóa học, lộ trình"
         search={search}
         onSearch={(value) => change({ search: value })}
         active={[action, from, to].filter(Boolean).length}

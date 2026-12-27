@@ -414,6 +414,18 @@ test('Ghi danh theo chương trình giữ đúng đối tượng khi thêm học
         ]);
       if (endpoint === 'enrollments') {
         const id = searchParams.get('courseId') ?? searchParams.get('pathId');
+        if (id === 'c1') {
+          const roster = ['OVERDUE', 'IN_PROGRESS', 'OVERDUE', 'COMPLETED', 'OVERDUE'].map((status, i) => ({
+            id: 'e' + i, userId: 'learner' + i, type: 'COURSE', status,
+            user: { ...learner, id: 'learner' + i, fullName: 'Nhân viên ' + i, department: i === 2 ? 'HR' : 'IT' },
+            assignedAt: '2020-01-01', progressPercentage: 0,
+            deadline: status === 'OVERDUE' ? '2021-01-01' : '2099-01-01',
+          }));
+          return list(roster.filter(row =>
+            (!searchParams.has('department') || row.user.department === searchParams.get('department')) &&
+            (!searchParams.has('status') || row.status === searchParams.get('status')),
+          ));
+        }
         const assigned = writes.some(
           ({ body }) => id && (body.courseId === id || body.pathId === id),
         );
@@ -455,12 +467,104 @@ test('Ghi danh theo chương trình giữ đúng đối tượng khi thêm học
       await expect(
         page.getByRole('table', { name: 'Học viên của ' + title }),
       ).toContainText('Lê An');
+      await button('Gia hạn').click();
+      await expect(page.getByRole('dialog').getByRole('button', { name: /^\+\d+ ngày/ })).toHaveCount(0);
+      await page.locator('#extension-date').fill('2100-01-07');
+      await expect(page.getByRole('dialog')).toContainText('07/01/2100');
+      await button('Gia hạn 1 người').click();
+      await button('Xác nhận gia hạn').click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
       await button(tab).click();
     }
     expect(writes).toMatchObject([
       { endpoint: 'enrollments', body: { courseId: 'c2', userId: 'u1' } },
+      { endpoint: 'enrollments/extend', body: { type: 'COURSE', targetId: 'c2', changes: [{ deadline: '2100-01-07' }] } },
       { endpoint: 'assignments/path', body: { pathId: 'p1', userId: 'u1' } },
+      { endpoint: 'enrollments/extend', body: { type: 'PATH', targetId: 'p1', changes: [{ deadline: '2100-01-07' }] } },
     ]);
+    await button('Khóa học').click();
+    await button('Python').click();
+    const status = page.getByLabel('Trạng thái', { exact: true });
+    await page.getByLabel('Lọc theo phòng ban').selectOption('IT');
+    await status.selectOption('COMPLETED');
+    await expect(button('Gia hạn')).toBeDisabled();
+    await status.selectOption('OVERDUE');
+    await expect(page.getByRole('table').getByRole('row')).toHaveCount(3);
+    await button('Gia hạn').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByLabel('Trạng thái')).toHaveValue('OVERDUE');
+    await expect(dialog.getByLabel('Phòng ban')).toHaveValue('IT');
+    await page.locator('#extension-date').fill('2100-01-07');
+    await button('Gia hạn 2 người').click();
+    await expect(dialog).toContainText('Quá hạn · IT · 2 học viên');
+    await button('Xác nhận gia hạn').click();
+    await expect(dialog).toHaveCount(0);
+    expect(writes.at(-1)?.body.changes).toMatchObject([{ id: 'e0' }, { id: 'e4' }]);
+
+    await page.getByPlaceholder('Tìm tên, email trong trang...').fill('Nhân viên 4');
+    await button('Gia hạn').click();
+    await page.locator('#extension-date').fill('2100-01-08');
+    await button('Gia hạn 1 người').click();
+    await button('Xác nhận gia hạn').click();
+    await expect(dialog).toHaveCount(0);
+    expect(writes.at(-1)?.body.changes).toMatchObject([{ id: 'e4' }]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('Dashboard giữ kỳ giao và phạm vi khi mở danh sách quá hạn và gia hạn', async ({ browser }) => {
+  const user = { id: 'hr', role: 'HR', fullName: 'Nhân sự', email: 'hr@example.test' };
+  const context = await createAuthenticatedContext(browser, { user, accessToken: 'mock' });
+  try {
+    const page = await context.newPage();
+    const reads: URLSearchParams[] = [];
+    await page.route('**/api/v1/**', (route) => {
+      const { pathname, searchParams } = new URL(route.request().url());
+      const reply = (json: unknown) => route.fulfill({ json });
+      if (pathname.endsWith('/auth/me')) return reply(user);
+      if (pathname.endsWith('/reports/dashboard')) {
+        const overdue = searchParams.get('from')?.endsWith('-04-01') ? 1 : 3;
+        const counts = { total: 6, completed: 2, overdue };
+        return reply({ roster: {
+          ...counts,
+          departments: [{ ...counts, name: 'Nghiên cứu & Phát triển' }],
+          programs: [{ ...counts, id: 'p1', type: 'PATH', name: 'Hội nhập' }],
+        } });
+      }
+      if (pathname.endsWith('/learning-paths')) return reply([]);
+      if (pathname.endsWith('/enrollments')) {
+        reads.push(searchParams);
+        return reply({ page: 1, totalPages: 1, total: 1, data: [{
+          id: 'e1', type: 'PATH', status: 'OVERDUE', deadline: '2020-01-01',
+          userId: 'u1', user: { id: 'u1', fullName: 'Học viên', email: 'test@example.test' },
+          target: { id: 'p1', code: 'HN', title: 'Hội nhập' }, progressPercentage: 10,
+        }] });
+      }
+      return reply({ data: [], total: 0, unreadCount: 0 });
+    });
+    await page.goto('/dashboard');
+    await expect(page.getByText('3 lượt ghi danh', { exact: true })).toBeVisible();
+    await page.getByLabel('Quý', { exact: true }).selectOption('2');
+    const year = await page.getByLabel('Năm', { exact: true }).inputValue();
+    await expect(page.getByText('1 lượt ghi danh', { exact: true })).toBeVisible();
+    const department = page.getByRole('link', { name: /Nghiên cứu & Phát triển/ });
+    const href = new URL((await department.getAttribute('href'))!, page.url());
+    expect(href.searchParams.get('department')).toBe('Nghiên cứu & Phát triển');
+    expect(href.searchParams.get('status')).toBe('OVERDUE');
+    await page.getByRole('link', { name: 'Hội nhập · 1 lượt quá hạn' }).click();
+    await expect(page.getByRole('table', { name: 'Học viên của Hội nhập' })).toBeVisible();
+    await expect(page.getByLabel('Trạng thái', { exact: true })).toHaveValue('OVERDUE');
+    await page.getByRole('button', { name: 'Gia hạn', exact: true }).click();
+    await expect(page.locator('#extension-date')).toBeVisible();
+    expect(reads.length).toBeGreaterThanOrEqual(2);
+    for (const query of reads) {
+      expect(query.get('pathId')).toBe('p1');
+      expect(query.get('from')).toBe(year + '-04-01');
+      expect(query.get('to')).toBe(year + '-06-30');
+    }
+    expect(reads[0].get('status')).toBe('OVERDUE');
+    await expect(page.getByRole('dialog').getByLabel('Trạng thái')).toHaveValue('OVERDUE');
   } finally {
     await context.close();
   }
@@ -656,7 +760,7 @@ for (const role of ['ADMIN', 'HR', 'TRAINER'] as const) {
         '/audit-logs': role === 'ADMIN',
         '/hrm': role !== 'TRAINER',
       };
-      await expect(shell.locator('main a h2')).toHaveCount(4);
+      await expect(shell.getByRole('navigation', { name: 'Truy cập nhanh' }).getByRole('link')).toHaveCount(role === 'TRAINER' ? 3 : 4);
       for (const [path, allowed] of Object.entries(permissions)) {
         const link = `a[href="${path}"]`;
         await expect(sidebar.locator(link)).toHaveCount(allowed ? 1 : 0);

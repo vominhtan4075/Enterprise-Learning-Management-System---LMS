@@ -6,7 +6,7 @@ import {
   StreamableFile,
 } from '@nestjs/common';
 import ExcelJS from 'exceljs';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma.service.js';
 import { AccessService } from '../progress/access.service.js';
@@ -34,25 +34,29 @@ import {
 } from './quiz.dto.js';
 import { CompetencyService } from '../competency/competency.service.js';
 import { CoursesService } from '../courses/courses.service.js';
-import { RedisService } from '../common/redis/redis.service.js';
+import type { QuizSession } from '../generated/prisma/client.js';
 
 export interface SuggestedLesson {
   lessonId: string;
   lessonTitle: string;
 }
 
-export interface ActiveQuizSession {
-  quizId: string;
-  userId: string;
-  startedAt: string;
-  expiresAt: string | null;
-}
-
-export interface QuizSessionState {
-  quizId: string;
-  startedAt: string;
-  expiresAt: string | null;
-  remainingSeconds: number | null;
+export interface QuizSnapshot {
+  title: string;
+  quizType: QuizType;
+  moduleId: string;
+  courseId: string;
+  passingScore: number;
+  maxAttempts: number;
+  timeLimitMin: number | null;
+  questions: Array<{
+    id: string;
+    questionText: string;
+    options: Prisma.JsonValue;
+    correctAnswer: string;
+    relatedLesson: { id: string; title: string } | null;
+  }>;
+  module: { lessons: Array<{ id: string; title: string }> };
 }
 
 export interface ExcelUploadPayload {
@@ -69,7 +73,6 @@ const EXCEL_OPTION_KEYS = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
 
 @Injectable()
 export class QuizService {
-  private readonly localActiveSessions = new Map<string, ActiveQuizSession>();
   private lastQuestionIdTimestampMs = 0;
   private lastQuestionIdSeq = 0;
 
@@ -116,7 +119,6 @@ export class QuizService {
     @Optional() private readonly eventEmitter?: EventEmitter2,
     @Optional() private readonly competencyService?: CompetencyService,
     @Optional() private readonly coursesService?: CoursesService,
-    @Optional() private readonly redisService?: RedisService,
   ) {}
 
   // ===========================================================================
@@ -291,23 +293,43 @@ export class QuizService {
     return updated;
   }
 
+  async listVersions(quizId: string, actor: AuthenticatedUser) {
+    const quiz = await this.findQuizWithCourseOrThrow(quizId);
+    this.assertCourseWritePermission(quiz.module.course, actor);
+    const versions = await this.prisma.quizAttempt.groupBy({
+      by: ['versionId'], where: { quizId, versionId: { not: null } },
+      _count: { _all: true }, _min: { startedAt: true },
+      orderBy: { _min: { startedAt: 'desc' } },
+    });
+    return versions.map(row => ({
+      id: row.versionId, firstUsed: row._min.startedAt, attempts: row._count._all,
+    }));
+  }
+
+  async getVersion(quizId: string, versionId: string, actor: AuthenticatedUser) {
+    const quiz = await this.findQuizWithCourseOrThrow(quizId);
+    this.assertCourseWritePermission(quiz.module.course, actor);
+    const row = await this.prisma.quizAttempt.findFirst({
+      where: { quizId, versionId }, select: { quizSnapshot: true },
+    });
+    if (!row?.quizSnapshot) throw new NotFoundException('Không tìm thấy phiên bản đã thi.');
+    return this.snapshot(row.quizSnapshot);
+  }
+
   async deleteQuiz(quizId: string, actor: AuthenticatedUser) {
     const quiz = await this.findQuizWithCourseOrThrow(quizId);
     this.assertCourseWritePermission(quiz.module.course, actor);
 
+    const [attempts, sessions] = await Promise.all([
+      this.prisma.quizAttempt.count({ where: { quizId } }),
+      this.prisma.quizSession.count({ where: { quizId } }),
+    ]);
+    if (attempts || sessions) {
+      throw new BusinessException(ErrorCode.UNPROCESSABLE_ENTITY,
+        'Đề đã có lượt thi hoặc đang được làm. Hãy hủy xuất bản để giữ lịch sử.',
+        HttpStatus.UNPROCESSABLE_ENTITY);
+    }
     if (actor.role !== RoleCode.ADMIN) {
-      const attemptCount = await this.prisma.quizAttempt.count({
-        where: { quizId },
-      });
-
-      if (attemptCount > 0) {
-        throw new BusinessException(
-          ErrorCode.UNPROCESSABLE_ENTITY,
-          'Không thể xóa đề thi đã có học viên làm bài.',
-          HttpStatus.UNPROCESSABLE_ENTITY,
-        );
-      }
-
       // Đề nháp (isPublished = false) chưa ai làm bài -> cho phép giảng viên xóa ngay.
       // Chỉ chặn khi đề đang xuất bản (isPublished = true) và khóa học đang có người học IN_PROGRESS / thuộc lộ trình active.
       if (quiz.isPublished) {
@@ -345,9 +367,6 @@ export class QuizService {
     }
 
     await this.prisma.$transaction(async (tx) => {
-      if (typeof tx.quizAttempt?.deleteMany === 'function') {
-        await tx.quizAttempt.deleteMany({ where: { quizId } });
-      }
       await tx.question.deleteMany({ where: { quizId } });
       await tx.quiz.delete({ where: { id: quizId } });
     });
@@ -927,22 +946,10 @@ export class QuizService {
       await this.accessService.assertCanAccessQuiz(actor.id, quizId);
     }
 
-    const maxAttempts = Number(quiz.maxAttempts ?? 3);
-    const now = new Date();
-    let activeSession: QuizSessionState | null = null;
-
-    if (
-      actor?.role === RoleCode.EMPLOYEE &&
-      actor.id &&
-      typeof this.prisma.quizAttempt?.count === 'function' &&
-      typeof this.prisma.quizAttempt?.create === 'function'
-    ) {
-      await this.expireStaleSessionIfNeeded(quiz, actor.id, now);
-      const currentSession = await this.getActiveSession(quizId, actor.id);
-      if (currentSession) {
-        activeSession = this.toSessionState(currentSession, now);
-      }
-    }
+    const session = actor?.role === RoleCode.EMPLOYEE
+      ? await this.currentSession(quizId, actor.id) : null;
+    const activeSession = session ? this.toSessionState(session) : null;
+    const maxAttempts = activeSession?.maxAttempts ?? Number(quiz.maxAttempts ?? 3);
 
     let attemptsUsed = 0;
     let bestScore: number | null = null;
@@ -953,6 +960,10 @@ export class QuizService {
       score: number;
       isPassed: boolean;
       submittedAt: Date | null;
+      versionId: string | null;
+      correctCount: number | null;
+      totalQuestions: number | null;
+      status: string | null;
     }> = [];
 
     if (
@@ -968,6 +979,10 @@ export class QuizService {
           score: true,
           isPassed: true,
           submittedAt: true,
+          versionId: true,
+          totalQuestions: true,
+          correctCount: true,
+          status: true,
           createdAt: true,
         },
       });
@@ -982,6 +997,10 @@ export class QuizService {
           attemptNumber: a.attemptNumber ?? idx + 1,
           score: Math.round(Number(a.score) * 10) / 10,
           isPassed: Boolean(a.isPassed),
+          versionId: a.versionId,
+          totalQuestions: a.totalQuestions,
+          correctCount: a.correctCount,
+          status: a.status,
           submittedAt: a.submittedAt ?? a.createdAt ?? null,
         }));
       }
@@ -992,12 +1011,19 @@ export class QuizService {
     const { _count: _ignoredCount, module: rawModule, questions, ...rest } = quiz;
     return {
       ...rest,
+      ...(activeSession && {
+        title: activeSession.title, passingScore: activeSession.passingScore,
+        timeLimitMin: activeSession.timeLimitMin, maxAttempts,
+      }),
       attemptsUsed,
       remainingAttempts,
       bestScore,
       hasPassed,
       attemptHistory,
-      activeSession,
+      activeSession: activeSession && {
+        attemptId: activeSession.attemptId, quizId, startedAt: activeSession.startedAt,
+        expiresAt: activeSession.expiresAt, remainingSeconds: activeSession.remainingSeconds,
+      },
       module: rawModule
         ? {
             id: rawModule.id,
@@ -1006,7 +1032,7 @@ export class QuizService {
             courseId: rawModule.courseId,
           }
         : undefined,
-      questions: questions
+      questions: activeSession?.questions ?? questions
         .filter((q) => q.isActive !== false)
         .map((q) => ({
           id: q.id,
@@ -1022,7 +1048,7 @@ export class QuizService {
   async startQuizAttempt(
     quizId: string,
     actor: AuthenticatedUser,
-  ): Promise<QuizSessionState> {
+  ) {
     if (actor.role !== RoleCode.EMPLOYEE) {
       throw new BusinessException(
         ErrorCode.AUTH_FORBIDDEN,
@@ -1035,81 +1061,68 @@ export class QuizService {
       await this.accessService.assertCanAccessQuiz(actor.id, quizId);
     }
 
+    const existing = await this.currentSession(quizId, actor.id);
+    if (existing) return this.toSessionState(existing);
+
     const quiz = await this.prisma.quiz.findUnique({
       where: { id: quizId },
       include: {
         questions: {
           where: { deletedAt: null, isActive: true },
-          select: { id: true },
+          orderBy: { id: 'asc' },
+          select: {
+            id: true, questionText: true, options: true, correctAnswer: true,
+            relatedLesson: { select: { id: true, title: true } },
+          },
         },
         module: {
           include: {
-            course: {
-              select: { id: true, deletedAt: true, isPublished: true },
+            course: { select: { deletedAt: true, isPublished: true } },
+            lessons: {
+              where: { deletedAt: null }, orderBy: { lessonOrder: 'asc' },
+              take: 1, select: { id: true, title: true },
             },
           },
         },
       },
     });
-
-    if (
-      !quiz ||
-      !quiz.isPublished ||
-      quiz.module?.deletedAt ||
-      quiz.module?.course?.deletedAt ||
-      quiz.module?.course?.isPublished === false
-    ) {
+    if (!quiz?.isPublished || quiz.module.deletedAt || quiz.module.course.deletedAt ||
+        !quiz.module.course.isPublished) {
       throw new NotFoundException('Không tìm thấy bài thi.');
     }
-
-    if (!quiz.questions || quiz.questions.length === 0) {
-      throw new BusinessException(
-        ErrorCode.UNPROCESSABLE_ENTITY,
-        'Đề kiểm tra hiện chưa có câu hỏi nào để bắt đầu làm bài.',
-        HttpStatus.UNPROCESSABLE_ENTITY,
-      );
+    if (!quiz.questions.length) {
+      throw new BusinessException(ErrorCode.UNPROCESSABLE_ENTITY,
+        'Đề kiểm tra hiện chưa có câu hỏi nào để bắt đầu làm bài.', HttpStatus.UNPROCESSABLE_ENTITY);
     }
 
-    const now = new Date();
-    await this.expireStaleSessionIfNeeded(quiz, actor.id, now);
-
-    const existingSession = await this.getActiveSession(quizId, actor.id);
-    if (existingSession) {
-      return this.toSessionState(existingSession, now);
-    }
-
-    const previousAttempts = await this.prisma.quizAttempt.count({
-      where: { quizId, userId: actor.id },
-    });
-    const maxAttempts = Number(quiz.maxAttempts ?? 3);
-
-    if (maxAttempts > 0 && previousAttempts >= maxAttempts) {
-      throw new BusinessException(
-        ErrorCode.QUIZ_MAX_ATTEMPTS_REACHED,
-        `Bạn đã sử dụng hết số lượt làm bài tối đa (${maxAttempts}/${maxAttempts} lượt) cho bài kiểm tra này.`,
-        HttpStatus.UNPROCESSABLE_ENTITY,
-      );
-    }
-
-    const timeLimitMin =
-      quiz.timeLimitMin && Number(quiz.timeLimitMin) > 0
-        ? Number(quiz.timeLimitMin)
-        : null;
-    const startedAt = now.toISOString();
-    const expiresAt = timeLimitMin
-      ? new Date(now.getTime() + timeLimitMin * 60_000).toISOString()
-      : null;
-    const ttlSeconds = timeLimitMin ? timeLimitMin * 60 + 86_400 : 86_400;
-
-    const session: ActiveQuizSession = {
-      quizId,
-      userId: actor.id,
-      startedAt,
-      expiresAt,
+    const snapshot: QuizSnapshot = {
+      title: quiz.title, quizType: quiz.quizType, moduleId: quiz.moduleId,
+      courseId: quiz.module.courseId, passingScore: Number(quiz.passingScore),
+      maxAttempts: quiz.maxAttempts, timeLimitMin: quiz.timeLimitMin,
+      questions: quiz.questions, module: { lessons: quiz.module.lessons },
     };
-    await this.setActiveSession(session, ttlSeconds);
-
-    return this.toSessionState(session, now);
+    const userId = actor.id;
+    const session = await this.prisma.$transaction(async tx => {
+      const startedAt = new Date();
+      const expiresAt = quiz.timeLimitMin
+        ? new Date(startedAt.getTime() + quiz.timeLimitMin * 60_000)
+        : null;
+      // Concurrent starts contend on the unique (quiz, user) pair. Count AFTER
+      // acquiring it, otherwise a concurrent submission can grant an extra turn.
+      await tx.quizSession.createMany({
+        data: [{ quizId, userId, startedAt, expiresAt, snapshot: snapshot as unknown as Prisma.InputJsonValue }],
+        skipDuplicates: true,
+      });
+      const current = await tx.quizSession.findUnique({ where: { quizId_userId: { quizId, userId } } });
+      if (!current) throw this.sessionConflict();
+      const count = await tx.quizAttempt.count({ where: { quizId, userId } });
+      if (count >= this.snapshot(current.snapshot).maxAttempts) {
+        throw new BusinessException(ErrorCode.QUIZ_MAX_ATTEMPTS_REACHED,
+          'Bạn đã sử dụng hết số lượt làm bài tối đa.', HttpStatus.UNPROCESSABLE_ENTITY);
+      }
+      return current;
+    });
+    return this.toSessionState(session);
   }
 
   async submitQuiz(
@@ -1118,162 +1131,24 @@ export class QuizService {
     submitDto: SubmitQuizDto,
     actor?: AuthenticatedUser,
   ) {
-    if (actor && actor.role !== RoleCode.EMPLOYEE) {
-      throw new BusinessException(
-        ErrorCode.AUTH_FORBIDDEN,
-        'Chỉ Học viên (EMPLOYEE) mới được nộp bài kiểm tra tính điểm chính thức.',
-        HttpStatus.FORBIDDEN,
-      );
+    if (actor && (actor.role !== RoleCode.EMPLOYEE || actor.id !== userId)) {
+      throw new BusinessException(ErrorCode.AUTH_FORBIDDEN,
+        'Chỉ học viên được nộp bài của chính mình.', HttpStatus.FORBIDDEN);
     }
-
-    if (actor?.role === RoleCode.EMPLOYEE && this.accessService) {
-      await this.accessService.assertCanAccessQuiz(userId, quizId);
+    await this.accessService?.assertCanAccessQuiz(userId, quizId);
+    if (!submitDto.attemptId) throw this.sessionConflict();
+    const saved = await this.finishSession(quizId, userId, submitDto.attemptId, submitDto.answers);
+    if (saved.status === 'EXPIRED') {
+      throw new BusinessException(ErrorCode.UNPROCESSABLE_ENTITY,
+        'Đã quá thời gian làm bài. Lượt thi đã được ghi nhận hết giờ (0%).', HttpStatus.UNPROCESSABLE_ENTITY);
     }
-
-    const quiz = await this.prisma.quiz.findUnique({
-      where: { id: quizId },
-      include: {
-        questions: {
-          where: { deletedAt: null, isActive: true },
-          include: { relatedLesson: true },
-        },
-        module: {
-          include: {
-            lessons: {
-              where: { deletedAt: null },
-              orderBy: { lessonOrder: 'asc' },
-              take: 1,
-            },
-          },
-        },
-      },
-    });
-
-    if (!quiz) throw new NotFoundException('Không tìm thấy bài thi.');
-
-    const now = new Date();
-    const activeSession = await this.getActiveSession(quizId, userId);
-
-    const previousAttempts = await this.prisma.quizAttempt.count({
-      where: { quizId, userId },
-    });
-    const maxAttempts = Number(quiz.maxAttempts ?? 3);
-
-    if (maxAttempts > 0 && previousAttempts >= maxAttempts) {
-      if (activeSession) {
-        await this.clearActiveSession(quizId, userId);
-      }
-      throw new BusinessException(
-        ErrorCode.QUIZ_MAX_ATTEMPTS_REACHED,
-        `Bạn đã sử dụng hết số lượt làm bài tối đa (${maxAttempts}/${maxAttempts} lượt) cho bài kiểm tra này.`,
-        HttpStatus.UNPROCESSABLE_ENTITY,
-      );
-    }
-
-    if (activeSession) {
-      await this.clearActiveSession(quizId, userId);
-      if (activeSession.expiresAt) {
-        const expiresMs = new Date(activeSession.expiresAt).getTime();
-        if (now.getTime() > expiresMs + QUIZ_SUBMIT_GRACE_MS) {
-          const expiredAttemptNumber = previousAttempts + 1;
-          const expiredAttempt = await this.prisma.quizAttempt.create({
-            data: {
-              quizId,
-              userId,
-              score: 0,
-              isPassed: false,
-              attemptNumber: expiredAttemptNumber,
-              status: 'EXPIRED',
-              answers: submitDto.answers as unknown as Prisma.InputJsonValue,
-              startedAt: new Date(activeSession.startedAt),
-              expiresAt: new Date(activeSession.expiresAt),
-              submittedAt: now,
-            },
-          });
-
-          if (this.eventEmitter) {
-            this.eventEmitter.emit(
-              DomainEvents.QUIZ_ATTEMPT_COMPLETED,
-              new QuizAttemptCompletedEvent(
-                expiredAttempt.id,
-                userId,
-                quizId,
-                quiz.moduleId ?? quiz.module?.id ?? '',
-                quiz.module?.courseId ?? '',
-                quiz.quizType ?? QuizType.MODULE,
-                0,
-                false,
-              ),
-            );
-          }
-
-          throw new BusinessException(
-            ErrorCode.UNPROCESSABLE_ENTITY,
-            'Đã quá thời gian làm bài cho phép. Lượt thi này đã bị khóa và ghi nhận hết giờ (0%).',
-            HttpStatus.UNPROCESSABLE_ENTITY,
-          );
-        }
-      }
-    }
-
-    const { correctAnswersCount, suggestedLessons } = this.evaluateAnswers(
-      quiz,
-      submitDto.answers,
-    );
-
-    const totalQuestions = quiz.questions.length;
-    const scorePercentage =
-      totalQuestions > 0 ? (correctAnswersCount / totalQuestions) * 100 : 0;
-    const isPassed = scorePercentage >= Number(quiz.passingScore);
-
-    const attemptNumber = previousAttempts + 1;
-
-    const attempt = await this.prisma.quizAttempt.create({
-      data: {
-        quizId,
-        userId,
-        score: scorePercentage,
-        isPassed,
-        attemptNumber,
-        status: 'SUBMITTED',
-        answers: submitDto.answers as unknown as Prisma.InputJsonValue,
-        startedAt: activeSession ? new Date(activeSession.startedAt) : now,
-        expiresAt: activeSession?.expiresAt
-          ? new Date(activeSession.expiresAt)
-          : null,
-        submittedAt: now,
-      },
-    });
-
-    if (this.eventEmitter) {
-      this.eventEmitter.emit(
-        DomainEvents.QUIZ_ATTEMPT_COMPLETED,
-        new QuizAttemptCompletedEvent(
-          attempt.id,
-          userId,
-          quizId,
-          quiz.moduleId ?? quiz.module?.id ?? '',
-          quiz.module?.courseId ?? '',
-          quiz.quizType ?? QuizType.MODULE,
-          scorePercentage,
-          isPassed,
-        ),
-      );
-    } else if (this.competencyService) {
-      // Cô lập lỗi đồng bộ competency theo WP9 9.4 khi chạy độc lập không qua EventEmitter
-      await this.competencyService
-        .syncCompetencyFromQuiz(userId, quizId)
-        .catch(() => undefined);
-    }
-
+    const snapshot = this.snapshot(saved.quizSnapshot);
+    const answers = saved.answers as unknown as SubmitQuizDto['answers'];
     return {
-      attemptId: attempt.id,
-      score: scorePercentage,
-      isPassed,
-      attemptNumber,
-      maxAttempts,
-      remainingAttempts: Math.max(0, maxAttempts - attemptNumber),
-      suggestedLessons: !isPassed ? suggestedLessons : [],
+      attemptId: saved.id, score: Number(saved.score), isPassed: saved.isPassed,
+      attemptNumber: saved.attemptNumber, maxAttempts: snapshot.maxAttempts,
+      remainingAttempts: Math.max(0, snapshot.maxAttempts - saved.attemptNumber),
+      suggestedLessons: saved.isPassed ? [] : this.evaluateAnswers(snapshot, answers).suggestedLessons,
     };
   }
 
@@ -1327,11 +1202,12 @@ export class QuizService {
         }>)
       : [];
 
-    const suggestedLessons = quiz
-      ? this.evaluateAnswers(quiz, savedAnswers).suggestedLessons
+    const original = lastAttempt.quizSnapshot ? this.snapshot(lastAttempt.quizSnapshot) : quiz;
+    const suggestedLessons = original
+      ? this.evaluateAnswers(original, savedAnswers).suggestedLessons
       : [];
 
-    const passingScore = Number(quiz?.passingScore ?? 70);
+    const passingScore = Number(original?.passingScore ?? 70);
 
     return {
       quizId,
@@ -1345,130 +1221,94 @@ export class QuizService {
   // PRIVATE HELPERS
   // ===========================================================================
 
-  private buildQuizSessionKey(quizId: string, userId: string): string {
-    return `lms:quiz:session:${quizId}:${userId}`;
+  private snapshot(value: Prisma.JsonValue): QuizSnapshot {
+    return value as unknown as QuizSnapshot;
   }
 
-  private async getActiveSession(
-    quizId: string,
-    userId: string,
-  ): Promise<ActiveQuizSession | null> {
-    const key = this.buildQuizSessionKey(quizId, userId);
-    if (this.redisService) {
-      const fromRedis = await this.redisService.get<ActiveQuizSession>(key);
-      if (fromRedis) {
-        this.localActiveSessions.set(key, fromRedis);
-        return fromRedis;
-      }
-    }
-    return this.localActiveSessions.get(key) ?? null;
+  private sessionConflict() {
+    return new BusinessException(ErrorCode.CONFLICT,
+      'Phiên làm bài không còn hợp lệ. Vui lòng mở lại đề kiểm tra.', HttpStatus.CONFLICT);
   }
 
-  private async setActiveSession(
-    session: ActiveQuizSession,
-    ttlSeconds: number,
-  ): Promise<void> {
-    const key = this.buildQuizSessionKey(session.quizId, session.userId);
-    this.localActiveSessions.set(key, session);
-    if (this.redisService) {
-      await this.redisService.set(key, session, ttlSeconds);
-    }
-  }
-
-  private async clearActiveSession(
-    quizId: string,
-    userId: string,
-  ): Promise<void> {
-    const key = this.buildQuizSessionKey(quizId, userId);
-    this.localActiveSessions.delete(key);
-    if (this.redisService) {
-      await this.redisService.del(key);
-    }
-  }
-
-  private toSessionState(
-    session: ActiveQuizSession,
-    now: Date = new Date(),
-  ): QuizSessionState {
-    const remainingSeconds = session.expiresAt
-      ? Math.max(
-          0,
-          Math.ceil(
-            (new Date(session.expiresAt).getTime() - now.getTime()) / 1000,
-          ),
-        )
-      : null;
-
+  private toSessionState(session: QuizSession) {
+    const snapshot = this.snapshot(session.snapshot);
     return {
-      quizId: session.quizId,
-      startedAt: session.startedAt,
-      expiresAt: session.expiresAt,
-      remainingSeconds,
+      attemptId: session.id, quizId: session.quizId,
+      startedAt: session.startedAt.toISOString(),
+      expiresAt: session.expiresAt?.toISOString() ?? null,
+      remainingSeconds: session.expiresAt
+        ? Math.max(0, Math.ceil((session.expiresAt.getTime() - Date.now()) / 1000)) : null,
+      title: snapshot.title, passingScore: snapshot.passingScore,
+      maxAttempts: snapshot.maxAttempts, timeLimitMin: snapshot.timeLimitMin,
+      questions: snapshot.questions.map(({ id, questionText, options }) => ({ id, questionText, options })),
     };
   }
 
-  private async expireStaleSessionIfNeeded(
-    quiz: {
-      id: string;
-      maxAttempts?: number | null;
-      moduleId?: string | null;
-      quizType?: QuizType | null;
-      module?: { id?: string; courseId?: string } | null;
-    },
-    userId: string,
-    now: Date = new Date(),
-  ): Promise<boolean> {
-    const session = await this.getActiveSession(quiz.id, userId);
-    if (!session || !session.expiresAt) {
-      return false;
-    }
-
-    const expiresMs = new Date(session.expiresAt).getTime();
-    if (now.getTime() <= expiresMs + QUIZ_SUBMIT_GRACE_MS) {
-      return false;
-    }
-
-    await this.clearActiveSession(quiz.id, userId);
-
-    const previousAttempts = await this.prisma.quizAttempt.count({
-      where: { quizId: quiz.id, userId },
+  private async currentSession(quizId: string, userId: string) {
+    const session = await this.prisma.quizSession.findUnique({
+      where: { quizId_userId: { quizId, userId } },
     });
-    const maxAttempts = Number(quiz.maxAttempts ?? 3);
+    if (session?.expiresAt && Date.now() > session.expiresAt.getTime() + QUIZ_SUBMIT_GRACE_MS) {
+      await this.finishSession(quizId, userId, session.id, []);
+      return null;
+    }
+    return session;
+  }
 
-    if (maxAttempts <= 0 || previousAttempts < maxAttempts) {
-      const expiredAttempt = await this.prisma.quizAttempt.create({
+  private async finishSession(quizId: string, userId: string, id: string, answers: SubmitQuizDto['answers']) {
+    const now = new Date();
+    const { saved, created } = await this.prisma.$transaction(async tx => {
+      const where = { id, quizId, userId };
+      const session = await tx.quizSession.findUnique({ where });
+      // Only one transaction can remove this exact session. A failed insert
+      // rolls back the removal. A retry returns the already committed result.
+      if (!session || !(await tx.quizSession.deleteMany({ where })).count) {
+        const previous = await tx.quizAttempt.findFirst({
+          where: { quizId, userId, idempotencyKey: id, quizSnapshot: { not: Prisma.DbNull } },
+        });
+        if (!previous) throw this.sessionConflict();
+        return { saved: previous, created: false };
+      }
+      const snapshot = this.snapshot(session.snapshot);
+      const expired = session.expiresAt && now.getTime() > session.expiresAt.getTime() + QUIZ_SUBMIT_GRACE_MS;
+      const previous = await tx.quizAttempt.count({ where: { quizId, userId } });
+      if (previous >= snapshot.maxAttempts) {
+        throw new BusinessException(ErrorCode.QUIZ_MAX_ATTEMPTS_REACHED,
+          'Bạn đã sử dụng hết số lượt làm bài tối đa.', HttpStatus.UNPROCESSABLE_ENTITY);
+      }
+      const validIds = new Set(snapshot.questions.map(q => q.id));
+      if (!expired && answers.some(a => !validIds.delete(a.questionId))) {
+        throw new BusinessException(ErrorCode.BAD_REQUEST,
+          'Câu hỏi bị trùng hoặc không thuộc phiên làm bài.', HttpStatus.BAD_REQUEST);
+      }
+      const correctCount = expired ? 0 : this.evaluateAnswers(snapshot, answers).correctAnswersCount;
+      const totalQuestions = snapshot.questions.length;
+      const score = 100 * correctCount / totalQuestions;
+      const saved = await tx.quizAttempt.create({
         data: {
-          quizId: quiz.id,
-          userId,
-          score: 0,
-          isPassed: false,
-          attemptNumber: previousAttempts + 1,
-          status: 'EXPIRED',
-          answers: [] as unknown as Prisma.InputJsonValue,
-          startedAt: new Date(session.startedAt),
-          expiresAt: new Date(session.expiresAt),
-          submittedAt: new Date(session.expiresAt),
+          id, idempotencyKey: id, quizId, userId, attemptNumber: previous + 1,
+          quizSnapshot: session.snapshot as Prisma.InputJsonValue, totalQuestions, correctCount,
+          versionId: createHash('sha256').update(JSON.stringify(session.snapshot)).digest('hex'),
+          score, isPassed: !expired && score >= snapshot.passingScore,
+          status: expired ? 'EXPIRED' : 'SUBMITTED',
+          answers: answers as unknown as Prisma.InputJsonValue,
+          startedAt: session.startedAt, expiresAt: session.expiresAt,
+          submittedAt: expired ? session.expiresAt : now,
         },
       });
-
+      return { saved, created: true };
+    });
+    if (created) {
+      const snapshot = this.snapshot(saved.quizSnapshot);
       if (this.eventEmitter) {
-        this.eventEmitter.emit(
-          DomainEvents.QUIZ_ATTEMPT_COMPLETED,
-          new QuizAttemptCompletedEvent(
-            expiredAttempt.id,
-            userId,
-            quiz.id,
-            quiz.moduleId ?? quiz.module?.id ?? '',
-            quiz.module?.courseId ?? '',
-            quiz.quizType ?? QuizType.MODULE,
-            0,
-            false,
-          ),
-        );
+        await this.eventEmitter.emitAsync(DomainEvents.QUIZ_ATTEMPT_COMPLETED,
+          new QuizAttemptCompletedEvent(saved.id, userId, quizId, snapshot.moduleId,
+            snapshot.courseId, snapshot.quizType, Number(saved.score), saved.isPassed));
+      } else if (this.competencyService) {
+        await this.competencyService.syncCompetencyFromQuiz(userId, quizId).catch(() => undefined);
       }
     }
-
-    return true;
+    return saved;
   }
 
   private assertCourseWritePermission(

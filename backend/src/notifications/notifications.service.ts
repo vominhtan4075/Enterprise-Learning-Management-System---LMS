@@ -111,19 +111,19 @@ export class NotificationsService {
   async runDeadlineRemindersJob(now: Date = new Date()) {
     const [courseEnrollments, pathEnrollments] = await Promise.all([
       this.prisma.courseEnrollment.findMany({
-        where: { status: EnrollmentStatus.IN_PROGRESS, ...activeCourseEnrollment },
+        where: { status: EnrollmentStatus.IN_PROGRESS, user: { isActive: true, deletedAt: null }, ...activeCourseEnrollment },
         include: {
           user: { select: { id: true, email: true, fullName: true } },
           course: { select: { id: true, code: true, title: true } },
-          assignedBy: { select: { id: true, email: true, fullName: true } },
+          assignedBy: { select: { id: true, isActive: true, deletedAt: true } },
         },
       }),
       this.prisma.pathEnrollment.findMany({
-        where: { status: EnrollmentStatus.IN_PROGRESS, ...activePathEnrollment },
+        where: { status: EnrollmentStatus.IN_PROGRESS, user: { isActive: true, deletedAt: null }, ...activePathEnrollment },
         include: {
           user: { select: { id: true, email: true, fullName: true } },
           learningPath: { select: { id: true, code: true, title: true } },
-          assignedBy: { select: { id: true, email: true, fullName: true } },
+          assignedBy: { select: { id: true, isActive: true, deletedAt: true } },
         },
       }),
     ]);
@@ -158,19 +158,22 @@ export class NotificationsService {
       const reminderKind = calcReminderKind(item.deadline, now);
       if (!reminderKind) continue;
 
+      // Claim only the deadline we read. Hold the row lock until notices are saved.
+      const saveNotices = (data: Prisma.NotificationCreateManyInput[]) =>
+        this.prisma.$transaction(async tx => {
+          const args = {
+            where: { id: item.id, deadline: item.deadline, status: EnrollmentStatus.IN_PROGRESS,
+              user: { isActive: true, deletedAt: null } },
+            data: { status: reminderKind === 'OVERDUE' ? EnrollmentStatus.OVERDUE : EnrollmentStatus.IN_PROGRESS },
+          };
+          const matched = item.kindType === 'COURSE'
+            ? await tx.courseEnrollment.updateMany(args)
+            : await tx.pathEnrollment.updateMany(args);
+          if (!matched.count) return null;
+          return tx.notification.createMany({ data, skipDuplicates: true });
+        });
+
       if (reminderKind === 'OVERDUE') {
-        if (item.kindType === 'COURSE') {
-          await this.prisma.courseEnrollment.update({
-            where: { id: item.id },
-            data: { status: EnrollmentStatus.OVERDUE },
-          });
-        } else {
-          await this.prisma.pathEnrollment.update({
-            where: { id: item.id },
-            data: { status: EnrollmentStatus.OVERDUE },
-          });
-        }
-        overdueMarked++;
 
         const learnerKey = buildReminderDedupeKey(
           item.id,
@@ -190,7 +193,7 @@ export class NotificationsService {
           },
         ];
 
-        if (item.assignedBy && item.assignedBy.id !== item.user.id) {
+        if (item.assignedBy?.isActive && !item.assignedBy.deletedAt && item.assignedBy.id !== item.user.id) {
           notifsToCreate.push({
             userId: item.assignedBy.id,
             type: NotificationType.ENROLLMENT_OVERDUE,
@@ -207,10 +210,9 @@ export class NotificationsService {
           });
         }
 
-        const created = await this.prisma.notification.createMany({
-          data: notifsToCreate,
-          skipDuplicates: true,
-        });
+        const created = await saveNotices(notifsToCreate);
+        if (!created) continue;
+        overdueMarked++;
 
         if (created.count > 0) {
           remindersSent += created.count;
@@ -233,8 +235,7 @@ export class NotificationsService {
           item.user.id,
         );
 
-        const created = await this.prisma.notification.createMany({
-          data: [
+        const created = await saveNotices([
             {
               userId: item.user.id,
               type: NotificationType.DEADLINE_REMINDER,
@@ -244,9 +245,8 @@ export class NotificationsService {
               refId: item.targetId,
               dedupeKey,
             },
-          ],
-          skipDuplicates: true,
-        });
+        ]);
+        if (!created) continue;
 
         if (created.count > 0) {
           remindersSent += created.count;
@@ -273,7 +273,7 @@ export class NotificationsService {
   async handleEnrollmentCreated(event: EnrollmentCreatedEvent): Promise<void> {
     try {
       const users = await this.prisma.user.findMany({
-        where: { id: { in: event.userIds } },
+        where: { id: { in: event.userIds }, isActive: true, deletedAt: null },
         select: { id: true, email: true, fullName: true },
       });
 

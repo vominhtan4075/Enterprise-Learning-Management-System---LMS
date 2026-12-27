@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
   Building2,
@@ -22,7 +23,8 @@ import {
   POSITION_LABELS,
   POSITION_LEVELS,
   formatDate,
-  formatDaysRemaining,
+  formatLearningDeadline,
+  formatLearningCountdown,
   toFutureDateInputValue,
 } from '@/lib/formatters';
 import { coursesService } from '@/services/courses.service';
@@ -52,6 +54,7 @@ import {
   FilterBar,
   RowMenu,
   TableTabs,
+  useDepartmentCatalog,
   type TableColumn,
 } from '@/components/ui/data-table';
 
@@ -385,7 +388,336 @@ function ProgramDirectory({
   );
 }
 
+function vnDay(date: number) {
+  return new Date(date + 7 * 3600000).toISOString().slice(0, 10);
+}
+
+type AssignmentPeriod = { from: string; to: string };
+
+function periodLabel(period: AssignmentPeriod) {
+  return `Giao từ ${formatLearningDeadline(period.from)} đến ${formatLearningDeadline(period.to)}`;
+}
+
+function ExtensionDialog({
+  target,
+  period,
+  initialStatus,
+  initialDepartment,
+  pageMatches,
+  close,
+  saved,
+}: {
+  target: Program | EnrollmentItem;
+  period: AssignmentPeriod | null;
+  initialStatus: EnrollmentStatus | '';
+  initialDepartment: string;
+  pageMatches?: EnrollmentItem[];
+  close: () => void;
+  saved: () => void;
+}) {
+  const { success, error } = useToast();
+  const program = 'mode' in target ? target : null;
+  const single = 'userId' in target ? target : null;
+  const [rows, setRows] = useState<EnrollmentItem[] | null>(
+    single ? [single] : null,
+  );
+  const [status, setStatus] = useState<EnrollmentStatus | ''>(
+    program ? initialStatus : '',
+  );
+  const [dept, setDept] = useState(program ? initialDepartment : '');
+  const [manual, setManual] = useState(Boolean(program && pageMatches));
+  const [selected, setSelected] = useState<string[]>(
+    () => pageMatches?.map((row) => row.id) ?? [],
+  );
+  const [search, setSearch] = useState('');
+  const [fixed, setFixed] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  useEffect(() => {
+    if (!program) return;
+    let active = true;
+    async function load(p: Program) {
+      const items = new Map<string, EnrollmentItem>();
+      for (let page = 1; active; page++) {
+        const result = await enrollmentsService.getAll({
+          page,
+          limit: 100,
+          type: p.mode,
+          ...period,
+          ...(p.mode === 'COURSE' ? { courseId: p.id } : { pathId: p.id }),
+        });
+        result.data.forEach((item) => items.set(item.id, item));
+        if (page >= result.totalPages || !result.data.length) break;
+      }
+      if (active) setRows([...items.values()]);
+    }
+    load(program).catch(() => {
+      if (active) setFailed(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [program, period]);
+
+  const pending = (rows ?? []).filter((r) => r.status !== 'COMPLETED');
+  const departments = Array.from(
+    new Set([dept, ...pending.map((r) => r.user?.department)].filter(Boolean)),
+  ).sort();
+  const inDepartment = (rows ?? []).filter(
+    (r) => !dept || r.user?.department?.toLowerCase() === dept.toLowerCase(),
+  );
+  const eligible = inDepartment.filter(
+    (r) => r.status !== 'COMPLETED' && (!status || r.status === status),
+  );
+  const group = manual
+    ? eligible.filter((r) => selected.includes(r.id))
+    : eligible;
+  const scopeLabel = [
+    period && periodLabel(period),
+    status ? ENROLLMENT_STATUS_LABELS[status] : 'Chưa hoàn thành',
+    dept || 'Mọi phòng ban',
+    manual && 'Chọn học viên',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const [openedAt] = useState(() => Date.now());
+  const today = vnDay(openedAt);
+  const changes = group
+    .map((r) => ({
+      id: r.id,
+      previousDeadline: r.deadline,
+      deadline: fixed,
+    }))
+    .filter(
+      (c) =>
+        c.deadline >= today &&
+        c.deadline > vnDay(Date.parse(c.previousDeadline)),
+    );
+  const range = changes.length ? formatLearningDeadline(fixed) : '';
+  const title = program?.title || single?.target?.title || '';
+  async function save() {
+    if (busy || !changes.length) return;
+    setBusy(true);
+    try {
+      if (program)
+        await enrollmentsService.extendProgram(
+          program.mode,
+          program.id,
+          changes,
+        );
+      else
+        await enrollmentsService.updateDeadline(
+          changes[0].id,
+          changes[0].deadline,
+          changes[0].previousDeadline,
+        );
+      success(`Đã gia hạn cho ${changes.length} học viên.`);
+      saved();
+    } catch (err) {
+      error(
+        'Không thể gia hạn',
+        err instanceof ApiError ? err.message : undefined,
+      );
+      if (err instanceof ApiError && [404, 409].includes(err.status)) saved();
+      else {
+        setBusy(false);
+        setConfirm(false);
+      }
+    }
+  }
+  if (confirm)
+    return (
+      <ConfirmDialog
+        open
+        title="Xác nhận gia hạn"
+        description={`${title} · ${single ? single.user?.fullName : scopeLabel + ' · ' + changes.length + ' học viên'}. Hạn mới ${range}.`}
+        onClose={() => {
+          if (!busy) setConfirm(false);
+        }}
+        onConfirm={save}
+        danger={false}
+        loading={busy}
+        confirmLabel="Xác nhận gia hạn"
+      />
+    );
+  const selectClass =
+    'w-full rounded border border-[var(--border-default)] bg-[var(--bg-surface)] p-2';
+  return (
+    <Modal
+      open
+      title="Gia hạn hoàn thành"
+      subtitle={title}
+      maxWidth="max-w-md"
+      onClose={close}
+      footer={
+        <>
+          <Button variant="secondary" onClick={close}>
+            Hủy
+          </Button>
+          <Button disabled={!changes.length} onClick={() => setConfirm(true)}>
+            Gia hạn {changes.length} người
+          </Button>
+        </>
+      }
+    >
+      {failed ? (
+        <p role="alert">Không tải được danh sách. Vui lòng mở lại.</p>
+      ) : !rows ? (
+        <p>Đang tải danh sách…</p>
+      ) : (
+        <div className="space-y-3 text-sm">
+          {single ? (
+            <p>
+              {single.user?.fullName} · Hạn hiện tại{' '}
+              <strong>{formatLearningDeadline(single.deadline)}</strong>
+            </p>
+          ) : (
+            <>
+              {period && <p className="text-xs">{periodLabel(period)}</p>}
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <label>
+                  Trạng thái
+                  <select
+                    className={selectClass}
+                    value={status}
+                    onChange={(e) => {
+                      setStatus(e.target.value as EnrollmentStatus | '');
+                      setSelected([]);
+                    }}
+                  >
+                    <option value="">Chưa hoàn thành</option>
+                    <option value="OVERDUE">Quá hạn</option>
+                    <option value="IN_PROGRESS">Đang theo học</option>
+                  </select>
+                </label>
+                <label>
+                  Phòng ban
+                  <select
+                    className={selectClass}
+                    value={dept}
+                    onChange={(e) => {
+                      setDept(e.target.value);
+                      setSelected([]);
+                    }}
+                  >
+                    <option value="">Mọi phòng ban</option>
+                    {departments.map((d) => (
+                      <option key={d}>{d}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="grid grid-cols-3 border-y border-[var(--border-default)] py-2 text-center text-xs">
+                {(['IN_PROGRESS', 'OVERDUE', 'COMPLETED'] as const).map(
+                  (key) => (
+                    <div key={key}>
+                      {ENROLLMENT_STATUS_LABELS[key]}
+                      <strong className="block text-base">
+                        {inDepartment.filter((r) => r.status === key).length}
+                      </strong>
+                    </div>
+                  ),
+                )}
+              </div>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={manual}
+                  onChange={(e) => setManual(e.target.checked)}
+                />
+                Chọn học viên trong nhóm ({eligible.length})
+              </label>
+              {manual && (
+                <>
+                  <Input
+                    type="search"
+                    placeholder="Tìm tên hoặc email"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                  <div className="max-h-40 overflow-y-auto">
+                    {eligible
+                      .filter((r) =>
+                        [r.user?.fullName, r.user?.email]
+                          .join(' ')
+                          .toLowerCase()
+                          .includes(search.trim().toLowerCase()),
+                      )
+                      .map((r) => (
+                        <label
+                          key={r.id}
+                          className="flex items-center gap-2 border-b border-[var(--border-default)] py-1"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selected.includes(r.id)}
+                            onChange={(e) =>
+                              setSelected(
+                                e.target.checked
+                                  ? [...selected, r.id]
+                                  : selected.filter((id) => id !== r.id),
+                              )
+                            }
+                          />
+                          <span className="min-w-0 flex-1 break-words">
+                            {r.user?.fullName}
+                            <small className="block">{r.user?.email}</small>
+                          </span>
+                          <small>{formatLearningDeadline(r.deadline)}</small>
+                        </label>
+                      ))}
+                  </div>
+                </>
+              )}
+            </>
+          )}
+          <Input
+            id="extension-date"
+            label="Ngày hạn mới"
+            type="date"
+            min={today}
+            value={fixed}
+            onChange={(e) => setFixed(e.target.value)}
+          />
+          <div aria-live="polite">
+            {range && (
+              <p>
+                Hạn mới <strong>{range}</strong>
+              </p>
+            )}
+            <p>{changes.length} học viên sẽ được cập nhật.</p>
+            {fixed && group.length > changes.length && (
+              <p className="text-xs text-amber-700">
+                Giữ nguyên {group.length - changes.length} hạn bằng hoặc muộn
+                hơn ngày chọn.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 export default function EnrollmentsManagementPage() {
+  return (
+    <React.Suspense>
+      <EnrollmentRoute />
+    </React.Suspense>
+  );
+}
+
+function EnrollmentRoute() {
+  const params = useSearchParams();
+  return <EnrollmentDirectory key={params.toString()} params={params} />;
+}
+
+function EnrollmentDirectory({
+  params,
+}: {
+  params: ReturnType<typeof useSearchParams>;
+}) {
   const { user } = useAuth();
   const { success, error: showError } = useToast();
 
@@ -393,8 +725,29 @@ export default function EnrollmentsManagementPage() {
   const canAssignPath = user?.role === 'HR' || user?.role === 'ADMIN';
   const canDelete = user?.role === 'HR' || user?.role === 'ADMIN';
 
-  const [view, setView] = useState<EnrollmentView>('COURSE');
-  const [program, setProgram] = useState<Program | null>(null);
+  const initialProgram = (): Program | null => {
+    const course = params.get('courseId');
+    const id = course || (canAssignPath && params.get('pathId'));
+    return id
+      ? {
+          mode: course ? 'COURSE' : 'PATH',
+          id,
+          title: '',
+          code: '',
+          ownerOrLevel: '',
+        }
+      : null;
+  };
+  const [program, setProgram] = useState<Program | null>(initialProgram);
+  const [view, setView] = useState<EnrollmentView>(
+    program?.mode ??
+      (params.get('view') === 'learners' ? 'LEARNERS' : 'COURSE'),
+  );
+  const [period, setPeriod] = useState<AssignmentPeriod | null>(() => {
+    const from = params.get('from');
+    const to = params.get('to');
+    return from && to ? { from, to } : null;
+  });
   const [assignmentTarget, setAssignmentTarget] = useState<Program | null>(
     null,
   );
@@ -409,8 +762,17 @@ export default function EnrollmentsManagementPage() {
   const [pageSize, setPageSize] = useState(15);
   const [page, setPage] = useState(1);
   const [typeFilter, setTypeFilter] = useState<'' | 'COURSE' | 'PATH'>('');
-  const [statusFilter, setStatusFilter] = useState<EnrollmentStatus | ''>('');
-  const [deptFilter, setDeptFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState<EnrollmentStatus | ''>(
+    () => {
+      const value = params.get('status');
+      return value === 'OVERDUE' ||
+        value === 'IN_PROGRESS' ||
+        value === 'COMPLETED'
+        ? value
+        : '';
+    },
+  );
+  const [deptFilter, setDeptFilter] = useState(params.get('department') ?? '');
   const [localKeyword, setLocalKeyword] = useState('');
 
   // Assignment Wizard Modal state
@@ -439,10 +801,9 @@ export default function EnrollmentsManagementPage() {
   const [assigning, setAssigning] = useState(false);
 
   // Extend Deadline Modal
-  const [editingEnrollment, setEditingEnrollment] =
-    useState<EnrollmentItem | null>(null);
-  const [newDeadline, setNewDeadline] = useState('');
-  const [updatingDeadline, setUpdatingDeadline] = useState(false);
+  const [editingEnrollment, setEditingEnrollment] = useState<
+    EnrollmentItem | Program | null
+  >(null);
 
   // Cancel Enrollment
   const [deletingEnrollment, setDeletingEnrollment] =
@@ -451,6 +812,7 @@ export default function EnrollmentsManagementPage() {
 
   const navigate = (next: EnrollmentView, selected: Program | null = null) => {
     setView(next);
+    setPeriod(null);
     setProgram(selected);
     setPage(1);
     setTypeFilter('');
@@ -472,6 +834,7 @@ export default function EnrollmentsManagementPage() {
         const res = await enrollmentsService.getAll({
           page,
           limit: pageSize,
+          ...period,
           type: program?.mode || typeFilter || undefined,
           courseId: program?.mode === 'COURSE' ? program.id : undefined,
           pathId: program?.mode === 'PATH' ? program.id : undefined,
@@ -482,6 +845,19 @@ export default function EnrollmentsManagementPage() {
         if (!active) return;
         if (page > Math.max(1, res.totalPages))
           setPage(Math.max(1, res.totalPages));
+        const target = res.data[0]?.target;
+        if (target) {
+          setProgram((current) =>
+            current && !current.title && current.id === target.id
+              ? {
+                  ...current,
+                  title: target.title,
+                  code: target.code ?? '',
+                  published: target.isPublished,
+                }
+              : current,
+          );
+        }
         setList(res);
       } catch {
         if (active) setLoadFailed(true);
@@ -495,7 +871,9 @@ export default function EnrollmentsManagementPage() {
     };
   }, [
     showRoster,
-    program,
+    program?.id,
+    program?.mode,
+    period,
     page,
     pageSize,
     typeFilter,
@@ -593,7 +971,9 @@ export default function EnrollmentsManagementPage() {
     return counts;
   }, [initialEmployees]);
 
+  const { departments } = useDepartmentCatalog();
   const knownDepartments = useMemo(() => {
+    if (departments) return departments.map((item) => item.name);
     const set = new Set<string>(Object.keys(departmentCounts));
     for (const row of list?.data ?? []) {
       const dept = row.user?.department?.trim();
@@ -602,7 +982,7 @@ export default function EnrollmentsManagementPage() {
       }
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'vi'));
-  }, [departmentCounts, list?.data]);
+  }, [departmentCounts, list?.data, departments]);
 
   const pastedTokens = useMemo(() => parsePastedTokens(empSearch), [empSearch]);
   const hasServerQuery =
@@ -872,28 +1252,6 @@ export default function EnrollmentsManagementPage() {
     }
   };
 
-  const handleSaveDeadline = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingEnrollment || !newDeadline) return;
-    setUpdatingDeadline(true);
-    try {
-      await enrollmentsService.updateDeadline(
-        editingEnrollment.id,
-        newDeadline,
-      );
-      success('Đã gia hạn thời gian hoàn thành.');
-      setEditingEnrollment(null);
-      refresh();
-    } catch (err) {
-      showError(
-        'Không thể cập nhật hạn chót',
-        err instanceof ApiError ? err.message : undefined,
-      );
-    } finally {
-      setUpdatingDeadline(false);
-    }
-  };
-
   const handleDeleteEnrollment = async () => {
     if (!deletingEnrollment) return;
     setDeleting(true);
@@ -1012,14 +1370,14 @@ export default function EnrollmentsManagementPage() {
       align: 'right',
       className: 'md:w-[116px] xl:w-[128px] whitespace-nowrap',
       render: (row) => {
-        const due = formatDaysRemaining(row.deadline);
+        const due = formatLearningCountdown(row.deadline);
         const isOverdue =
           row.status !== 'COMPLETED' &&
           (row.status === 'OVERDUE' || due.tone === 'danger');
         return (
           <div className="whitespace-nowrap">
             <p className="text-xs font-medium tabular-nums">
-              {formatDate(row.deadline)}
+              {formatLearningDeadline(row.deadline)}
             </p>
             <p
               className={`text-[11px] ${
@@ -1045,9 +1403,9 @@ export default function EnrollmentsManagementPage() {
         <RowMenu label={`Thao tác với ${r.user?.fullName || r.userId}`}>
           <button
             type="button"
+            disabled={r.status === 'COMPLETED'}
             onClick={() => {
               setEditingEnrollment(r);
-              setNewDeadline(toFutureDateInputValue(14));
             }}
           >
             <CalendarClock className="size-4" />
@@ -1078,24 +1436,42 @@ export default function EnrollmentsManagementPage() {
       <PageHeader
         title="Giao bài & Ghi danh"
         action={
-          (program?.published !== false || user?.role === 'ADMIN') && (
-            <Button
-              onClick={() => openWizard(program)}
-              leftIcon={
-                program ? (
-                  <UserPlus className="size-4" />
-                ) : (
-                  <ClipboardPlus className="size-4" />
-                )
-              }
-            >
-              {program
-                ? 'Thêm học viên'
-                : view === 'PATH'
-                  ? 'Giao lộ trình'
-                  : 'Giao bài đào tạo'}
-            </Button>
-          )
+          <div className="flex flex-wrap gap-2">
+            {program && (
+              <Button
+                variant="secondary"
+                leftIcon={<CalendarClock className="size-4" />}
+                disabled={
+                  !program.title ||
+                  statusFilter === 'COMPLETED' ||
+                  loading ||
+                  loadFailed
+                }
+                onClick={() => setEditingEnrollment(program)}
+              >
+                Gia hạn
+              </Button>
+            )}
+            {(!program || program.title) &&
+              (program?.published !== false || user?.role === 'ADMIN') && (
+                <Button
+                  onClick={() => openWizard(program)}
+                  leftIcon={
+                    program ? (
+                      <UserPlus className="size-4" />
+                    ) : (
+                      <ClipboardPlus className="size-4" />
+                    )
+                  }
+                >
+                  {program
+                    ? 'Thêm học viên'
+                    : view === 'PATH'
+                      ? 'Giao lộ trình'
+                      : 'Giao bài đào tạo'}
+                </Button>
+              )}
+          </div>
         }
       />
       {program ? (
@@ -1112,7 +1488,8 @@ export default function EnrollmentsManagementPage() {
             {program.code}
           </span>
           <h2 className="font-semibold [overflow-wrap:anywhere]">
-            {program.title}
+            {program.title ||
+              (loading ? 'Đang tải…' : 'Không có ghi danh phù hợp')}
           </h2>
           {program.mode === 'COURSE' && (
             <span className="text-xs text-[var(--text-secondary)]">
@@ -1147,6 +1524,19 @@ export default function EnrollmentsManagementPage() {
       )}
       {showRoster && (
         <>
+          {period && (
+            <button
+              type="button"
+              className="self-start text-xs font-medium text-[var(--accent)] hover:underline"
+              onClick={() => {
+                setPeriod(null);
+                setPage(1);
+              }}
+              aria-label={periodLabel(period) + ' · Bỏ lọc ngày giao'}
+            >
+              {periodLabel(period)} ×
+            </button>
+          )}
           <FilterBar
             placeholder={
               program
@@ -1156,9 +1546,11 @@ export default function EnrollmentsManagementPage() {
             search={localKeyword}
             onSearch={setLocalKeyword}
             active={
-              [statusFilter, typeFilter, deptFilter].filter(Boolean).length
+              [statusFilter, typeFilter, deptFilter, period].filter(Boolean)
+                .length
             }
             onReset={() => {
+              setPeriod(null);
               setLocalKeyword('');
               setTypeFilter('');
               setStatusFilter('');
@@ -1205,6 +1597,9 @@ export default function EnrollmentsManagementPage() {
               className="h-8 max-w-[190px] rounded-[4px] border border-[var(--border-default)] bg-white px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
             >
               <option value="">Mọi phòng ban</option>
+              {deptFilter && !knownDepartments.includes(deptFilter) && (
+                <option>{deptFilter}</option>
+              )}
               {knownDepartments.map((dept) => (
                 <option key={dept} value={dept}>
                   {dept}
@@ -1644,59 +2039,20 @@ export default function EnrollmentsManagementPage() {
         </form>
       </Modal>
 
-      {/* Extend Deadline Modal with 1-Click Quick Presets */}
-      <Modal
-        open={Boolean(editingEnrollment)}
-        onClose={() => setEditingEnrollment(null)}
-        title="Gia hạn hoàn thành"
-        subtitle={`Học viên: ${editingEnrollment?.user?.fullName || ''}`}
-        maxWidth="max-w-sm"
-        footer={
-          <>
-            <Button
-              variant="secondary"
-              onClick={() => setEditingEnrollment(null)}
-            >
-              Hủy
-            </Button>
-            <Button onClick={handleSaveDeadline} loading={updatingDeadline}>
-              Lưu hạn mới
-            </Button>
-          </>
-        }
-      >
-        <form onSubmit={handleSaveDeadline} className="space-y-3">
-          <Input
-            label="Ngày hạn chót mới *"
-            type="date"
-            required
-            value={newDeadline}
-            onChange={(e) => setNewDeadline(e.target.value)}
-          />
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-[var(--text-muted)]">
-              Chọn nhanh:
-            </span>
-            {[7, 14, 30, 60].map((days) => {
-              const presetVal = toFutureDateInputValue(days);
-              return (
-                <button
-                  key={days}
-                  type="button"
-                  onClick={() => setNewDeadline(presetVal)}
-                  className={`rounded-[4px] border px-2 py-0.5 text-xs font-medium cursor-pointer ${
-                    newDeadline === presetVal
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                      : 'border-[var(--border-default)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--accent)]'
-                  }`}
-                >
-                  +{days} ngày
-                </button>
-              );
-            })}
-          </div>
-        </form>
-      </Modal>
+      {editingEnrollment && (
+        <ExtensionDialog
+          target={editingEnrollment}
+          period={period}
+          initialStatus={statusFilter}
+          initialDepartment={deptFilter}
+          pageMatches={localKeyword.trim() ? filteredTableRows : undefined}
+          close={() => setEditingEnrollment(null)}
+          saved={() => {
+            setEditingEnrollment(null);
+            refresh();
+          }}
+        />
+      )}
 
       <ConfirmDialog
         open={Boolean(deletingEnrollment)}

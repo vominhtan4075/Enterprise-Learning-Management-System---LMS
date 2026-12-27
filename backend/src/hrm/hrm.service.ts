@@ -6,6 +6,7 @@ import { RedisService } from '../common/redis/redis.service.js';
 import { paginate } from '../common/utils/pagination.util.js';
 import { PositionMapper } from '../common/utils/position-mapper.util.js';
 import { COMPETENCY_CACHE_PREFIX } from '../competency/competency.constants.js';
+import { CompetencyService } from '../competency/competency.service.js';
 import {
   computeEffectiveStatus,
   computeEndOfDayDeadlineVn,
@@ -89,6 +90,7 @@ export class HrmService {
     private readonly prisma: PrismaService,
     @Optional() private readonly redis?: RedisService,
     @Optional() private readonly passwordService: PasswordService = new PasswordService(),
+    private readonly competency: CompetencyService = new CompetencyService(prisma),
   ) {}
 
   // Dữ liệu nhân sự giả lập từ hệ thống HRM của NovaTech Solutions
@@ -182,6 +184,8 @@ export class HrmService {
   async syncUsers(payload: SyncHrmUsersDto) {
     const rawItems = this.extractEmployeeItems(payload);
     const validatedItems = rawItems.map((item, idx) => this.validateEmployeeItem(item, idx));
+    const catalog = await this.prisma.department.findMany({ select: { name: true } });
+    const departments = new Map(catalog.map(({ name }) => [name.toLowerCase(), name]));
 
     const defaultHashedPassword = await this.passwordService.hash(
       process.env.SEED_DEMO_PASSWORD || 'Password123!',
@@ -205,6 +209,7 @@ export class HrmService {
           where: { email: emp.email },
         });
 
+        if (existingUser?.deletedAt) throw new Error('Tài khoản đã bị xóa, không thể đồng bộ.');
         if (emp.employmentStatus === HrmEmploymentStatus.RESIGNED) {
           const result = await this.handleResignedEmployee(
             emp,
@@ -216,6 +221,11 @@ export class HrmService {
           continue;
         }
 
+        const department = departments.get(emp.department.replace(/\s+/g, ' ').toLowerCase());
+        if (!department) {
+          throw new Error(`Phòng ban “${emp.department}” chưa có trong danh mục. Vui lòng liên hệ Admin.`);
+        }
+        emp.department = department;
         const safeEmployeeCode = await this.resolveSafeEmployeeCode(
           emp.employeeCode,
           existingUser?.id,
@@ -432,14 +442,6 @@ export class HrmService {
               },
             },
           },
-          competencyMatrices: {
-            orderBy: { skillName: 'asc' },
-            select: {
-              skillName: true,
-              proficiencyScore: true,
-              updatedAt: true,
-            },
-          },
         },
       }),
       this.prisma.user.count({ where }),
@@ -448,6 +450,7 @@ export class HrmService {
         : undefined,
     ]);
 
+    const scores = await this.competency.getTrainingScores(users.map(user => user.id));
     const items = users.map((user) => {
       const learningPaths = user.pathEnrollments.map((pe) => ({
         enrollmentId: pe.id,
@@ -474,11 +477,7 @@ export class HrmService {
         source: ce.source,
       }));
 
-      const competencies = user.competencyMatrices.map((c) => ({
-        skillName: c.skillName,
-        proficiencyScore: Number(c.proficiencyScore),
-        updatedAt: c.updatedAt,
-      }));
+      const competencies = scores.get(user.id) ?? [];
 
       const allEnrollments = [...learningPaths, ...courses];
       let overallStatus: 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED' | 'OVERDUE' = 'NOT_STARTED';
@@ -737,7 +736,7 @@ export class HrmService {
       where: { id: existingUser.id },
       data: {
         fullName: emp.fullName,
-        department: emp.department,
+        // A retired department must never block offboarding. Keep the last assignment.
         jobTitle: emp.position,
         position: mappedPosition,
         isActive: false,
@@ -795,13 +794,14 @@ export class HrmService {
         department: emp.department,
         jobTitle: emp.position,
         position: mappedPosition,
-        isActive: true,
         ...(safeEmployeeCode ? { employeeCode: safeEmployeeCode } : {}),
         ...(emp.parsedStartDate ? { startDate: emp.parsedStartDate } : {}),
       },
     });
 
-    const assignedPathId = await this.assignPathForPosition(String(updatedUser.id), mappedPosition);
+    const assignedPathId = updatedUser.isActive
+      ? await this.assignPathForPosition(String(updatedUser.id), mappedPosition)
+      : null;
     await this.invalidateUserAndReportCaches(String(updatedUser.id));
     const action: HrmSyncAction = positionChanged ? 'POSITION_CHANGED' : 'UPDATED';
 
@@ -810,7 +810,9 @@ export class HrmService {
       summary.positionChangedCount += 1;
     }
 
-    const logMessage = positionChanged
+    const logMessage = !updatedUser.isActive
+      ? 'Đã cập nhật hồ sơ, giữ nguyên trạng thái khóa và không giao lộ trình.'
+      : positionChanged
       ? `Đã cập nhật thay đổi chức danh từ ${existingUser.position} sang ${mappedPosition} và gán lộ trình tương ứng.`
       : 'Đã cập nhật thông tin nhân sự hiện có từ HRM.';
 
@@ -832,7 +834,7 @@ export class HrmService {
       previousPosition: existingUser.position,
       department: emp.department,
       employmentStatus: emp.employmentStatus,
-      isActive: true,
+      isActive: updatedUser.isActive,
       action,
       assignedPathId,
       status: HrmSyncStatus.INITIATED,
@@ -853,7 +855,7 @@ export class HrmService {
         email: emp.email,
         password: defaultHashedPassword,
         fullName: emp.fullName,
-        department: emp.department,
+        departmentRef: { connect: { name: emp.department } },
         jobTitle: emp.position,
         position: mappedPosition,
         isActive: true,

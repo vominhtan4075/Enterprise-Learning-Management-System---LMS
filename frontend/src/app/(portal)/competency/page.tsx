@@ -334,7 +334,10 @@ export default function CompetencyMatrixPage() {
             header: 'Điểm TB',
             className: 'w-16 md:w-20',
             align: 'center',
-            render: (emp) => formatScore(emp.avgScore),
+            render: (emp) =>
+              emp.competencies.some(c => c.score !== null)
+                ? formatScore(emp.avgScore)
+                : '—',
           },
           ...skills.map((skill) => ({
             key: 'skill-' + skill,

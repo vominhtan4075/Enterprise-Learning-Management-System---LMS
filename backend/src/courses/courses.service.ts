@@ -1,3 +1,4 @@
+import { requiredLessons } from '../progress/unlock-engine.js';
 import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { createHash } from 'node:crypto';
@@ -11,7 +12,7 @@ import {
   DomainEvents,
 } from '../common/events/domain-events.js';
 import { paginate } from '../common/utils/pagination.util.js';
-import { COMPETENCY_CACHE_PREFIX } from '../competency/competency.constants.js';
+import { COMPETENCY_CACHE_PREFIX, courseSkillGroup } from '../competency/competency.constants.js';
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
 import { EnrollmentStatus, Prisma, RoleCode } from '../generated/prisma/client.js';
 import {
@@ -52,7 +53,7 @@ export class CoursesService {
         code,
         title: dto.title.trim(),
         description: dto.description?.trim() ?? null,
-        skillName: dto.skillName?.trim() || null,
+        skillName: dto.skillName,
         estimatedHours: dto.estimatedHours ?? 0,
         createdById: actor.id,
         isPublished: false,
@@ -93,7 +94,7 @@ export class CoursesService {
       mine: query.mine ?? false,
     });
     const hash = createHash('sha1').update(hashPayload).digest('hex');
-    const cacheKey = `lms:courses:list:${hash}`;
+    const cacheKey = `lms:courses:list:groups:${hash}`;
 
     return this.redis.remember(cacheKey, 60, async () => {
       const where: Prisma.CourseWhereInput = {
@@ -181,7 +182,10 @@ export class CoursesService {
         this.prisma.course.count({ where }),
       ]);
 
-      return paginate(items, total, safePage, safeLimit);
+      return paginate(
+        items.map(item => ({ ...item, skillName: courseSkillGroup(item.skillName) ?? item.skillName })),
+        total, safePage, safeLimit,
+      );
     });
   }
 
@@ -220,6 +224,7 @@ export class CoursesService {
       throw this.notFound(id);
     }
 
+    course.skillName = courseSkillGroup(course.skillName) ?? course.skillName;
     if (
       (actor.role === RoleCode.TRAINER && course.createdById !== actor.id) ||
       (actor.role === RoleCode.HR && !course.isPublished)
@@ -285,58 +290,62 @@ export class CoursesService {
               lockedReason: courseLockedReason,
             }
           : {}),
-        modules: course.modules.map((mod) => ({
-          ...mod,
-          ...(snapshot
-            ? {
-                state:
-                  courseState === 'LOCKED'
-                    ? 'LOCKED'
-                    : (snapshot.modules.get(mod.id) ?? 'LOCKED'),
-              }
-            : {}),
-          lessons: mod.lessons.map(
-            ({
-              contentUrl: _u,
-              contentText: _t,
-              fileId: _f,
-              ...lessonRest
-            }) => {
-              const lInfo = snapshot?.lessons.get(lessonRest.id);
-              return {
-                ...lessonRest,
-                ...(snapshot
-                  ? {
-                      state:
-                        courseState === 'LOCKED'
-                          ? 'LOCKED'
-                          : (lInfo?.state ?? 'LOCKED'),
-                      lockedReason:
-                        lInfo?.lockedReason ?? courseLockedReason ?? null,
-                    }
-                  : {}),
-              };
-            },
-          ),
-          quiz: mod.quiz
-            ? {
-                ...mod.quiz,
-                ...(snapshot
-                  ? {
-                      state:
-                        courseState === 'LOCKED'
-                          ? 'LOCKED'
-                          : (snapshot.quizzes.get(mod.quiz.id)?.state ??
-                            'LOCKED'),
-                      lockedReason:
-                        snapshot.quizzes.get(mod.quiz.id)?.lockedReason ??
-                        courseLockedReason ??
-                        null,
-                    }
-                  : {}),
-              }
-            : null,
-        })),
+        modules: course.modules.map((mod) => {
+          const required = new Set(requiredLessons(mod.lessons, !!mod.quiz?.isPublished).map(l => l.id));
+          return {
+            ...mod,
+            ...(snapshot
+              ? {
+                  state:
+                    courseState === 'LOCKED'
+                      ? 'LOCKED'
+                      : (snapshot.modules.get(mod.id) ?? 'LOCKED'),
+                }
+              : {}),
+            lessons: mod.lessons.map(
+              ({
+                contentUrl: _u,
+                contentText: _t,
+                fileId: _f,
+                ...lessonRest
+              }) => {
+                const lInfo = snapshot?.lessons.get(lessonRest.id);
+                return {
+                  ...lessonRest,
+                  isRequired: required.has(lessonRest.id),
+                  ...(snapshot
+                    ? {
+                        state:
+                          courseState === 'LOCKED'
+                            ? 'LOCKED'
+                            : (lInfo?.state ?? 'LOCKED'),
+                        lockedReason:
+                          lInfo?.lockedReason ?? courseLockedReason ?? null,
+                      }
+                    : {}),
+                };
+              },
+            ),
+            quiz: mod.quiz
+              ? {
+                  ...mod.quiz,
+                  ...(snapshot
+                    ? {
+                        state:
+                          courseState === 'LOCKED'
+                            ? 'LOCKED'
+                            : (snapshot.quizzes.get(mod.quiz.id)?.state ??
+                              'LOCKED'),
+                        lockedReason:
+                          snapshot.quizzes.get(mod.quiz.id)?.lockedReason ??
+                          courseLockedReason ??
+                          null,
+                      }
+                    : {}),
+                }
+              : null,
+          };
+        }),
       };
     }
 
@@ -385,7 +394,7 @@ export class CoursesService {
       data.description = dto.description.trim();
     }
     if (dto.skillName !== undefined) {
-      data.skillName = dto.skillName.trim() || null;
+      data.skillName = dto.skillName;
     }
     if (dto.estimatedHours !== undefined) {
       data.estimatedHours = dto.estimatedHours;

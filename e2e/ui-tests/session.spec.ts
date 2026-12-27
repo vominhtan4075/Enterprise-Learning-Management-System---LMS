@@ -49,9 +49,9 @@ test('Giữ câu trả lời khi không thao tác và đăng xuất đúng 8 gi�
       activityCount++;
       return route.fulfill({ status: 404 });
     }
-    if (path === 'quizzes/demo')
+    if (path === 'quizzes/demo' || path === 'quizzes/demo/start')
       return send({
-        id: 'demo',
+        id: 'demo', attemptId: 'demo-1', startedAt: new Date(start).toISOString(), remainingSeconds: 9 * 3600,
         title: 'Kiểm tra thử',
         passingScore: 70,
         module: { courseId: 'course' },
@@ -66,8 +66,6 @@ test('Giữ câu trả lời khi không thao tác và đăng xuất đúng 8 gi�
           },
         ],
       });
-    if (path === 'quizzes/demo/start')
-      return send({ startedAt: new Date(start).toISOString(), remainingSeconds: 9 * 3600 });
     return send({ data: [], total: 0, unreadCount: 0 });
   });
   await page.goto('/quizzes/demo?start=1');
@@ -83,4 +81,39 @@ test('Giữ câu trả lời khi không thao tác và đăng xuất đúng 8 gi�
   await page.clock.fastForward(minute);
   await expect(page).toHaveURL(/\/login/);
   expect(refreshCount).toBe(3);
+});
+
+test('Làm bài theo phiên bản đã mở và nộp đúng mã phiên', async ({ page }) => {
+  const user = { id: 'emp', role: 'EMPLOYEE', email: 'emp@example.test', fullName: 'Học viên' };
+  await page.addInitScript(profile => {
+    sessionStorage.setItem('novatech_lms_user', JSON.stringify(profile));
+    sessionStorage.setItem('novatech_lms_access_token', 'mock');
+  }, user);
+  await page.route('**/api/v1/**', async route => {
+    const path = new URL(route.request().url()).pathname.split('/api/v1/')[1];
+    const send = (json: unknown) => route.fulfill({ json });
+    if (path === 'auth/me') return send(user);
+    if (path === 'quizzes/demo' || path === 'quizzes/demo/start') {
+      const active = path.endsWith('/start');
+      return send({
+        id: 'demo', attemptId: active ? 'attempt-1' : undefined, title: 'Kiểm tra',
+        module: { courseId: 'course' }, passingScore: 70, remainingSeconds: null,
+        startedAt: '2026-12-01T08:00:00Z',
+        questions: [{
+          id: active ? 'frozen' : 'new', questionText: active ? 'Nội dung lúc mở đề' : 'Nội dung khác',
+          options: [{ key: 'A', text: 'Chọn A' }, { key: 'B', text: 'Chọn B' }],
+        }],
+      });
+    }
+    if (path === 'quizzes/demo/submit') return send({ attemptId: 'attempt-1', score: 100, isPassed: true });
+    return send({ data: [], total: 0, unreadCount: 0 });
+  });
+  await page.goto('/quizzes/demo?start=1');
+  await expect(page.getByText('Nội dung lúc mở đề', { exact: false }).first()).toBeVisible();
+  await page.getByRole('radio').first().check();
+  const submitted = page.waitForRequest('**/quizzes/demo/submit');
+  await page.getByRole('button', { name: 'Nộp bài', exact: true }).first().click();
+  expect((await submitted).postDataJSON()).toEqual({
+    attemptId: 'attempt-1', answers: [{ questionId: 'frozen', selectedOption: 'A' }],
+  });
 });

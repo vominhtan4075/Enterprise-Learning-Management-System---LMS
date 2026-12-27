@@ -169,7 +169,12 @@
   - Body: `{ pathId, deadline, userId? | userIds? | department? | targetPosition?, allowIncomplete? }`.
   - **Response `201` chung của 2 API giao bài:** `{ createdCount, skippedCount, matched, enrollmentIds[], skipped: [{ userId, reason }], enrollmentId?, assignedAt?, deadline?, status? }`. *(Giao đơn lẻ bị trùng trả `409 CONFLICT`)*.
 - **`GET /enrollments`**: Query `page, limit, type: 'COURSE'|'PATH', userId, courseId, pathId, department, status, overdue`. `HR/ADMIN` xem toàn bộ, `TRAINER` xem bài mình giao hoặc thuộc khóa mình tạo, `EMPLOYEE` xem bài của chính mình.
-- **`PUT /enrollments/:id`** (`HR, TRAINER, ADMIN`): `{ deadline }` ở tương lai (đặt lại nhắc hạn tự động).
+  - `from` và `to` lọc theo ngày giao, bao gồm cả hai ngày theo giờ Việt Nam (`YYYY-MM-DD`).
+- **`PUT /enrollments/:id`** nhận `{ deadline, previousDeadline? }` cho một ghi danh. Chỉ chấp nhận hạn mới trong tương lai, sau hạn hiện tại và chưa hoàn thành.
+- **`POST /enrollments/extend`** nhận `{ type, targetId, changes: [{ id, previousDeadline, deadline }] }`. Mỗi `id` là mã ghi danh trực tiếp của khóa (`COURSE`) hoặc lộ trình (`PATH`). Gửi nguyên mốc `previousDeadline` từ danh sách. HR và Admin có thể gia hạn cả hai loại. Trainer chỉ được gia hạn khóa mình giao hoặc quản lý.
+  - Người quản trị chọn ngày hạn mới theo giờ Việt Nam. Chỉ gửi các ghi danh có hạn sớm hơn ngày đã chọn.
+  - Kết quả `{ updatedCount }`. Nếu một bản ghi không còn hợp lệ, toàn bộ giao dịch bị hủy. Tải lại danh sách trước khi xác nhận lại. Mỗi thay đổi thành công được ghi nhật ký và xóa nhắc hạn cũ của cả người học và người giao.
+  - Cả hai API gia hạn đều tạo một thông báo `DEADLINE_REMINDER` trong hệ thống cho mỗi học viên được đổi hạn. Thông báo ghi hạn cũ và mới theo giờ Việt Nam, kèm `refType` và `refId` trỏ đến khóa học hoặc lộ trình. Các lần gia hạn tiếp theo giữ lại thông báo này.
 - **`DELETE /enrollments/:id`** (`HR, ADMIN`): Hủy ghi danh nhưng bảo toàn lịch sử `UserProgress` và `QuizAttempt`.
 
 ---
@@ -182,6 +187,13 @@
 
 ---
 
+**Ghi danh và báo cáo**
+
+- Nhật ký quản trị ghi nhận giao bài thủ công, đổi hạn và hủy ghi danh theo từng người với các mã `ENROLL`, `DEADLINE_CHANGE`, `UNENROLL`. Có thể tìm theo mã hoặc tên khóa và lộ trình. Khi hủy, hệ thống lưu trạng thái, hạn, tiến độ và ngày hoàn thành trước khi gỡ. Điểm thi và tiến độ từng bài vẫn được giữ.
+- Nếu một học phần không có quiz đã xuất bản và chỉ có bài tự chọn, mọi bài trong học phần đó đều tính vào tiến độ và điều kiện mở khóa. Nếu có quiz đã xuất bản, chỉ các bài bắt buộc và quiz được tính.
+- Ma trận hiển thị nhân viên đang hoạt động. Trainer xem học viên được mình giao khóa hoặc thuộc khóa mình quản lý. Điểm ma trận và Excel của Trainer chỉ tính quiz thuộc khóa của Trainer. HRM và ma trận dùng điểm cao nhất từng quiz đã nộp, sau đó tính trung bình theo nhóm kỹ năng.
+- Đồng bộ HRM giữ nguyên khóa tài khoản. Nhân sự đã khóa không được tự gán lộ trình khi đồng bộ và không nhận nhắc hạn.
+
 ### MODULE 11: QUIZZES & QUESTIONS (`/api/v1/quizzes`, `/api/v1/modules/:moduleId/quiz`, `/api/v1/questions`)
 > Hệ thống MVP v1.0 sử dụng câu hỏi **trắc nghiệm 1 đáp án đúng (MCQ `2–6` lựa chọn `A–F`)** (`options: [{ key, text }]` + `selectedOption`). Thứ tự câu hỏi cố định theo ID tuần tự thời gian (UUID v7, `orderBy: { id: 'asc' }`), đảm bảo chỉnh sửa nội dung không làm nhảy vị trí câu hỏi.
 
@@ -190,17 +202,19 @@
   - **`HR`:** Chỉ xem được đề của khóa học đã xuất bản và **bị ẩn hoàn toàn `correctAnswer` & `explanation`**.
   - **`TRAINER` (chủ khóa học) & `ADMIN`:** Trả đầy đủ cả câu hỏi `isActive = false`, `correctAnswer`, `explanation`, `relatedLesson { id, title, lessonOrder }` và `_count: { quizAttempts }`. (`TRAINER` không phải chủ khóa học nhận `404`).
 - **`POST /quizzes/:id/start`** (`EMPLOYEE`):
-  - Khởi tạo hoặc khôi phục phiên thi tính giờ trên Redis (`lms:quiz:session:{quizId}:{userId}`) + bộ nhớ dự phòng cục bộ, chống nhấn `F5` reset đồng hồ.
-  - `200 OK`: `{ quizId, startedAt, expiresAt, remainingSeconds }` *(chặn `422 QUIZ_MAX_ATTEMPTS_REACHED` nếu đã hết lượt)*.
+  - Mỗi cặp học viên và đề chỉ có một phiên đang mở trên PostgreSQL. Mở lại trả về cùng mã phiên, nội dung, ngưỡng điểm và mốc thời gian ban đầu.
+  - `200 OK` trả `{ attemptId, quizId, startedAt, expiresAt, remainingSeconds, title, passingScore, maxAttempts, timeLimitMin, questions }`. Câu hỏi không chứa đáp án đúng. Hết lượt trả `422 QUIZ_MAX_ATTEMPTS_REACHED`.
 - **`POST /quizzes/:id/submit`** (`EMPLOYEE`):
-  - Body: `{ "answers": [{ "questionId": "...", "selectedOption": "A" }] }`
+  - Body: `{ "attemptId": "<mã từ /start>", "answers": [{ "questionId": "...", "selectedOption": "A" }] }`
+  - Gửi lại cùng `attemptId` trả kết quả đã lưu, không chấm lại. Thiếu mã trả `400`, mã lạ hoặc sai người dùng trả `409`.
   - `201`: `{ attemptId, score, isPassed, attemptNumber, maxAttempts, remainingAttempts, suggestedLessons: [{ lessonId, lessonTitle }] }` *(chặn `422 QUIZ_MAX_ATTEMPTS_REACHED` nếu hết lượt; quá hạn giờ + 15s ân hạn mạng sẽ ghi nhận 1 lượt `EXPIRED`, `0%` và trả `422`)*.
 - **`GET /quizzes/:id/retake-suggestions`**:
   - `{ quizId?, lastAttemptScore?, message, suggestedLessons: [{ lessonId, lessonTitle }] }` *(nếu học viên đã có bất kỳ lượt nào Đạt thì trả thông báo đã hoàn thành kèm `suggestedLessons: []`; nếu chưa đạt thì hiển thị theo đúng `passingScore` cấu hình của đề)*.
 - **Quản trị Đề thi & Câu hỏi (`TRAINER` owner / `ADMIN`):**
   - `POST /modules/:moduleId/quiz`: `{ title, passingScore?: 70..100, timeLimitMin?: 1..240 | null, maxAttempts?: 1..20, isPublished?: false }` *(quan hệ 1-1 với học phần, trùng trả `409`)*.
   - `PUT /quizzes/:id`: Cập nhật cấu hình / bật `isPublished: true` *(bắt buộc `>= 1` câu hỏi `isActive = true` đối với cả `TRAINER` và `ADMIN`; chặn `TRAINER` hủy xuất bản khi khóa học đang có học viên `IN_PROGRESS`)*.
-  - `DELETE /quizzes/:id`: `TRAINER` chỉ xóa được khi chưa có lượt làm bài và (nếu đang publish) không có học viên `IN_PROGRESS`; `ADMIN` có quyền xóa quản trị.
+  - `DELETE /quizzes/:id` chặn cả Admin và Trainer khi có phiên đang mở hoặc có kết quả. Trainer còn bị chặn khi đề đang xuất bản và có người học.
+  - `GET /quizzes/:id/versions` liệt kê các phiên bản đã có kết quả. `GET /quizzes/:id/versions/:versionId` trả đề và đáp án gốc cho Admin hoặc Trainer phụ trách. Lượt thi cũ thiếu bản chụp vẫn giữ điểm.
   - `POST /quizzes/:id/questions`: `{ questionText, options: [{ key, text }] (2–6 lựa chọn), correctAnswer, relatedLessonId?, skillName?, explanation?, conceptTag?, isActive? }` *(tự động kế thừa `Course.skillName` nếu bỏ trống `skillName`)*.
   - `PUT /questions/:id`, `DELETE /questions/:id` *(xóa mềm; chặn `TRAINER` tắt/xóa câu active cuối cùng nếu đề đang `isPublished: true`)*.
   - `GET /quizzes/questions-template`: Tải file mẫu `mau-nhap-cau-hoi-quiz.xlsx`.
@@ -210,7 +224,7 @@
 
 ### MODULE 12: REPORTS & COMPETENCY MATRIX (`/api/v1/reports`, `/api/v1/competency`)
 - **`GET /reports/dashboard`**: Query `from?, to?` (`YYYY-MM-DD`). Trả cấu trúc tự động theo 4 Role (`ADMIN/HR`, `TRAINER`, `EMPLOYEE`).
-- **`GET /reports/course-options`** (`HR, ADMIN, TRAINER`): Trả danh sách khóa học `{ id, code, title, deletedAt, createdAt }` phục vụ dropdown lọc báo cáo, bao gồm cả khóa đã xóa mềm nhưng còn lịch sử ghi danh hoặc lượt thi.
+  - Với Admin, HR và Trainer, `roster` tổng hợp trạng thái hiện tại của các lượt ghi danh được giao trong kỳ và còn hiển thị ở trang Ghi danh. Các nhóm `departments` và `programs` xếp theo số lượt quá hạn giảm dần. Trainer chỉ quản lý ghi danh khóa học thuộc phạm vi của mình. Số liệu báo cáo lịch sử vẫn giữ các lượt hoàn thành của chương trình đã gỡ.
 - **`GET /reports/competency-matrix`** (`HR, ADMIN, TRAINER` — query `department?, learningPathId?, position?`):
   - Đo mức độ thành thạo theo **`MAX(score)` (`bestScore`)** của từng học viên trên mỗi kỹ năng (`PASSED | GAP | NOT_ASSESSED`).
 - **`GET /reports/competency-matrix/me`**: Hồ sơ năng lực cá nhân của người đang đăng nhập (tổng hợp cả Lộ trình lẫn Khóa học lẻ; kỹ năng chưa thi giữ `score: null`, `status: 'NOT_ASSESSED'`).

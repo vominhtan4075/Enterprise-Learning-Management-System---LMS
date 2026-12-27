@@ -1,4 +1,7 @@
 import { jest, describe, beforeEach, it, expect } from '@jest/globals';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { CreateCourseDto, UpdateCourseDto } from './dto/course.dto.js';
 import { CoursesService } from './courses.service.js';
 import { PrismaService } from '../prisma.service.js';
 import { RedisService } from '../common/redis/redis.service.js';
@@ -110,13 +113,34 @@ describe('CoursesService (WP5 – 5.1 Course)', () => {
     );
   });
 
+  describe('Nhóm kỹ năng khóa học', () => {
+    it.each(['Onboarding', 'Java Backend', 'React Frontend', 'Cloud & DevOps'])(
+      'chấp nhận nhóm %s khi tạo và cập nhật',
+      async (skillName) => {
+        const dto = plainToInstance(CreateCourseDto, { code: 'NEW', title: 'Test', skillName });
+        expect(await validate(dto)).toHaveLength(0);
+        expect(await validate(plainToInstance(UpdateCourseDto, { skillName }))).toHaveLength(0);
+      },
+    );
+
+    it('bắt buộc chọn nhóm khi tạo và cho phép giữ nguyên khi sửa', async () => {
+      const dto = plainToInstance(CreateCourseDto, { code: 'NEW', title: 'Test' });
+      expect((await validate(dto)).map(e => e.property)).toEqual(['skillName']);
+      expect(await validate(plainToInstance(UpdateCourseDto, { title: 'New' }))).toHaveLength(0);
+      for (const skillName of [null, '', 'Java Core & OOP', 'Khác']) {
+        const errors = await validate(plainToInstance(UpdateCourseDto, { skillName }));
+        expect(errors.map(e => e.property)).toEqual(['skillName']);
+      }
+    });
+  });
+
   describe('create()', () => {
     it('nên trả về 409 CONFLICT khi mã khóa học (code) đã tồn tại', async () => {
       prismaMock.course.findUnique.mockResolvedValue({ id: 'c-existing' } as never);
 
       await expect(
         service.create(
-          { code: 'JAVA_01', title: 'Java Core' },
+          { code: 'JAVA_01', title: 'Java Core', skillName: 'Java Backend' },
           trainerA,
         ),
       ).rejects.toMatchObject({
@@ -132,7 +156,7 @@ describe('CoursesService (WP5 – 5.1 Course)', () => {
       );
 
       const res = await service.create(
-        { code: 'java_01', title: 'Java Core', estimatedHours: 16 },
+        { code: 'java_01', title: 'Java Core', skillName: 'Java Backend', estimatedHours: 16 },
         trainerA,
       );
 

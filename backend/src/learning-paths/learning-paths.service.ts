@@ -1,3 +1,4 @@
+import { requiredLessons } from '../progress/unlock-engine.js';
 import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash } from 'node:crypto';
@@ -633,8 +634,8 @@ export class LearningPathsService {
                 where: { deletedAt: null },
                 select: {
                   lessons: {
-                    where: { deletedAt: null, isRequired: true },
-                    select: { id: true },
+                    where: { deletedAt: null },
+                    select: { id: true, isRequired: true },
                   },
                   quiz: {
                     select: { id: true, isPublished: true },
@@ -656,7 +657,7 @@ export class LearningPathsService {
     for (const pc of pathCourses ?? []) {
       if (!pc.course || pc.course.deletedAt || !pc.course.isPublished) continue;
       for (const mod of pc.course.modules ?? []) {
-        for (const les of mod.lessons ?? []) {
+        for (const les of requiredLessons(mod.lessons ?? [], !!mod.quiz?.isPublished)) {
           requiredLessonIds.push(les.id);
         }
         if (mod.quiz?.isPublished) {

@@ -9,8 +9,14 @@ import type { AuthenticatedUser } from '../common/decorators/current-user.decora
 describe('UsersService (WP4)', () => {
   let service: UsersService;
   let prismaMock: {
+    department: {
+      findUniqueOrThrow: ReturnType<typeof jest.fn>;
+      delete: ReturnType<typeof jest.fn>;
+      update: ReturnType<typeof jest.fn>;
+      findMany: ReturnType<typeof jest.fn>;
+    };
     $transaction: (write: (client: unknown) => unknown) => unknown;
-    userAuditLog: { create: ReturnType<typeof jest.fn> };
+    userAuditLog: { create: ReturnType<typeof jest.fn>; createMany: ReturnType<typeof jest.fn> };
     role: { findUnique: ReturnType<typeof jest.fn> };
     user: {
       findFirst: ReturnType<typeof jest.fn>;
@@ -18,6 +24,7 @@ describe('UsersService (WP4)', () => {
       count: ReturnType<typeof jest.fn>;
       create: ReturnType<typeof jest.fn>;
       update: ReturnType<typeof jest.fn>;
+      updateManyAndReturn: ReturnType<typeof jest.fn>;
     };
   };
   let redisMock: {
@@ -53,7 +60,13 @@ describe('UsersService (WP4)', () => {
     passwordService = new PasswordService();
     prismaMock = {
       $transaction: (write) => write(prismaMock),
-      userAuditLog: { create: jest.fn() },
+      userAuditLog: { create: jest.fn(), createMany: jest.fn() },
+      department: {
+        findUniqueOrThrow: jest.fn(),
+        delete: jest.fn(),
+        update: jest.fn(),
+        findMany: jest.fn(),
+      },
       role: { findUnique: jest.fn() },
       user: {
         findFirst: jest.fn(),
@@ -61,6 +74,7 @@ describe('UsersService (WP4)', () => {
         count: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
+        updateManyAndReturn: jest.fn(),
       },
     };
     redisMock = {
@@ -74,6 +88,90 @@ describe('UsersService (WP4)', () => {
       redisMock as unknown as RedisService,
       passwordService,
     );
+  });
+
+  describe('department catalog', () => {
+    function mockTransferDepartments() {
+      prismaMock.department.findUniqueOrThrow
+        .mockResolvedValueOnce({ name: 'QA' } as never)
+        .mockResolvedValueOnce({ name: 'IT' } as never);
+    }
+
+    it('chuyển cả phòng, kể cả tài khoản khóa, và ghi nhật ký từng người', async () => {
+      mockTransferDepartments();
+      prismaMock.user.updateManyAndReturn.mockResolvedValue([{ id: 'u1' }, { id: 'u2' }] as never);
+      const result = await service.transferDepartment('qa', {
+        scope: 'ALL', expectedCount: 2, targetDepartmentId: 'it',
+      }, mockAdminActor);
+      expect(result).toEqual({ movedCount: 2, source: 'QA', target: 'IT' });
+      expect(prismaMock.user.updateManyAndReturn).toHaveBeenCalledWith(expect.objectContaining({
+        where: { department: 'QA', deletedAt: null },
+        data: { department: 'IT' },
+      }));
+      expect(prismaMock.userAuditLog.createMany).toHaveBeenCalledWith({
+        data: ['u1', 'u2'].map((targetId) => expect.objectContaining({
+          actorId: mockAdminActor.id, targetId, action: 'PROFILE_UPDATE',
+          previousValue: 'QA', newValue: 'IT', changedFields: ['department'],
+        })),
+      });
+      expect(prismaMock.department.delete).not.toHaveBeenCalled();
+    });
+
+    it('hủy giao dịch nếu một trong các nhân viên được chọn không còn ở phòng gốc', async () => {
+      mockTransferDepartments();
+      prismaMock.user.updateManyAndReturn.mockResolvedValue([{ id: 'u1' }] as never);
+      const userIds = ['u1', 'u2'];
+      await expect(service.transferDepartment('qa', {
+        scope: 'SELECTED', expectedCount: 2, targetDepartmentId: 'it', userIds,
+      }, mockAdminActor)).rejects.toMatchObject({ status: 409 });
+      expect(prismaMock.user.updateManyAndReturn).toHaveBeenCalledWith(expect.objectContaining({
+        where: { department: 'QA', deletedAt: null, id: { in: userIds } },
+      }));
+      expect(prismaMock.userAuditLog.createMany).not.toHaveBeenCalled();
+    });
+
+    it('không cho chọn lại phòng gốc hoặc gửi danh sách rỗng', async () => {
+      await expect(service.transferDepartment('qa', {
+        scope: 'ALL', expectedCount: 1, targetDepartmentId: 'qa',
+      }, mockAdminActor)).rejects.toMatchObject({ status: 400 });
+      await expect(service.transferDepartment('qa', {
+        scope: 'SELECTED', expectedCount: 1, targetDepartmentId: 'it', userIds: [],
+      }, mockAdminActor)).rejects.toMatchObject({ status: 400 });
+      expect(prismaMock.user.updateManyAndReturn).not.toHaveBeenCalled();
+    });
+
+    it('chặn xóa kể cả khi phòng chỉ còn tài khoản đã khóa', async () => {
+      prismaMock.department.findUniqueOrThrow.mockResolvedValue({ name: 'QA' } as never);
+      prismaMock.user.count.mockResolvedValue(1 as never);
+      await expect(service.deleteDepartment('qa')).rejects.toMatchObject({ status: 409 });
+      expect(prismaMock.user.count).toHaveBeenCalledWith({
+        where: { department: 'QA', deletedAt: null },
+      });
+      expect(prismaMock.department.delete).not.toHaveBeenCalled();
+    });
+
+    it('Admin nhìn thấy cả phòng chưa có người, Trainer chỉ nhận danh mục', async () => {
+      prismaMock.department.findMany.mockResolvedValueOnce([
+        { id: 'qa', name: 'QA', _count: { users: 0 } },
+      ] as never);
+      expect(await service.listDepartments(mockAdminActor)).toEqual([
+        { id: 'qa', name: 'QA', userCount: 0 },
+      ]);
+      await service.listDepartments(mockTrainerActor);
+      expect(prismaMock.department.findMany).toHaveBeenLastCalledWith({
+        orderBy: { name: 'asc' },
+      });
+    });
+
+    it('đổi tên cập nhật đúng phòng và làm mới cache báo cáo', async () => {
+      const delByPattern = jest.fn();
+      Object.assign(redisMock, { delByPattern });
+      await service.saveDepartment('QA', 'qa');
+      expect(prismaMock.department.update).toHaveBeenCalledWith({
+        where: { id: 'qa' }, data: { name: 'QA' },
+      });
+      expect(delByPattern).toHaveBeenCalledWith('lms:dash:*');
+    });
   });
 
   describe('create()', () => {

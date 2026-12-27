@@ -1,3 +1,5 @@
+import { COMPETENCY_CACHE_PREFIX } from '../competency/competency.constants.js';
+import { requiredLessons } from '../progress/unlock-engine.js';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
@@ -27,6 +29,7 @@ import {
   CreateEnrollmentDto,
   QueryEnrollmentsDto,
   UpdateEnrollmentDto,
+  ExtendProgramDto,
 } from './dto/enrollment.dto.js';
 import { formatVnDate } from '../notifications/reminder.helper.js';
 import {
@@ -254,13 +257,24 @@ export class EnrollmentsService {
     const userFilter: Prisma.UserWhereInput = { deletedAt: null };
     if (query.department?.trim()) {
       userFilter.department = {
-        contains: query.department.trim(),
+        equals: query.department.trim(),
         mode: 'insensitive',
       };
     }
 
     const courseScope: Prisma.CourseEnrollmentWhereInput = {};
     const pathScope: Prisma.PathEnrollmentWhereInput = {};
+    if (query.from && query.to && query.from > query.to) {
+      throw new BusinessException(ErrorCode.BAD_REQUEST, 'Khoảng ngày giao không hợp lệ.', HttpStatus.BAD_REQUEST);
+    }
+    if (query.from || query.to) {
+      const createdAt = {
+        ...(query.from && { gte: new Date(query.from + 'T00:00:00+07:00') }),
+        ...(query.to && { lte: new Date(query.to + 'T23:59:59.999+07:00') }),
+      };
+      courseScope.createdAt = createdAt;
+      pathScope.createdAt = createdAt;
+    }
 
     if (actor.role === RoleCode.EMPLOYEE) {
       courseScope.userId = actor.id;
@@ -304,6 +318,7 @@ export class EnrollmentsService {
                   code: true,
                   title: true,
                   estimatedHours: true,
+                  isPublished: true,
                 },
               },
               assignedBy: {
@@ -366,6 +381,7 @@ export class EnrollmentsService {
             id: ce.course.id,
             code: ce.course.code,
             title: ce.course.title,
+            isPublished: ce.course.isPublished,
             type: 'COURSE' as const,
           },
           status: effectiveStatus,
@@ -427,12 +443,122 @@ export class EnrollmentsService {
     return paginate(pagedData, filtered.length, page, limit);
   }
 
+  private enrollmentLog(
+    actor: AuthenticatedUser,
+    action: 'ENROLL' | 'DEADLINE_CHANGE' | 'UNENROLL',
+    user: { id: string; fullName: string; email: string; employeeCode?: string | null },
+    target: { id: string; code: string; title: string },
+    type: 'COURSE' | 'PATH',
+    row: {
+      id: string; status: EnrollmentStatus; deadline: Date; createdAt: Date;
+      completedAt?: Date | null; progressPercentage: number | Prisma.Decimal;
+      assignedById?: string | null; source: EnrollmentSource;
+    },
+    newDeadline?: Date,
+  ): Prisma.UserAuditLogCreateManyInput {
+    return {
+      actorId: actor.id, actorName: actor.fullName, actorEmail: actor.email, action,
+      targetId: user.id, targetName: user.fullName, targetEmail: user.email,
+      employeeCode: user.employeeCode,
+      previousValue: action === 'ENROLL' ? null : row.deadline.toISOString(),
+      newValue: action === 'UNENROLL' ? null : (newDeadline ?? row.deadline).toISOString(),
+      enrollment: {
+        id: row.id, type, targetId: target.id, code: target.code, title: target.title,
+        assignedById: row.assignedById ?? null, assignedAt: row.createdAt.toISOString(),
+        completedAt: row.completedAt?.toISOString() ?? null, source: row.source,
+        progressPercentage: Number(row.progressPercentage),
+        status: computeEffectiveStatus(row.status, row.deadline),
+      },
+    };
+  }
+
+  private extensionNotice(
+    type: 'COURSE' | 'PATH',
+    target: { id: string; title: string },
+    row: { id: string; userId: string; deadline: Date },
+    deadline: Date,
+  ): Prisma.NotificationCreateManyInput {
+    const label = type === 'COURSE' ? 'Khóa học' : 'Lộ trình';
+    const day = (date: Date) => formatVnDate(date).split('-').reverse().join('/');
+    return {
+      userId: row.userId,
+      type: NotificationType.DEADLINE_REMINDER,
+      title: `${label} đã được gia hạn: ${target.title}`,
+      body: `Hạn hoàn thành "${target.title}" đã được gia hạn từ ${day(row.deadline)} đến ${day(deadline)}.`,
+      refType: type === 'COURSE' ? 'course' : 'path',
+      refId: target.id,
+      // Keep extension history when the next change clears scheduled reminders.
+      dedupeKey: `extension:${type}:${row.id}:${deadline.toISOString()}`,
+    };
+  }
+
+  private checkExtension(row: { status: EnrollmentStatus; deadline: Date }, dto: UpdateEnrollmentDto) {
+    const deadline = normalizeAndValidateDeadline(dto.deadline);
+    if (dto.previousDeadline && row.deadline.getTime() !== Date.parse(dto.previousDeadline)) {
+      throw new BusinessException(ErrorCode.CONFLICT, 'Hạn đã thay đổi. Vui lòng tải lại.', HttpStatus.CONFLICT);
+    }
+    if (row.status === EnrollmentStatus.COMPLETED || deadline <= row.deadline) {
+      throw new BusinessException(ErrorCode.BAD_REQUEST,
+        'Chỉ gia hạn cho người chưa hoàn thành và hạn mới phải sau hạn hiện tại.', HttpStatus.BAD_REQUEST);
+    }
+    return deadline;
+  }
+
+  async extendProgram(dto: ExtendProgramDto, actor: AuthenticatedUser) {
+    const { changes, type, targetId } = dto;
+    const trainer = actor.role === RoleCode.TRAINER;
+    if (trainer && type === 'PATH') {
+      throw new BusinessException(ErrorCode.AUTH_FORBIDDEN, 'Không được gia hạn lộ trình.', HttpStatus.FORBIDDEN);
+    }
+    const ids = changes.map(c => c.id);
+    const byId = new Map(changes.map(c => [c.id, c]));
+    const where = { id: { in: ids }, user: { deletedAt: null } };
+    const user = { select: { id: true, fullName: true, email: true, employeeCode: true } };
+    await this.prisma.$transaction(async tx => {
+      const rows = type === 'COURSE'
+        ? await tx.courseEnrollment.findMany({
+            where: { ...where, ...activeCourseEnrollment, courseId: targetId,
+              ...(trainer ? { OR: [{ assignedById: actor.id }, { course: { createdById: actor.id } }] } : {}) },
+            include: { user, course: true },
+          })
+        : await tx.pathEnrollment.findMany({
+            where: { ...where, ...activePathEnrollment, pathId: targetId },
+            include: { user, learningPath: true },
+          });
+      const conflict = () => new BusinessException(ErrorCode.CONFLICT,
+        'Danh sách hoặc hạn học đã thay đổi. Hãy mở lại để kiểm tra.', HttpStatus.CONFLICT);
+      if (rows.length !== ids.length) throw conflict();
+      const groups = new Map<number, { id: string; updatedAt: Date }[]>();
+      const notices: Prisma.NotificationCreateManyInput[] = [];
+      const logs = rows.map(row => {
+        const change = byId.get(row.id)!;
+        if (!change.previousDeadline) throw conflict();
+        const deadline = this.checkExtension(row, change);
+        const group = groups.get(+deadline) ?? [];
+        group.push({ id: row.id, updatedAt: row.updatedAt });
+        groups.set(+deadline, group);
+        const target = 'course' in row ? row.course : row.learningPath;
+        notices.push(this.extensionNotice(type, target, row, deadline));
+        return this.enrollmentLog(actor, 'DEADLINE_CHANGE', row.user, target, type, row, deadline);
+      });
+      for (const [timestamp, OR] of groups) {
+        const args = { where: { OR }, data: { deadline: new Date(timestamp), status: EnrollmentStatus.IN_PROGRESS } };
+        const result = type === 'COURSE' ? await tx.courseEnrollment.updateMany(args) : await tx.pathEnrollment.updateMany(args);
+        if (result.count !== OR.length) throw conflict();
+      }
+      await tx.notification.deleteMany({ where: { OR: ids.map(id => ({ dedupeKey: { startsWith: `reminder:${id}:` } })) } });
+      await tx.notification.createMany({ data: notices });
+      await tx.userAuditLog.createMany({ data: logs });
+    }, { timeout: 30000 });
+    await this.invalidateEnrollmentCaches();
+    return { updatedCount: ids.length };
+  }
+
   async updateDeadline(
     id: string,
     dto: UpdateEnrollmentDto,
     actor: AuthenticatedUser,
   ) {
-    const newDeadline = normalizeAndValidateDeadline(dto.deadline);
     const record = await this.findEnrollmentByIdOrThrow(id);
 
     if (actor.role === RoleCode.TRAINER) {
@@ -449,39 +575,35 @@ export class EnrollmentsService {
       }
     }
 
-    const nextStatus =
-      record.entry.status === EnrollmentStatus.COMPLETED
-        ? EnrollmentStatus.COMPLETED
-        : EnrollmentStatus.IN_PROGRESS;
-
+    const newDeadline = this.checkExtension(record.entry, dto);
+    const nextStatus = EnrollmentStatus.IN_PROGRESS;
     const updated = await this.prisma.$transaction(async (tx) => {
+      const target = record.entry.course ?? record.entry.learningPath;
+      await tx.userAuditLog.createMany({ data: [this.enrollmentLog(
+        actor, 'DEADLINE_CHANGE', record.entry.user, target,
+        record.type, record.entry, newDeadline,
+      )] });
       // Reset nhắc hạn cũ để cron WP10 có thể nhắc lại theo deadline mới
       await tx.notification.deleteMany({
         where: {
-          userId: record.entry.userId,
           dedupeKey: { startsWith: `reminder:${id}:` },
         },
       });
 
-      if (record.type === 'COURSE') {
-        return tx.courseEnrollment.update({
-          where: { id },
-          data: {
-            deadline: newDeadline,
-            status: nextStatus,
-          },
-        });
-      }
-
-      return tx.pathEnrollment.update({
-        where: { id },
-        data: {
-          deadline: newDeadline,
-          status: nextStatus,
-        },
+      const args = {
+        where: { id, updatedAt: record.entry.updatedAt },
+        data: { deadline: newDeadline, status: nextStatus },
+      };
+      const result = record.type === 'COURSE'
+        ? await tx.courseEnrollment.update(args)
+        : await tx.pathEnrollment.update(args);
+      await tx.notification.createMany({
+        data: [this.extensionNotice(record.type, target, record.entry, newDeadline)],
       });
+      return result;
     });
 
+    await this.invalidateEnrollmentCaches();
     this.logger.log(
       `Audit: actor=${actor.id} updated deadline of ${record.type} enrollment=${id} to ${newDeadline.toISOString()}`,
     );
@@ -496,12 +618,17 @@ export class EnrollmentsService {
   async remove(id: string, actor: AuthenticatedUser) {
     const record = await this.findEnrollmentByIdOrThrow(id);
 
-    // D-19: xóa enrollment nhưng giữ nguyên lịch sử UserProgress và QuizAttempt
-    if (record.type === 'COURSE') {
-      await this.prisma.courseEnrollment.delete({ where: { id } });
-    } else {
-      await this.prisma.pathEnrollment.delete({ where: { id } });
-    }
+    // Archive the exact removed row in the same transaction as revocation.
+    await this.prisma.$transaction(async tx => {
+      const where = { id, updatedAt: record.entry.updatedAt };
+      const removed = record.type === 'COURSE'
+        ? await tx.courseEnrollment.delete({ where })
+        : await tx.pathEnrollment.delete({ where });
+      await tx.userAuditLog.createMany({ data: [this.enrollmentLog(
+        actor, 'UNENROLL', record.entry.user, record.entry.course ?? record.entry.learningPath,
+        record.type, removed,
+      )] });
+    });
 
     await this.invalidateEnrollmentCaches();
     this.logger.log(
@@ -525,8 +652,8 @@ export class EnrollmentsService {
                   where: { deletedAt: null },
                   include: {
                     lessons: {
-                      where: { deletedAt: null, isRequired: true },
-                      select: { id: true },
+                      where: { deletedAt: null },
+                      select: { id: true, isRequired: true },
                     },
                     quiz: {
                       select: { id: true, isPublished: true },
@@ -550,8 +677,8 @@ export class EnrollmentsService {
                           where: { deletedAt: null },
                           include: {
                             lessons: {
-                              where: { deletedAt: null, isRequired: true },
-                              select: { id: true },
+                              where: { deletedAt: null },
+                              select: { id: true, isRequired: true },
                             },
                             quiz: {
                               select: { id: true, isPublished: true },
@@ -585,7 +712,7 @@ export class EnrollmentsService {
       let doneItems = 0;
 
       for (const mod of ce.course.modules) {
-        for (const les of mod.lessons) {
+        for (const les of requiredLessons(mod.lessons, !!mod.quiz?.isPublished)) {
           totalItems++;
           if (completedLessonIds.has(les.id)) doneItems++;
         }
@@ -622,7 +749,7 @@ export class EnrollmentsService {
       for (const pc of pe.learningPath.pathCourses) {
         if (pc.course.deletedAt || pc.course.isPublished === false) continue;
         for (const mod of pc.course.modules) {
-          for (const les of mod.lessons) {
+          for (const les of requiredLessons(mod.lessons, !!mod.quiz?.isPublished)) {
             totalItems++;
             if (completedLessonIds.has(les.id)) doneItems++;
           }
@@ -731,8 +858,8 @@ export class EnrollmentsService {
           where: { deletedAt: null },
           include: {
             lessons: {
-              where: { deletedAt: null, isRequired: true },
-              select: { id: true },
+              where: { deletedAt: null },
+              select: { id: true, isRequired: true },
             },
             quiz: {
               select: { id: true, isPublished: true },
@@ -794,7 +921,7 @@ export class EnrollmentsService {
     const requiredLessonIds: string[] = [];
     const publishedQuizIds: string[] = [];
     for (const mod of course.modules) {
-      for (const l of mod.lessons) requiredLessonIds.push(l.id);
+      for (const l of requiredLessons(mod.lessons, !!mod.quiz?.isPublished)) requiredLessonIds.push(l.id);
       if (mod.quiz?.isPublished) publishedQuizIds.push(mod.quiz.id);
     }
     const totalItems = requiredLessonIds.length + publishedQuizIds.length;
@@ -835,6 +962,7 @@ export class EnrollmentsService {
 
         const enrollRows: Prisma.CourseEnrollmentCreateManyInput[] = [];
         const notifRows: Prisma.NotificationCreateManyInput[] = [];
+        const logs: Prisma.UserAuditLogCreateManyInput[] = [];
 
         for (const u of toCreateUsers) {
           const doneLessons = new Set(
@@ -864,13 +992,11 @@ export class EnrollmentsService {
             createdAt: now,
           });
 
-          createdRecords.push({
-            id,
-            userId: u.id,
-            deadline,
-            status,
-            createdAt: now,
-          });
+          logs.push(this.enrollmentLog(actor, 'ENROLL', u, course, 'COURSE', {
+            id, status, deadline, createdAt: now, progressPercentage: pct,
+            completedAt: isCompleted ? now : null, assignedById: actor.id, source: EnrollmentSource.MANUAL,
+          }));
+          createdRecords.push({ id, userId: u.id, deadline, status, createdAt: now });
 
           notifRows.push({
             userId: u.id,
@@ -879,14 +1005,16 @@ export class EnrollmentsService {
             body: `Bạn đã được giao khóa học "${course.title}" (${course.code}). Hạn hoàn thành: ${formatVnDate(deadline)}.`,
             refType: 'course',
             refId: course.id,
-            dedupeKey: `enroll:course:${course.id}:${u.id}`,
+            dedupeKey: `enroll:course:${id}`,
           });
         }
 
-        await tx.courseEnrollment.createMany({
-          data: enrollRows,
-          skipDuplicates: true,
-        });
+        const inserted = await tx.courseEnrollment.createMany({ data: enrollRows, skipDuplicates: true });
+        if (inserted.count !== enrollRows.length) {
+          throw new BusinessException(ErrorCode.CONFLICT,
+            'Danh sách ghi danh vừa thay đổi. Vui lòng tải lại.', HttpStatus.CONFLICT);
+        }
+        await tx.userAuditLog.createMany({ data: logs });
 
         await tx.notification.createMany({
           data: notifRows,
@@ -982,8 +1110,8 @@ export class EnrollmentsService {
     for (const pc of path.pathCourses) {
       if (pc.course.deletedAt) continue;
       for (const mod of pc.course.modules) {
-        for (const l of mod.lessons) {
-          if (l.isRequired) requiredLessonIds.push(l.id);
+        for (const l of requiredLessons(mod.lessons, !!mod.quiz?.isPublished)) {
+          requiredLessonIds.push(l.id);
         }
         if (mod.quiz?.isPublished) {
           publishedQuizIds.push(mod.quiz.id);
@@ -1028,6 +1156,7 @@ export class EnrollmentsService {
 
         const enrollRows: Prisma.PathEnrollmentCreateManyInput[] = [];
         const notifRows: Prisma.NotificationCreateManyInput[] = [];
+        const logs: Prisma.UserAuditLogCreateManyInput[] = [];
 
         for (const u of toCreateUsers) {
           const doneLessons = new Set(
@@ -1057,13 +1186,11 @@ export class EnrollmentsService {
             createdAt: now,
           });
 
-          createdRecords.push({
-            id,
-            userId: u.id,
-            deadline,
-            status,
-            createdAt: now,
-          });
+          logs.push(this.enrollmentLog(actor, 'ENROLL', u, path, 'PATH', {
+            id, status, deadline, createdAt: now, progressPercentage: pct,
+            completedAt: isCompleted ? now : null, assignedById: actor.id, source: EnrollmentSource.MANUAL,
+          }));
+          createdRecords.push({ id, userId: u.id, deadline, status, createdAt: now });
 
           notifRows.push({
             userId: u.id,
@@ -1072,14 +1199,16 @@ export class EnrollmentsService {
             body: `Bạn đã được giao lộ trình "${path.title}" (${path.code}). Hạn hoàn thành: ${formatVnDate(deadline)}.`,
             refType: 'path',
             refId: path.id,
-            dedupeKey: `enroll:path:${path.id}:${u.id}`,
+            dedupeKey: `enroll:path:${id}`,
           });
         }
 
-        await tx.pathEnrollment.createMany({
-          data: enrollRows,
-          skipDuplicates: true,
-        });
+        const inserted = await tx.pathEnrollment.createMany({ data: enrollRows, skipDuplicates: true });
+        if (inserted.count !== enrollRows.length) {
+          throw new BusinessException(ErrorCode.CONFLICT,
+            'Danh sách ghi danh vừa thay đổi. Vui lòng tải lại.', HttpStatus.CONFLICT);
+        }
+        await tx.userAuditLog.createMany({ data: logs });
 
         await tx.notification.createMany({
           data: notifRows,
@@ -1132,7 +1261,7 @@ export class EnrollmentsService {
     userIds?: string[];
     department?: string;
     position?: PositionLevel;
-  }): Promise<Array<{ id: string; email: string; fullName: string }>> {
+  }) {
     const explicitIds = new Set<string>();
     if (dto.userId?.trim()) {
       explicitIds.add(dto.userId.trim());
@@ -1176,7 +1305,7 @@ export class EnrollmentsService {
 
     const matched = await this.prisma.user.findMany({
       where,
-      select: { id: true, email: true, fullName: true },
+      select: { id: true, email: true, fullName: true, employeeCode: true },
       orderBy: { createdAt: 'asc' },
     });
 
@@ -1211,6 +1340,7 @@ export class EnrollmentsService {
             id: true,
             fullName: true,
             email: true,
+            employeeCode: true,
             department: true,
             position: true,
           },
@@ -1242,6 +1372,7 @@ export class EnrollmentsService {
             id: true,
             fullName: true,
             email: true,
+            employeeCode: true,
             department: true,
             position: true,
           },
@@ -1276,6 +1407,8 @@ export class EnrollmentsService {
     await Promise.all([
       this.redis.delByPattern('lms:courses:list:*'),
       this.redis.delByPattern('lms:paths:list*'),
+      this.redis.delByPattern('lms:dash:*'),
+      this.redis.delByPattern(`${COMPETENCY_CACHE_PREFIX}:*`),
     ]);
   }
 }

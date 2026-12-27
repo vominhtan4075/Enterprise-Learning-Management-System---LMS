@@ -2,6 +2,8 @@
 
 import React, { useEffect, useReducer, useRef, useState } from 'react';
 import {
+  ArrowRightLeft,
+  Building2,
   Check,
   Copy,
   Lock,
@@ -23,6 +25,7 @@ import {
 } from '@/lib/formatters';
 import { usersService } from '@/services/users.service';
 import type {
+  Department,
   PaginatedResponse,
   PositionLevel,
   RoleCode,
@@ -35,8 +38,457 @@ import {
   DataTable,
   FilterBar,
   RowMenu,
+  useDepartmentCatalog,
   type TableColumn,
 } from '@/components/ui/data-table';
+
+function DepartmentTransfer({
+  source,
+  departments,
+  onBack,
+  onDone,
+}: {
+  source: Department;
+  departments: Department[];
+  onBack: () => void;
+  onDone: (destination: string) => void;
+}) {
+  const { user, refreshProfile } = useAuth();
+  const { success, error } = useToast();
+  const [targetId, setTargetId] = useState('');
+  const [all, setAll] = useState(true);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState<PaginatedResponse<UserSummary> | null>(
+    null,
+  );
+  const [failed, setFailed] = useState(false);
+  const [retry, reload] = useReducer((n: number) => n + 1, 0);
+  const [confirming, setConfirming] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const targets = departments.filter((item) => item.id !== source.id);
+  const target = targets.find((item) => item.id === targetId);
+  const count = all ? (source.userCount ?? 0) : selected.length;
+
+  useEffect(() => {
+    if (all) return;
+    let active = true;
+    const timer = window.setTimeout(
+      async () => {
+        try {
+          const users = await usersService.getAll({
+            department: source.name,
+            page,
+            limit: 10,
+            search: search.trim() || undefined,
+          });
+          if (active) {
+            setResult(users);
+            setFailed(false);
+          }
+        } catch {
+          if (active) setFailed(true);
+        }
+      },
+      search ? 220 : 0,
+    );
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [all, page, search, source.name, retry]);
+
+  async function transfer() {
+    if (saving || !target || !count) return;
+    setSaving(true);
+    try {
+      const moved = await usersService.transferDepartment(source.id, {
+        targetDepartmentId: target.id,
+        expectedCount: count,
+        ...(all
+          ? { scope: 'ALL' as const }
+          : { scope: 'SELECTED' as const, userIds: selected }),
+      });
+      success(`Đã chuyển ${moved.movedCount} người sang ${moved.target}.`);
+      if (
+        user?.department === moved.source &&
+        (all || selected.includes(user.id))
+      ) {
+        void refreshProfile();
+      }
+      onDone(moved.target);
+    } catch (err) {
+      error(
+        'Không thể chuyển nhân viên',
+        err instanceof ApiError ? err.message : undefined,
+      );
+      onBack();
+    }
+  }
+
+  if (confirming && target) {
+    return (
+      <ConfirmDialog
+        open
+        title="Xác nhận chuyển phòng ban"
+        description={`Chuyển ${all ? 'toàn bộ ' : ''}${count} tài khoản từ “${source.name}” sang “${target.name}”? Phòng ban cũ vẫn được giữ lại.`}
+        onClose={() => setConfirming(false)}
+        onConfirm={transfer}
+        loading={saving}
+        danger={false}
+        confirmLabel="Xác nhận chuyển"
+      />
+    );
+  }
+
+  return (
+    <Modal
+      open
+      title="Chuyển nhân viên"
+      onClose={onBack}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onBack}>
+            Quay lại
+          </Button>
+          <Button
+            disabled={!target || !count}
+            onClick={() => setConfirming(true)}
+          >
+            Chuyển {count} người
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4 text-sm">
+        <div className="break-words">
+          Phòng hiện tại · <strong>{source.name}</strong>
+        </div>
+        <Select
+          id="transfer-target"
+          label="Phòng ban mới"
+          value={targetId}
+          onChange={(e) => setTargetId(e.target.value)}
+          options={[
+            { value: '', label: 'Chọn phòng ban nhận nhân viên' },
+            ...targets.map(({ id, name }) => ({ value: id, label: name })),
+          ]}
+        />
+        {!targets.length && <p>Hãy thêm phòng ban mới trước khi chuyển.</p>}
+        <fieldset className="flex flex-wrap gap-x-5 gap-y-2">
+          <legend className="sr-only">Nhân viên cần chuyển</legend>
+          <label className="flex items-center gap-2">
+            <input
+              type="radio"
+              name="scope"
+              checked={all}
+              onChange={() => setAll(true)}
+            />
+            Tất cả ({source.userCount})
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="radio"
+              name="scope"
+              checked={!all}
+              onChange={() => setAll(false)}
+            />
+            Chọn nhân viên
+          </label>
+        </fieldset>
+        {all ? (
+          <p className="text-xs text-[var(--text-secondary)]">
+            Bao gồm mọi vai trò và cả tài khoản đang khóa. Tiến độ và điểm học
+            tập được giữ nguyên.
+          </p>
+        ) : (
+          <>
+            <Input
+              type="search"
+              aria-label="Tìm nhân viên cần chuyển"
+              placeholder="Tìm tên, email, mã nhân viên"
+              value={search}
+              onChange={(e) => {
+                setPage(1);
+                setSearch(e.target.value);
+                setResult(null);
+              }}
+            />
+            {failed ? (
+              <p role="alert">
+                Không tải được nhân viên.{' '}
+                <Button variant="secondary" onClick={reload}>
+                  Thử lại
+                </Button>
+              </p>
+            ) : (
+              <DataTable<UserSummary>
+                label="Chọn nhân viên cần chuyển"
+                columns={[
+                  {
+                    key: 'member',
+                    header: 'Nhân viên',
+                    render: (person) => (
+                      <label className="flex cursor-pointer items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={selected.includes(person.id)}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setSelected((ids) =>
+                              checked
+                                ? [...ids, person.id]
+                                : ids.filter((id) => id !== person.id),
+                            );
+                          }}
+                        />
+                        <span className="min-w-0 [overflow-wrap:anywhere]">
+                          {person.fullName}
+                          {person.isActive === false && ' · Đã khóa'}
+                          <small className="block text-[var(--text-secondary)]">
+                            {person.employeeCode || person.email}
+                          </small>
+                        </span>
+                      </label>
+                    ),
+                  },
+                ]}
+                data={result?.data ?? []}
+                rowKey={(row) => row.id}
+                loading={!result}
+                emptyTitle="Không tìm thấy nhân viên"
+                page={page}
+                pageSize={10}
+                total={result?.total}
+                totalPages={result?.totalPages}
+                onPageChange={(next) => {
+                  setPage(next);
+                  setResult(null);
+                }}
+              />
+            )}
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+function DepartmentManager({
+  catalog,
+  onClose,
+  onChanged,
+  onView,
+}: {
+  catalog: ReturnType<typeof useDepartmentCatalog>;
+  onClose: () => void;
+  onChanged: (previous: string, next: string) => void;
+  onView: (name: string) => void;
+}) {
+  const { success, error } = useToast();
+  const [editing, setEditing] = useState<Department | null>(null);
+  const [removing, setRemoving] = useState<Department | null>(null);
+  const [transferring, setTransferring] = useState<Department | null>(null);
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+
+  function edit(item: Department | null) {
+    setEditing(item);
+    setName(item?.name ?? '');
+    input.current?.focus();
+  }
+
+  async function save() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (removing) {
+        await usersService.deleteDepartment(removing.id);
+        onChanged(removing.name, '');
+        success('Đã xóa phòng ban.');
+      } else {
+        const saved = editing
+          ? await usersService.renameDepartment(editing.id, name.trim())
+          : await usersService.createDepartment(name.trim());
+        onChanged(editing?.name ?? '', saved.name);
+        success(editing ? 'Đã đổi tên phòng ban.' : 'Đã thêm phòng ban.');
+      }
+      edit(null);
+    } catch (err) {
+      error(
+        'Không thể cập nhật phòng ban',
+        err instanceof ApiError ? err.message : undefined,
+      );
+    } finally {
+      setRemoving(null);
+      catalog.reload();
+      setBusy(false);
+    }
+  }
+
+  if (transferring) {
+    const back = () => {
+      setTransferring(null);
+      catalog.reload();
+    };
+    return (
+      <DepartmentTransfer
+        source={transferring}
+        departments={catalog.departments ?? []}
+        onBack={back}
+        onDone={(destination) => {
+          onChanged('', destination);
+          back();
+        }}
+      />
+    );
+  }
+
+  if (removing) {
+    return (
+      <ConfirmDialog
+        open
+        title="Xóa phòng ban?"
+        description={`Phòng ban “${removing.name}” sẽ bị xóa khỏi danh mục. Không có tài khoản nào bị xóa.`}
+        onClose={() => setRemoving(null)}
+        onConfirm={save}
+        loading={busy}
+        confirmLabel="Xóa phòng ban"
+      />
+    );
+  }
+
+  return (
+    <Modal
+      open
+      onClose={busy ? undefined : onClose}
+      title="Quản lý phòng ban"
+      subtitle="Chọn tên phòng ban để xem danh sách. Chuyển hết nhân viên trước khi xóa."
+    >
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (name.trim() && name.trim() !== editing?.name) void save();
+        }}
+      >
+        <label className="min-w-36 flex-1 text-xs font-medium">
+          {editing ? 'Tên mới' : 'Tên phòng ban'}
+          <input
+            ref={input}
+            required
+            maxLength={120}
+            disabled={busy}
+            value={name}
+            className="mt-1 h-9 w-full rounded border border-[var(--border-default)] px-2 text-sm"
+            placeholder="Nhập tên phòng ban"
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+        {editing && (
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={busy}
+            onClick={() => edit(null)}
+          >
+            Hủy
+          </Button>
+        )}
+        <Button
+          type="submit"
+          loading={busy}
+          disabled={
+            !name.trim() ||
+            name.trim() === editing?.name ||
+            catalog.failed ||
+            !catalog.departments
+          }
+        >
+          {editing ? 'Lưu' : 'Thêm'}
+        </Button>
+      </form>
+      {editing && (
+        <p className="mt-2 break-words text-xs text-[var(--text-secondary)]">
+          Đổi tên “{editing.name}” sẽ cập nhật {editing.userCount} tài khoản
+          liên kết.
+        </p>
+      )}
+      {catalog.failed ? (
+        <p role="alert" className="mt-4 text-sm">
+          Không tải được danh mục.{' '}
+          <Button variant="secondary" onClick={catalog.reload}>
+            Thử lại
+          </Button>
+        </p>
+      ) : !catalog.departments ? (
+        <p className="mt-4 text-sm">Đang tải…</p>
+      ) : !catalog.departments.length ? (
+        <p className="mt-4 text-sm">
+          Chưa có phòng ban. Nhập tên để tạo phòng ban đầu tiên.
+        </p>
+      ) : (
+        <ul className="mt-4 divide-y divide-[var(--border-default)] border-t border-[var(--border-default)]">
+          {catalog.departments.map((item) => (
+            <li key={item.id} className="flex items-center gap-1 py-1.5">
+              <button
+                className="min-w-0 flex-1 cursor-pointer break-words text-left text-sm font-medium text-[var(--accent)] hover:underline"
+                onClick={() => onView(item.name)}
+                disabled={busy}
+              >
+                {item.name}
+              </button>
+              <span className="shrink-0 text-xs tabular-nums text-[var(--text-secondary)]">
+                {item.userCount} người
+              </span>
+              {!!item.userCount && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Chuyển nhân viên từ ${item.name}`}
+                  title="Chuyển nhân viên"
+                  disabled={busy}
+                  onClick={() => setTransferring(item)}
+                >
+                  <ArrowRightLeft className="size-4 text-[var(--accent)]" />
+                  <span className="hidden sm:inline">Chuyển</span>
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={`Đổi tên ${item.name}`}
+                title="Đổi tên"
+                disabled={busy}
+                onClick={() => edit(item)}
+              >
+                <Pencil className="size-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={`Xóa ${item.name}`}
+                title={
+                  item.userCount
+                    ? 'Cần chuyển hết nhân viên trước khi xóa'
+                    : 'Xóa phòng ban'
+                }
+                disabled={busy || item.userCount !== 0}
+                onClick={() => setRemoving(item)}
+              >
+                <Trash2
+                  className={item.userCount ? 'size-4' : 'size-4 text-rose-700'}
+                />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Modal>
+  );
+}
 
 export default function UsersAdminPage() {
   const { user: currentUser } = useAuth();
@@ -49,6 +501,13 @@ export default function UsersAdminPage() {
   const [roleFilter, setRoleFilter] = useState<RoleCode | ''>('');
   const [positionFilter, setPositionFilter] = useState<PositionLevel | ''>('');
   const [statusFilter, setStatusFilter] = useState<'' | 'true' | 'false'>('');
+  const [departmentFilter, setDepartmentFilter] = useState('');
+  const [manageDepartments, setManageDepartments] = useState(false);
+  const catalog = useDepartmentCatalog();
+  const departmentOptions = (catalog.departments ?? []).map(({ name }) => ({
+    value: name,
+    label: name,
+  }));
 
   // Create / Edit User Modal
   const [modalOpen, setModalOpen] = useState(false);
@@ -94,6 +553,7 @@ export default function UsersAdminPage() {
             search: keyword || undefined,
             role: roleFilter || undefined,
             position: positionFilter || undefined,
+            department: departmentFilter || undefined,
             isActive: statusFilter === '' ? '' : statusFilter === 'true',
           });
           if (!active) return;
@@ -119,6 +579,7 @@ export default function UsersAdminPage() {
     search,
     roleFilter,
     positionFilter,
+    departmentFilter,
     statusFilter,
     revision,
   ]);
@@ -158,7 +619,7 @@ export default function UsersAdminPage() {
           email: email.trim(),
           fullName: fullName.trim(),
           position,
-          department: department.trim() || undefined,
+          department: department || null,
           jobTitle: jobTitle.trim() || undefined,
           ...(password.trim() ? { password: password.trim() } : {}),
         });
@@ -184,6 +645,7 @@ export default function UsersAdminPage() {
         }
       }
       setModalOpen(false);
+      catalog.reload();
       refresh();
     } catch (err) {
       showError(
@@ -402,14 +864,18 @@ export default function UsersAdminPage() {
     },
   ];
 
-  const activeFilters = [roleFilter, positionFilter, statusFilter].filter(
-    Boolean,
-  ).length;
+  const activeFilters = [
+    roleFilter,
+    positionFilter,
+    statusFilter,
+    departmentFilter,
+  ].filter(Boolean).length;
   function resetFilters() {
     setSearch('');
     setRoleFilter('');
     setPositionFilter('');
     setStatusFilter('');
+    setDepartmentFilter('');
     setPage(1);
   }
 
@@ -444,6 +910,19 @@ export default function UsersAdminPage() {
     <div className={styles.directory + ' staff-directory'}>
       <PageHeader
         title="Quản trị người dùng"
+        secondaryAction={
+          <Button
+            variant="secondary"
+            leftIcon={<Building2 className="size-4" />}
+            onClick={() => {
+              catalog.reload();
+              setManageDepartments(true);
+            }}
+            aria-label="Quản lý phòng ban"
+          >
+            Phòng ban
+          </Button>
+        }
         action={
           <Button
             onClick={openCreateModal}
@@ -454,6 +933,22 @@ export default function UsersAdminPage() {
           </Button>
         }
       />
+      {manageDepartments && (
+        <DepartmentManager
+          catalog={catalog}
+          onClose={() => setManageDepartments(false)}
+          onChanged={(oldName, newName) => {
+            if (oldName && departmentFilter === oldName)
+              setDepartmentFilter(newName);
+            refresh();
+          }}
+          onView={(name) => {
+            resetFilters();
+            setDepartmentFilter(name);
+            setManageDepartments(false);
+          }}
+        />
+      )}
       <FilterBar
         search={search}
         placeholder="Tìm họ tên, email, mã NV"
@@ -474,6 +969,18 @@ export default function UsersAdminPage() {
           options={[
             { value: '', label: 'Tất cả vai trò' },
             ...ROLE_CODES.map((r) => ({ value: r, label: ROLE_LABELS[r] })),
+          ]}
+        />
+        <Select
+          aria-label="Lọc theo phòng ban"
+          value={departmentFilter}
+          onChange={(e) => {
+            setPage(1);
+            setDepartmentFilter(e.target.value);
+          }}
+          options={[
+            { value: '', label: 'Tất cả phòng ban' },
+            ...departmentOptions,
           ]}
         />
         <Select
@@ -674,10 +1181,20 @@ export default function UsersAdminPage() {
                 label: POSITION_LABELS[lvl],
               }))}
             />
-            <Input
+            <Select
+              id="user-department"
               label="Phòng ban"
-              placeholder="VD: Engineering"
               value={department}
+              disabled={!catalog.departments || catalog.failed}
+              options={[
+                {
+                  value: '',
+                  label: catalog.failed
+                    ? 'Không tải được phòng ban'
+                    : 'Chưa phân phòng ban',
+                },
+                ...departmentOptions,
+              ]}
               onChange={(e) => setDepartment(e.target.value)}
             />
             <Input
@@ -731,7 +1248,13 @@ export default function UsersAdminPage() {
             </Button>
             <Button
               onClick={handleCopyTemporaryPassword}
-              leftIcon={copiedTempPassword ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              leftIcon={
+                copiedTempPassword ? (
+                  <Check className="h-4 w-4" />
+                ) : (
+                  <Copy className="h-4 w-4" />
+                )
+              }
             >
               {copiedTempPassword ? 'Đã sao chép' : 'Sao chép mật khẩu'}
             </Button>
@@ -754,7 +1277,13 @@ export default function UsersAdminPage() {
                 size="sm"
                 variant="secondary"
                 onClick={handleCopyTemporaryPassword}
-                leftIcon={copiedTempPassword ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                leftIcon={
+                  copiedTempPassword ? (
+                    <Check className="h-4 w-4" />
+                  ) : (
+                    <Copy className="h-4 w-4" />
+                  )
+                }
                 aria-label="Sao chép mật khẩu tạm"
               >
                 {copiedTempPassword ? 'Đã sao chép' : 'Sao chép'}

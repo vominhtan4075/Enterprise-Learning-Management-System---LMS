@@ -23,6 +23,7 @@ interface MockPrisma {
     updateMany: jest.Mock<(...args: any[]) => Promise<any>>;
     deleteMany: jest.Mock<(...args: any[]) => Promise<any>>;
   };
+  quizSession: Record<'findUnique' | 'count' | 'createMany' | 'deleteMany', jest.Mock<(...args: any[]) => Promise<any>>>;
   quizAttempt: {
     count: jest.Mock<(...args: any[]) => Promise<any>>;
     create: jest.Mock<(...args: any[]) => Promise<any>>;
@@ -59,7 +60,19 @@ describe('QuizService', () => {
   };
 
   beforeEach(async () => {
+    let session: any = null;
     const prismaMock: MockPrisma = {
+      quizSession: {
+        findUnique: jest.fn<(...args: any[]) => Promise<any>>(async () => session),
+        count: jest.fn<(...args: any[]) => Promise<any>>().mockResolvedValue(0),
+        createMany: jest.fn<(...args: any[]) => Promise<any>>(async ({data}) => {
+          session = { id: 'turn', ...data[0] };
+        }),
+        deleteMany: jest.fn<(...args: any[]) => Promise<any>>(async () => {
+          session = null;
+          return { count: 1 };
+        }),
+      },
       module: { findFirst: jest.fn<(...args: any[]) => Promise<any>>() },
       quiz: {
         findUnique: jest.fn<(...args: any[]) => Promise<any>>(),
@@ -119,6 +132,29 @@ describe('QuizService', () => {
     expect(service).toBeDefined();
   });
 
+  it('chặn nộp bằng mã phiên lạ và trả cùng kết quả khi gửi lại phiên đã nộp', async () => {
+    const input = { attemptId: 'turn', answers: [] };
+    await expect(service.submitQuiz('quiz', 'u', input)).rejects.toMatchObject({ status: 409 });
+    expect(prisma.quizAttempt.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ userId: 'u', quizId: 'quiz', idempotencyKey: 'turn' }),
+    }));
+    prisma.quizAttempt.findFirst.mockResolvedValue({
+      id: 'turn', quizSnapshot: { maxAttempts: 3 }, score: 80, isPassed: true,
+      attemptNumber: 1, answers: [], status: 'SUBMITTED',
+    });
+    const result = await service.submitQuiz('quiz', 'u', input);
+    expect(result).toMatchObject({ attemptId: 'turn', score: 80, remainingAttempts: 2 });
+    expect(prisma.quizAttempt.create).not.toHaveBeenCalled();
+  });
+
+  it('không trả đề lưu trữ cho Trainer của khóa học khác', async () => {
+    prisma.quiz.findUnique.mockResolvedValue({
+      module: { course: { id: 'c', createdById: 'other' } },
+    });
+    await expect(service.getVersion('quiz', 'version', trainerActor)).rejects.toMatchObject({ status: 403 });
+    expect(prisma.quizAttempt.findFirst).not.toHaveBeenCalled();
+  });
+
   it('BR-01: Chấm điểm bài thi và trả về isPassed = true nếu >= 70%', async () => {
     const mockQuiz = {
       id: 'quiz-1',
@@ -131,9 +167,13 @@ describe('QuizService', () => {
 
     prisma.quiz.findUnique.mockResolvedValue(mockQuiz);
     prisma.quizAttempt.count.mockResolvedValue(0);
-    prisma.quizAttempt.create.mockResolvedValue({ id: 'att-1' });
+    prisma.quizSession.findUnique.mockResolvedValue({
+      snapshot: { ...mockQuiz, maxAttempts: 3 }, startedAt: new Date(), expiresAt: null,
+    });
+    prisma.quizAttempt.create.mockImplementation(async ({ data }) => data);
 
     const result = await service.submitQuiz('quiz-1', 'user-1', {
+      attemptId: 'turn',
       answers: [
         { questionId: 'q1', selectedOption: 'A' },
         { questionId: 'q2', selectedOption: 'B' },
@@ -160,9 +200,13 @@ describe('QuizService', () => {
 
     prisma.quiz.findUnique.mockResolvedValue(mockQuiz);
     prisma.quizAttempt.count.mockResolvedValue(0);
-    prisma.quizAttempt.create.mockResolvedValue({ id: 'att-2' });
+    prisma.quizSession.findUnique.mockResolvedValue({
+      snapshot: { ...mockQuiz, maxAttempts: 3 }, startedAt: new Date(), expiresAt: null,
+    });
+    prisma.quizAttempt.create.mockImplementation(async ({ data }) => data);
 
     const result = await service.submitQuiz('quiz-1', 'user-1', {
+      attemptId: 'turn',
       answers: [{ questionId: 'q1', selectedOption: 'B' }],
     });
 
@@ -183,9 +227,13 @@ describe('QuizService', () => {
 
     prisma.quiz.findUnique.mockResolvedValue(mockQuiz);
     prisma.quizAttempt.count.mockResolvedValue(0);
-    prisma.quizAttempt.create.mockResolvedValue({ id: 'att-3' });
+    prisma.quizSession.findUnique.mockResolvedValue({
+      snapshot: { ...mockQuiz, maxAttempts: 3 }, startedAt: new Date(), expiresAt: null,
+    });
+    prisma.quizAttempt.create.mockImplementation(async ({ data }) => data);
 
     const result = await service.submitQuiz('quiz-1', 'user-1', {
+      attemptId: 'turn',
       answers: [{ questionId: 'q1', selectedOption: 'B' }],
     });
 
@@ -456,10 +504,12 @@ describe('QuizService', () => {
       maxAttempts: 3,
       questions: [{ id: 'q1', correctAnswer: 'A', relatedLesson: null }],
     });
+    prisma.quizSession.findUnique.mockResolvedValue({ snapshot: { maxAttempts: 3 } });
     prisma.quizAttempt.count.mockResolvedValueOnce(3);
 
     await expect(
       service.submitQuiz('quiz-1', 'emp-1', {
+        attemptId: 'turn',
         answers: [{ questionId: 'q1', selectedOption: 'A' }],
       }),
     ).rejects.toMatchObject({
@@ -468,7 +518,7 @@ describe('QuizService', () => {
     });
   });
 
-  it('deleteQuiz: TRAINER xóa được Quiz nháp chưa có lượt thi dù khóa học thuộc lộ trình; ADMIN xóa được cả Quiz đã có lượt thi', async () => {
+  it('deleteQuiz: TRAINER xóa được Quiz nháp chưa có lượt thi dù khóa học thuộc lộ trình; ADMIN không được xóa Quiz đã có lượt thi', async () => {
     const draftQuiz = {
       id: 'quiz-draft',
       isPublished: false,
@@ -499,15 +549,12 @@ describe('QuizService', () => {
     ).rejects.toMatchObject({ status: 422 });
 
     prisma.quiz.findUnique.mockResolvedValueOnce(activeQuizWithAttempts);
-    const resAdmin = await service.deleteQuiz('quiz-with-attempts', {
-      ...trainerActor,
-      id: 'admin-1',
-      role: RoleCode.ADMIN,
-    });
-    expect(resAdmin.id).toBe('quiz-with-attempts');
-    expect(prisma.quizAttempt.deleteMany).toHaveBeenCalledWith({
-      where: { quizId: 'quiz-with-attempts' },
-    });
+    prisma.quizAttempt.count.mockResolvedValueOnce(5);
+    await expect(service.deleteQuiz('quiz-with-attempts', {
+      ...trainerActor, id: 'admin-1', role: RoleCode.ADMIN,
+    })).rejects.toMatchObject({ status: 422 });
+    expect(prisma.quizAttempt.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.quiz.delete).toHaveBeenCalledTimes(1);
   });
 
   it('Excel Import: xuất file mẫu hợp lệ và nhập hàng loạt câu hỏi (append & replace) kèm kiểm tra lỗi theo dòng', async () => {
@@ -586,7 +633,7 @@ describe('QuizService', () => {
       service.submitQuiz(
         'quiz-1',
         trainerActor.id,
-        { answers: [{ questionId: 'q1', selectedOption: 'A' }] },
+        { attemptId: 'turn', answers: [{ questionId: 'q1', selectedOption: 'A' }] },
         trainerActor,
       ),
     ).rejects.toMatchObject({
@@ -630,22 +677,19 @@ describe('QuizService', () => {
     expect(s1.remainingSeconds).toBeGreaterThan(0);
 
     // Mô phỏng phiên thi đã quá hạn (> expiresAt + 15s grace) rồi cố nộp bài muộn
-    (service as any).localActiveSessions.set(
-      'lms:quiz:session:quiz-timed:emp-1',
-      {
-        quizId: 'quiz-timed',
-        userId: 'emp-1',
-        startedAt: new Date(Date.now() - 25 * 60_000).toISOString(),
-        expiresAt: new Date(Date.now() - 15 * 60_000).toISOString(),
-      },
-    );
-    prisma.quizAttempt.create.mockResolvedValueOnce({ id: 'att-expired' });
+    expect(s1.attemptId).toBe(s2.attemptId);
+    expect(s1.questions[0]).not.toHaveProperty('correctAnswer');
+    prisma.quizSession.findUnique.mockResolvedValue({
+      snapshot: timedQuiz, startedAt: new Date(Date.now() - 25 * 60_000),
+      expiresAt: new Date(Date.now() - 15 * 60_000),
+    });
+    prisma.quizAttempt.create.mockImplementation(async ({ data }) => data);
 
     await expect(
       service.submitQuiz(
         'quiz-timed',
         'emp-1',
-        { answers: [{ questionId: 'q1', selectedOption: 'A' }] },
+        { attemptId: 'turn', answers: [{ questionId: 'q1', selectedOption: 'A' }] },
         employeeActor,
       ),
     ).rejects.toMatchObject({

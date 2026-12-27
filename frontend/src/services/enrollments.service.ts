@@ -10,6 +10,8 @@ import type {
 
 export const enrollmentsService = {
   getAll(params?: {
+    from?: string;
+    to?: string;
     page?: number;
     limit?: number;
     type?: 'COURSE' | 'PATH' | '';
@@ -33,8 +35,27 @@ export const enrollmentsService = {
     return apiPost<BatchAssignResponse>('/assignments/path', payload);
   },
 
-  updateDeadline(id: string, deadline: string): Promise<EnrollmentItem> {
-    return apiPut<EnrollmentItem>(`/enrollments/${id}`, { deadline });
+  extendProgram(
+    type: 'COURSE' | 'PATH',
+    targetId: string,
+    changes: { id: string; previousDeadline: string; deadline: string }[],
+  ) {
+    return apiPost<{ updatedCount: number }>('/enrollments/extend', {
+      type,
+      targetId,
+      changes,
+    });
+  },
+
+  updateDeadline(
+    id: string,
+    deadline: string,
+    previousDeadline?: string,
+  ): Promise<EnrollmentItem> {
+    return apiPut<EnrollmentItem>(`/enrollments/${id}`, {
+      deadline,
+      previousDeadline,
+    });
   },
 
   remove(

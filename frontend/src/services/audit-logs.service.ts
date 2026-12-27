@@ -2,7 +2,8 @@ import { apiGet } from '@/lib/api-client';
 import type { PaginatedResponse } from '@/types/api.types';
 
 export type AuditAction =
-  'CREATE' | 'PROFILE_UPDATE' | 'ROLE_CHANGE' | 'LOCK' | 'UNLOCK' | 'DELETE';
+  'CREATE' | 'PROFILE_UPDATE' | 'ROLE_CHANGE' | 'LOCK' | 'UNLOCK' | 'DELETE' |
+  'ENROLL' | 'DEADLINE_CHANGE' | 'UNENROLL';
 
 export interface AuditEntry {
   id: string;
@@ -18,6 +19,15 @@ export interface AuditEntry {
   previousValue: string | null;
   newValue: string | null;
   changedFields: string[];
+  enrollment?: {
+    type: 'COURSE' | 'PATH';
+    code: string;
+    title: string;
+    assignedAt: string;
+    completedAt: string | null;
+    progressPercentage: number;
+    status: 'COMPLETED' | 'IN_PROGRESS' | 'OVERDUE';
+  } | null;
 }
 
 export type AuditQuery = {

@@ -26,6 +26,7 @@ async function setup(page: Page, role = 'ADMIN') {
     const current = Number(params.get('page'));
     const limit = Number(params.get('limit'));
     const total = params.has('search') ? 0 : 26;
+    const removed = params.get('action') === 'UNENROLL';
     const data = Array.from({ length: total }, (_, index) => ({
       id: String(index),
       createdAt: '2026-12-02T19:15:03.000Z',
@@ -36,9 +37,13 @@ async function setup(page: Page, role = 'ADMIN') {
       targetName: 'Trần Hải Nam',
       targetEmail: 'hainam@example.test',
       employeeCode: 'NV' + (100 + index),
-      action: 'ROLE_CHANGE',
-      previousValue: 'EMPLOYEE',
-      newValue: 'TRAINER',
+      action: removed ? 'UNENROLL' : 'ROLE_CHANGE',
+      previousValue: removed ? '2026-12-10T10:00:00Z' : 'EMPLOYEE',
+      newValue: removed ? null : 'TRAINER',
+      enrollment: removed ? {
+        title: 'Nhập môn Java', type: 'COURSE', code: 'JV' + index,
+        assignedAt: '2026-12-01T08:00:00Z', status: 'IN_PROGRESS', progressPercentage: 75,
+      } : null,
       changedFields: [],
     })).slice((current - 1) * limit, current * limit);
     return send({
@@ -137,4 +142,15 @@ test('HR không thể mở trang nhật ký qua đường dẫn trực tiếp', 
     page.getByRole('link', { name: 'Nhật ký quản trị' }),
   ).toHaveCount(0);
   expect(requests).toHaveLength(0);
+});
+
+test('Nhật ký hủy ghi danh hiển thị đúng ngày giao, hạn và tiến độ cũ', async ({ page }) => {
+  await setup(page);
+  await page.goto('/audit-logs');
+  await page.getByLabel('Thao tác', { exact: true }).selectOption('UNENROLL');
+  const row = page.getByRole('row').filter({ hasText: 'JV0' });
+  await expect(row).toContainText('Nhập môn Java');
+  await expect(row).toContainText('01/12/2026');
+  await expect(row).toContainText('10/12/2026');
+  await expect(row).toContainText('Đang học · 75%');
 });

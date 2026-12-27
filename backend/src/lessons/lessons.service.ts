@@ -107,12 +107,10 @@ export class LessonsService {
       DomainEvents.LESSON_CONTENT_CHANGED,
       new LessonContentChangedEvent(created.id, moduleId, mod.courseId),
     );
-    if (created.isRequired) {
-      this.eventEmitter?.emit(
-        DomainEvents.COURSE_STRUCTURE_CHANGED,
-        new CourseStructureChangedEvent(mod.courseId, 'LESSON_CREATED'),
-      );
-    }
+    this.eventEmitter?.emit(
+      DomainEvents.COURSE_STRUCTURE_CHANGED,
+      new CourseStructureChangedEvent(mod.courseId, 'LESSON_CREATED'),
+    );
     this.logger.log(
       `Audit: actor=${actor.id} created lesson=${created.id} type=${created.contentType} in module=${moduleId} order=${created.lessonOrder}`,
     );
@@ -321,15 +319,13 @@ export class LessonsService {
       DomainEvents.LESSON_SOFT_DELETED,
       new LessonSoftDeletedEvent(id, existing.module.courseId),
     );
-    if (existing.isRequired) {
-      this.eventEmitter?.emit(
-        DomainEvents.COURSE_STRUCTURE_CHANGED,
-        new CourseStructureChangedEvent(
-          existing.module.courseId,
-          'LESSON_REMOVED',
-        ),
-      );
-    }
+    this.eventEmitter?.emit(
+      DomainEvents.COURSE_STRUCTURE_CHANGED,
+      new CourseStructureChangedEvent(
+        existing.module.courseId,
+        'LESSON_REMOVED',
+      ),
+    );
     this.logger.log(
       `Audit: actor=${actor.id} soft-deleted lesson=${id} in module=${existing.moduleId}`,
     );

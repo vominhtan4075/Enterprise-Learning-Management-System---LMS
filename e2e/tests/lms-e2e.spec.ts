@@ -257,7 +257,7 @@ test.describe('Corporate LMS - Bộ 6 Kịch bản Kiểm thử E2E Thực tế 
       const questionsQuery = await pool.query(
         `SELECT id AS "questionId", correct_answer AS "correctAnswer"
          FROM questions
-         WHERE quiz_id = $1`,
+         WHERE quiz_id = $1 AND deleted_at IS NULL AND is_active = true`,
         [quizId],
       );
       questions = questionsQuery.rows;
@@ -272,13 +272,23 @@ test.describe('Corporate LMS - Bộ 6 Kịch bản Kiểm thử E2E Thực tế 
       await pool.end();
     }
 
+    const startAttempt = async () => {
+      const response = await request.post(`${BACKEND_URL}/api/v1/quizzes/${quizId}/start`, { headers: authHeaders });
+      expect(response.status()).toBe(200);
+      const body = await response.json();
+      const session = body.data ?? body;
+      expect(session.attemptId).toBeTruthy();
+      expect(session.questions[0]).not.toHaveProperty('correctAnswer');
+      return session.attemptId as string;
+    };
+
     // 3. Nộp bài Quiz lần 1 với phương án SAI (< 70%) để kiểm tra BR-03
     const failSubmitRes = await request.post(
       `${BACKEND_URL}/api/v1/quizzes/${quizId}/submit`,
       {
         headers: authHeaders,
         data: {
-          userId,
+          attemptId: await startAttempt(),
           answers: questions.map((q) => ({
             questionId: q.questionId,
             selectedOption: '__WRONG_OPTION__',
@@ -297,6 +307,12 @@ test.describe('Corporate LMS - Bộ 6 Kịch bản Kiểm thử E2E Thực tế 
       failResult.recommendation?.suggestedLessons ??
       [];
 
+    const retry = await request.post(`${BACKEND_URL}/api/v1/quizzes/${quizId}/submit`, {
+      headers: authHeaders, data: { attemptId: failResult.attemptId, answers: [] },
+    });
+    expect(retry.status()).toBe(201);
+    const retryBody = await retry.json();
+    expect(retryBody.data ?? retryBody).toEqual(failResult);
     expect(failScore).toBeLessThan(70);
     expect(failResult.isPassed).toBe(false);
     expect(failResult.attemptNumber).toBeGreaterThanOrEqual(1);
@@ -321,7 +337,7 @@ test.describe('Corporate LMS - Bộ 6 Kịch bản Kiểm thử E2E Thực tế 
       {
         headers: authHeaders,
         data: {
-          userId,
+          attemptId: await startAttempt(),
           answers: questions.map((q) => ({
             questionId: q.questionId,
             selectedOption: q.correctAnswer,
