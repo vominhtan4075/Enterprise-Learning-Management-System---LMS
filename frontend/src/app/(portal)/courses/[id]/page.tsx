@@ -173,7 +173,7 @@ function ClassroomInner() {
       cancelAnimationFrame(pending);
       window.removeEventListener('resize', measure);
     };
-  }, [lessonDetail, loadingLesson, loadingCourse, selectedQuizId, pdfBlobUrl]);
+  }, [lessonDetail, loadingLesson, loadingCourse, selectedQuizId]);
 
   const isEmployee = user?.role === 'EMPLOYEE';
   const canEdit =
@@ -1203,8 +1203,8 @@ function ClassroomInner() {
                     </div>
                   )}
                   {pdfSource ? (
-                    <div ref={mediaFrame} className={media.pdf}>
-                      <iframe src={pdfSource} title={lessonDetail.title} className="h-full w-full" />
+                    <div className={media.pdf}>
+                      <iframe src={pdfSource} title={lessonDetail.title} className="block h-full w-full" />
                     </div>
                   ) : (
                     <p className="py-12 text-center text-sm text-[var(--text-muted)]">
@@ -1237,7 +1237,7 @@ function ClassroomInner() {
           lessonDetail &&
           (isEmployee || prevLesson || nextStep) && (
             <div className="sticky bottom-[var(--learner-nav,0px)] z-20 border-t border-[var(--border-default)] bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/90">
-              <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-3 py-1.5 sm:px-10 lg:px-11">
+              <div className="mx-auto grid w-full max-w-6xl grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 py-1.5 sm:px-10 lg:px-11">
                 <div className="flex justify-start">
                   {prevLesson && (
                     <Button
