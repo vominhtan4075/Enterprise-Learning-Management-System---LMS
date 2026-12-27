@@ -96,7 +96,7 @@ export class EnrollmentsController {
   @Post('enrollments/extend')
   @HttpCode(HttpStatus.OK)
   @Roles(RoleCode.HR, RoleCode.TRAINER, RoleCode.ADMIN)
-  @ApiOperation({ summary: 'Gia hạn các ghi danh đã chọn trong một khóa học hoặc lộ trình' })
+  @ApiOperation({ summary: 'Gia hạn các ghi danh đã chọn trong một hoặc nhiều khóa học và lộ trình' })
   extendProgram(@Body() dto: ExtendProgramDto, @CurrentUser() actor: AuthenticatedUser) {
     return this.enrollmentsService.extendProgram(dto, actor);
   }

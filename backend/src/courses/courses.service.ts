@@ -1,3 +1,4 @@
+import { withAudit } from '../common/utils/audit.util.js';
 import { requiredLessons } from '../progress/unlock-engine.js';
 import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -48,21 +49,25 @@ export class CoursesService {
       );
     }
 
-    const created = await this.prisma.course.create({
-      data: {
-        code,
-        title: dto.title.trim(),
-        description: dto.description?.trim() ?? null,
-        skillName: dto.skillName,
-        estimatedHours: dto.estimatedHours ?? 0,
-        createdById: actor.id,
-        isPublished: false,
-      },
-      include: {
-        createdBy: {
-          select: { id: true, fullName: true, email: true },
+    const created = await withAudit(this.prisma, actor, async (tx, log) => {
+      const created = await tx.course.create({
+        data: {
+          code,
+          title: dto.title.trim(),
+          description: dto.description?.trim() ?? null,
+          skillName: dto.skillName,
+          estimatedHours: dto.estimatedHours ?? 0,
+          createdById: actor.id,
+          isPublished: false,
         },
-      },
+        include: {
+          createdBy: {
+            select: { id: true, fullName: true, email: true },
+          },
+        },
+      });
+      await log('COURSE_CREATE', created);
+      return created;
     });
 
     await this.invalidateCourseCaches(created.id);
@@ -400,14 +405,22 @@ export class CoursesService {
       data.estimatedHours = dto.estimatedHours;
     }
 
-    const updated = await this.prisma.course.update({
-      where: { id },
-      data,
-      include: {
-        createdBy: {
-          select: { id: true, fullName: true, email: true },
+    const updated = await withAudit(this.prisma, actor, async (tx, log) => {
+      const updated = await tx.course.update({
+        where: { id, deletedAt: null, updatedAt: course.updatedAt },
+        data,
+        include: {
+          createdBy: {
+            select: { id: true, fullName: true, email: true },
+          },
         },
-      },
+      });
+      if (course.skillName !== updated.skillName) {
+        await log('COURSE_SKILL_CHANGE', updated, {
+          previousValue: course.skillName, newValue: updated.skillName,
+        });
+      }
+      return updated;
     });
 
     await this.invalidateCourseCaches(id);
@@ -449,14 +462,20 @@ export class CoursesService {
       }
     }
 
-    const updated = await this.prisma.course.update({
-      where: { id },
-      data: { isPublished: dto.isPublished },
-      include: {
-        createdBy: {
-          select: { id: true, fullName: true, email: true },
+    const updated = await withAudit(this.prisma, actor, async (tx, log) => {
+      const updated = await tx.course.update({
+        where: { id, deletedAt: null, updatedAt: course.updatedAt },
+        data: { isPublished: dto.isPublished },
+        include: {
+          createdBy: {
+            select: { id: true, fullName: true, email: true },
+          },
         },
-      },
+      });
+      if (course.isPublished !== updated.isPublished) {
+        await log(updated.isPublished ? 'COURSE_PUBLISH' : 'COURSE_UNPUBLISH', updated);
+      }
+      return updated;
     });
 
     await this.invalidateCourseCaches(id);
@@ -537,12 +556,16 @@ export class CoursesService {
       }
     }
 
-    const removed = await this.prisma.course.update({
-      where: { id },
-      data: {
-        deletedAt: new Date(),
-        isPublished: false,
-      },
+    const removed = await withAudit(this.prisma, actor, async (tx, log) => {
+      const removed = await tx.course.update({
+        where: { id, deletedAt: null, updatedAt: course.updatedAt },
+        data: {
+          deletedAt: new Date(),
+          isPublished: false,
+        },
+      });
+      await log('COURSE_DELETE', removed);
+      return removed;
     });
 
     await this.invalidateCourseCaches(id);

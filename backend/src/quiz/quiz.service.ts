@@ -1,3 +1,4 @@
+import { settingsChange, withAudit } from '../common/utils/audit.util.js';
 import {
   HttpStatus,
   Injectable,
@@ -5,6 +6,7 @@ import {
   Optional,
   StreamableFile,
 } from '@nestjs/common';
+import { isDeepStrictEqual } from 'node:util';
 import ExcelJS from 'exceljs';
 import { createHash, randomBytes } from 'node:crypto';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -20,6 +22,7 @@ import { ErrorCode } from '../common/constants/error-codes.js';
 import {
   EnrollmentStatus,
   Prisma,
+  type Quiz,
   QuizType,
   RoleCode,
 } from '../generated/prisma/client.js';
@@ -70,6 +73,15 @@ const MAX_EXCEL_BYTES = 5 * 1024 * 1024;
 const MAX_IMPORT_QUESTIONS = 500;
 const QUIZ_SUBMIT_GRACE_MS = 15_000;
 const EXCEL_OPTION_KEYS = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
+
+function quizSettings(quiz: Quiz) {
+  return {
+    passingScore: Number(quiz.passingScore) + '%',
+    maxAttempts: quiz.maxAttempts + ' lượt',
+    timeLimitMin: quiz.timeLimitMin == null ? 'Không giới hạn' : quiz.timeLimitMin + ' phút',
+    quizType: quiz.quizType,
+  };
+}
 
 @Injectable()
 export class QuizService {
@@ -134,7 +146,7 @@ export class QuizService {
       where: { id: moduleId, deletedAt: null },
       include: {
         course: {
-          select: { id: true, createdById: true, deletedAt: true },
+          select: { id: true, code: true, createdById: true, deletedAt: true },
         },
         quiz: {
           select: { id: true },
@@ -168,21 +180,25 @@ export class QuizService {
       );
     }
 
-    const created = await this.prisma.quiz.create({
-      data: {
-        moduleId,
-        title: dto.title.trim(),
-        quizType: dto.quizType ?? QuizType.MODULE,
-        passingScore: dto.passingScore ?? 70,
-        timeLimitMin: dto.timeLimitMin ?? null,
-        maxAttempts: dto.maxAttempts ?? 3,
-        isPublished: false,
-      },
-      include: {
-        _count: {
-          select: { quizAttempts: true },
+    const created = await withAudit(this.prisma, actor, async (tx, log) => {
+      const created = await tx.quiz.create({
+        data: {
+          moduleId,
+          title: dto.title.trim(),
+          quizType: dto.quizType ?? QuizType.MODULE,
+          passingScore: dto.passingScore ?? 70,
+          timeLimitMin: dto.timeLimitMin ?? null,
+          maxAttempts: dto.maxAttempts ?? 3,
+          isPublished: false,
         },
-      },
+        include: {
+          _count: {
+            select: { quizAttempts: true },
+          },
+        },
+      });
+      await log('QUIZ_CREATE', { ...created, code: mod.course.code });
+      return created;
     });
 
     await this.coursesService?.invalidateCourseCaches(mod.course.id);
@@ -270,14 +286,26 @@ export class QuizService {
       data.isPublished = dto.isPublished;
     }
 
-    const updated = await this.prisma.quiz.update({
-      where: { id: quizId },
-      data,
-      include: {
-        _count: {
-          select: { quizAttempts: true },
+    const updated = await withAudit(this.prisma, actor, async (tx, log) => {
+      const updated = await tx.quiz.update({
+        where: {
+          id: quizId, isPublished: quiz.isPublished, passingScore: quiz.passingScore,
+          maxAttempts: quiz.maxAttempts, timeLimitMin: quiz.timeLimitMin, quizType: quiz.quizType,
         },
-      },
+        data,
+        include: {
+          _count: {
+            select: { quizAttempts: true },
+          },
+        },
+      });
+      const target = { ...updated, code: quiz.module.course.code };
+      if (quiz.isPublished !== updated.isPublished) {
+        await log(updated.isPublished ? 'QUIZ_PUBLISH' : 'QUIZ_UNPUBLISH', target);
+      }
+      const change = settingsChange(quizSettings(quiz), quizSettings(updated));
+      if (change) await log('QUIZ_SETTINGS_CHANGE', target, change);
+      return updated;
     });
 
     await this.coursesService?.invalidateCourseCaches(quiz.module.course.id);
@@ -366,9 +394,10 @@ export class QuizService {
       }
     }
 
-    await this.prisma.$transaction(async (tx) => {
+    await withAudit(this.prisma, actor, async (tx, log) => {
       await tx.question.deleteMany({ where: { quizId } });
-      await tx.quiz.delete({ where: { id: quizId } });
+      const deleted = await tx.quiz.delete({ where: { id: quizId } });
+      await log('QUIZ_DELETE', { ...deleted, code: quiz.module.course.code });
     });
 
     await this.coursesService?.invalidateCourseCaches(quiz.module.course.id);
@@ -403,25 +432,31 @@ export class QuizService {
       );
     }
 
-    const created = await this.prisma.question.create({
-      data: {
-        id: this.generateOrderedQuestionId(),
-        quizId,
-        questionText: dto.questionText.trim(),
-        options: normalizedOptions as unknown as Prisma.InputJsonValue,
-        correctAnswer: normalizedCorrectAnswer,
-        relatedLessonId,
-        skillName:
-          dto.skillName?.trim() || quiz.module.course.skillName?.trim() || null,
-        explanation: dto.explanation?.trim() || null,
-        conceptTag: dto.conceptTag?.trim() || null,
-        isActive: dto.isActive ?? true,
-      },
-      include: {
-        relatedLesson: {
-          select: { id: true, title: true, lessonOrder: true },
+    const created = await withAudit(this.prisma, actor, async (tx, log) => {
+      const created = await tx.question.create({
+        data: {
+          id: this.generateOrderedQuestionId(),
+          quizId,
+          questionText: dto.questionText.trim(),
+          options: normalizedOptions as unknown as Prisma.InputJsonValue,
+          correctAnswer: normalizedCorrectAnswer,
+          relatedLessonId,
+          skillName:
+            dto.skillName?.trim() || quiz.module.course.skillName?.trim() || null,
+          explanation: dto.explanation?.trim() || null,
+          conceptTag: dto.conceptTag?.trim() || null,
+          isActive: dto.isActive ?? true,
         },
-      },
+        include: {
+          relatedLesson: {
+            select: { id: true, title: true, lessonOrder: true },
+          },
+        },
+      });
+      if (quiz.isPublished) {
+        await log('QUESTION_CREATE', { ...quiz, code: quiz.module.course.code }, { newValue: created.id });
+      }
+      return created;
     });
 
     await this.coursesService?.invalidateCourseCaches(quiz.module.course.id);
@@ -506,14 +541,29 @@ export class QuizService {
       data.isActive = dto.isActive;
     }
 
-    const updated = await this.prisma.question.update({
-      where: { id: questionId },
-      data,
-      include: {
-        relatedLesson: {
-          select: { id: true, title: true, lessonOrder: true },
+    const updated = await withAudit(this.prisma, actor, async (tx, log) => {
+      const updated = await tx.question.update({
+        where: { id: questionId, deletedAt: null, updatedAt: existing.updatedAt },
+        data,
+        include: {
+          relatedLesson: {
+            select: { id: true, title: true, lessonOrder: true },
+          },
         },
-      },
+      });
+      const { quiz } = existing;
+      if (quiz.isPublished) {
+        const changedFields = ([
+          'questionText', 'options', 'correctAnswer', 'relatedLessonId',
+          'skillName', 'explanation', 'conceptTag', 'isActive',
+        ] as const).filter(key => !isDeepStrictEqual(existing[key], updated[key]));
+        if (changedFields.length) {
+          await log('QUESTION_UPDATE', { ...quiz, code: quiz.module.course.code }, {
+            newValue: questionId, changedFields,
+          });
+        }
+      }
+      return updated;
     });
 
     await this.coursesService?.invalidateCourseCaches(
@@ -548,12 +598,19 @@ export class QuizService {
       }
     }
 
-    await this.prisma.question.update({
-      where: { id: questionId },
-      data: {
-        deletedAt: new Date(),
-        isActive: false,
-      },
+    await withAudit(this.prisma, actor, async (tx, log) => {
+      const removed = await tx.question.update({
+        where: { id: questionId, deletedAt: null, updatedAt: existing.updatedAt },
+        data: {
+          deletedAt: new Date(),
+          isActive: false,
+        },
+      });
+      const { quiz } = existing;
+      if (quiz.isPublished) {
+        await log('QUESTION_DELETE', { ...quiz, code: quiz.module.course.code }, { previousValue: questionId });
+      }
+      return removed;
     });
 
     await this.coursesService?.invalidateCourseCaches(
@@ -824,7 +881,7 @@ export class QuizService {
     }
 
     const now = new Date();
-    await this.prisma.$transaction(async (tx) => {
+    await withAudit(this.prisma, actor, async (tx, log) => {
       if (mode === 'replace' && typeof tx.question?.updateMany === 'function') {
         await tx.question.updateMany({
           where: { quizId, deletedAt: null },
@@ -861,6 +918,9 @@ export class QuizService {
           });
         }
       }
+      await log('QUESTIONS_IMPORT', { ...quiz, code: quiz.module.course.code }, {
+        newValue: (mode === 'replace' ? 'Thay thế' : 'Bổ sung') + ' · ' + validRows.length + ' câu hỏi',
+      });
     });
 
     await this.coursesService?.invalidateCourseCaches(quiz.module.course.id);
@@ -1346,6 +1406,7 @@ export class QuizService {
             course: {
               select: {
                 id: true,
+                code: true,
                 skillName: true,
                 createdById: true,
                 deletedAt: true,
@@ -1380,6 +1441,7 @@ export class QuizService {
                 course: {
                   select: {
                     id: true,
+                    code: true,
                     createdById: true,
                     deletedAt: true,
                   },

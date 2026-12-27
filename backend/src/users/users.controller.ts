@@ -51,15 +51,15 @@ export class UsersController {
   @Post('departments')
   @Roles(RoleCode.ADMIN)
   @ApiOperation({ summary: 'Thêm phòng ban' })
-  createDepartment(@Body() dto: DepartmentDto) {
-    return this.usersService.saveDepartment(dto.name);
+  createDepartment(@Body() dto: DepartmentDto, @CurrentUser() actor: AuthenticatedUser) {
+    return this.usersService.saveDepartment(dto.name, actor);
   }
 
   @Patch('departments/:id')
   @Roles(RoleCode.ADMIN)
   @ApiOperation({ summary: 'Đổi tên phòng ban cho toàn bộ tài khoản liên kết' })
-  renameDepartment(@Param('id') id: string, @Body() dto: DepartmentDto) {
-    return this.usersService.saveDepartment(dto.name, id);
+  renameDepartment(@Param('id') id: string, @Body() dto: DepartmentDto, @CurrentUser() actor: AuthenticatedUser) {
+    return this.usersService.saveDepartment(dto.name, actor, id);
   }
 
   @Post('departments/:id/transfer')
@@ -77,8 +77,8 @@ export class UsersController {
   @Delete('departments/:id')
   @Roles(RoleCode.ADMIN)
   @ApiOperation({ summary: 'Xóa phòng ban khi không còn tài khoản sử dụng' })
-  deleteDepartment(@Param('id') id: string) {
-    return this.usersService.deleteDepartment(id);
+  deleteDepartment(@Param('id') id: string, @CurrentUser() actor: AuthenticatedUser) {
+    return this.usersService.deleteDepartment(id, actor);
   }
 
   @Post()
@@ -101,7 +101,7 @@ export class UsersController {
   @Get('audit-logs')
   @Roles(RoleCode.ADMIN)
   @Header('Cache-Control', 'private, no-store')
-  @ApiOperation({ summary: 'Tra cứu nhật ký quản trị tài khoản (ADMIN)' })
+  @ApiOperation({ summary: 'Tra cứu nhật ký quản trị (ADMIN)' })
   auditLogs(@Query() query: QueryAuditDto) {
     return this.usersService.auditLogs(query);
   }

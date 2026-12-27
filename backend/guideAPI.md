@@ -172,6 +172,7 @@
   - `from` và `to` lọc theo ngày giao, bao gồm cả hai ngày theo giờ Việt Nam (`YYYY-MM-DD`).
 - **`PUT /enrollments/:id`** nhận `{ deadline, previousDeadline? }` cho một ghi danh. Chỉ chấp nhận hạn mới trong tương lai, sau hạn hiện tại và chưa hoàn thành.
 - **`POST /enrollments/extend`** nhận `{ type, targetId, changes: [{ id, previousDeadline, deadline }] }`. Mỗi `id` là mã ghi danh trực tiếp của khóa (`COURSE`) hoặc lộ trình (`PATH`). Gửi nguyên mốc `previousDeadline` từ danh sách. HR và Admin có thể gia hạn cả hai loại. Trainer chỉ được gia hạn khóa mình giao hoặc quản lý.
+  - Tab **Theo học viên** dùng cùng API với `{ type: 'MIXED', changes: [{ id, type, previousDeadline, deadline }] }`. Mỗi dòng chỉ rõ `COURSE` hoặc `PATH`. Không truyền `targetId` ở chế độ này. Backend kiểm tra quyền và hạn cũ của từng ghi danh, rồi cập nhật tất cả trong một giao dịch. `updatedCount` đếm lượt ghi danh, một người có thể có nhiều lượt.
   - Người quản trị chọn ngày hạn mới theo giờ Việt Nam. Chỉ gửi các ghi danh có hạn sớm hơn ngày đã chọn.
   - Kết quả `{ updatedCount }`. Nếu một bản ghi không còn hợp lệ, toàn bộ giao dịch bị hủy. Tải lại danh sách trước khi xác nhận lại. Mỗi thay đổi thành công được ghi nhật ký và xóa nhắc hạn cũ của cả người học và người giao.
   - Cả hai API gia hạn đều tạo một thông báo `DEADLINE_REMINDER` trong hệ thống cho mỗi học viên được đổi hạn. Thông báo ghi hạn cũ và mới theo giờ Việt Nam, kèm `refType` và `refId` trỏ đến khóa học hoặc lộ trình. Các lần gia hạn tiếp theo giữ lại thông báo này.

@@ -1,5 +1,6 @@
 'use client';
 
+import { STAFF_TITLES } from '@/lib/rbac';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Eye, RefreshCw, X } from 'lucide-react';
 import { useToast } from '@/context/toast-context';
@@ -281,7 +282,7 @@ export default function HrmIntegrationPortalPage() {
   return (
     <div className="staff-directory">
       <PageHeader
-        title="Đồng bộ nhân sự HRM"
+        title={STAFF_TITLES.hrm}
         action={
           tab === 'EMPLOYEES' && (
             <Button
@@ -306,7 +307,7 @@ export default function HrmIntegrationPortalPage() {
         value={tab}
         onChange={setTab}
         items={[
-          { key: 'EMPLOYEES', label: 'Nguồn nhân sự HRM' },
+          { key: 'EMPLOYEES', label: 'Nhân sự từ HRM' },
           { key: 'LOGS', label: 'Nhật ký đồng bộ' },
           { key: 'TRAINING_STATUS', label: 'Đối soát kết quả đào tạo' },
         ]}
@@ -418,7 +419,7 @@ export default function HrmIntegrationPortalPage() {
 
           <DataTable
             key={JSON.stringify([empKeyword, empDeptFilter, empStatusFilter])}
-            label="Nguồn nhân sự HRM"
+            label="Nhân sự từ HRM"
             tableClassName="md:min-w-[910px]"
             loading={loadingMock}
             data={visibleMockEmployees}

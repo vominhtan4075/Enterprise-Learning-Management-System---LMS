@@ -134,6 +134,7 @@ describe('WP6 – LearningPaths & PathStructureValidator', () => {
   describe('LearningPathsService', () => {
     let service: LearningPathsService;
     let prismaMock: {
+      userAuditLog: { create: ReturnType<typeof jest.fn> };
       learningPath: {
         findMany: ReturnType<typeof jest.fn>;
         findFirst: ReturnType<typeof jest.fn>;
@@ -189,6 +190,7 @@ describe('WP6 – LearningPaths & PathStructureValidator', () => {
 
     beforeEach(() => {
       prismaMock = {
+        userAuditLog: { create: jest.fn() },
         learningPath: {
           findMany: jest.fn(),
           findFirst: jest.fn().mockResolvedValue({
@@ -311,6 +313,12 @@ describe('WP6 – LearningPaths & PathStructureValidator', () => {
         data: { stepOrder: { increment: 1 } },
       });
       expect(res.stepOrder).toBe(2);
+      expect(prismaMock.userAuditLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          actorId: hrUser.id, action: 'PATH_COURSE_ADD', targetId: 'path-1',
+          newValue: '2. JAVA_02 · Java 2',
+        }),
+      });
     });
 
     it('EMPLOYEE xem lộ trình chưa được giao -> 403 NOT_ENROLLED', async () => {

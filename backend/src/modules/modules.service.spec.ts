@@ -11,6 +11,7 @@ import type { AuthenticatedUser } from '../common/decorators/current-user.decora
 describe('ModulesService (WP5 – 5.2 Module)', () => {
   let service: ModulesService;
   let prismaMock: {
+    userAuditLog: { create: ReturnType<typeof jest.fn> };
     module: {
       findMany: ReturnType<typeof jest.fn>;
       findFirst: ReturnType<typeof jest.fn>;
@@ -56,6 +57,7 @@ describe('ModulesService (WP5 – 5.2 Module)', () => {
 
   beforeEach(() => {
     prismaMock = {
+      userAuditLog: { create: jest.fn() },
       module: {
         findMany: jest.fn(),
         findFirst: jest.fn(),
@@ -227,6 +229,10 @@ describe('ModulesService (WP5 – 5.2 Module)', () => {
       ] as never);
 
       await service.remove('m-2', trainerA);
+      expect(prismaMock.userAuditLog.create).toHaveBeenCalledTimes(1);
+      expect(prismaMock.userAuditLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ action: 'MODULE_DELETE', targetId: 'm-2' }),
+      });
 
       expect(prismaMock.module.update).toHaveBeenCalledWith({
         where: { id: 'm-1' },

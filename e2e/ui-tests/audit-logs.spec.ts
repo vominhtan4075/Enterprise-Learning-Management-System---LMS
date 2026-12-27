@@ -45,6 +45,11 @@ async function setup(page: Page, role = 'ADMIN') {
         assignedAt: '2026-12-01T08:00:00Z', status: 'IN_PROGRESS', progressPercentage: 75,
       } : null,
       changedFields: [],
+      ...(params.get('action') === 'QUIZ_SETTINGS_CHANGE' ? {
+        targetName: 'JV' + index + ' · Kiểm tra cuối khóa', targetEmail: null, employeeCode: null,
+        action: 'QUIZ_SETTINGS_CHANGE', changedFields: ['passingScore', 'maxAttempts'],
+        previousValue: '70% · 3 lượt', newValue: '80% · 2 lượt',
+      } : {}),
     })).slice((current - 1) * limit, current * limit);
     return send({
       page: current,
@@ -153,4 +158,23 @@ test('Nhật ký hủy ghi danh hiển thị đúng ngày giao, hạn và tiến
   await expect(row).toContainText('01/12/2026');
   await expect(row).toContainText('10/12/2026');
   await expect(row).toContainText('Đang học · 75%');
+});
+
+test('Admin lọc thay đổi đề kiểm tra và thấy từng giá trị trước, sau', async ({ page }) => {
+  const requests = await setup(page);
+  await page.goto('/audit-logs');
+  const filter = page.getByLabel('Thao tác', { exact: true });
+  for (const action of ['COURSE_DELETE', 'PATH_REORDER', 'DEPARTMENT_RENAME', 'LESSON_DELETE', 'MODULE_DELETE']) {
+    await expect(filter.locator('option[value="' + action + '"]')).toHaveCount(1);
+  }
+  await filter.selectOption('QUIZ_SETTINGS_CHANGE');
+  const row = page.getByRole('row').filter({ hasText: 'JV0 · Kiểm tra cuối khóa' });
+  await expect(row).toContainText('Đổi cấu hình đề kiểm tra');
+  await expect(row).toContainText('Điểm đạt · 70% → 80%');
+  await expect(row).toContainText('Số lượt thi · 3 lượt → 2 lượt');
+  await expect(row).not.toContainText('hainam@example.test');
+  expect(requests.at(-1)?.get('action')).toBe('QUIZ_SETTINGS_CHANGE');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(row).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });

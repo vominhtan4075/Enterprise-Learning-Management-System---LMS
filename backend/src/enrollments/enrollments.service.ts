@@ -1,3 +1,4 @@
+import { accountAudit } from '../common/utils/audit.util.js';
 import { COMPETENCY_CACHE_PREFIX } from '../competency/competency.constants.js';
 import { requiredLessons } from '../progress/unlock-engine.js';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
@@ -423,7 +424,7 @@ export class EnrollmentsService {
           assignedBy: pe.assignedBy,
         };
       }),
-    ].sort((a, b) => b.assignedAt.getTime() - a.assignedAt.getTime());
+    ].sort((a, b) => b.assignedAt.getTime() - a.assignedAt.getTime() || a.id.localeCompare(b.id));
 
     const filtered = unified.filter((item) => {
       if (query.status && item.status !== query.status) {
@@ -457,9 +458,7 @@ export class EnrollmentsService {
     newDeadline?: Date,
   ): Prisma.UserAuditLogCreateManyInput {
     return {
-      actorId: actor.id, actorName: actor.fullName, actorEmail: actor.email, action,
-      targetId: user.id, targetName: user.fullName, targetEmail: user.email,
-      employeeCode: user.employeeCode,
+      ...accountAudit(actor, user), action,
       previousValue: action === 'ENROLL' ? null : row.deadline.toISOString(),
       newValue: action === 'UNENROLL' ? null : (newDeadline ?? row.deadline).toISOString(),
       enrollment: {
@@ -507,44 +506,71 @@ export class EnrollmentsService {
   async extendProgram(dto: ExtendProgramDto, actor: AuthenticatedUser) {
     const { changes, type, targetId } = dto;
     const trainer = actor.role === RoleCode.TRAINER;
-    if (trainer && type === 'PATH') {
+    if (type === 'MIXED' ? targetId !== undefined : !targetId?.trim()) {
+      throw new BusinessException(ErrorCode.BAD_REQUEST, 'Phạm vi gia hạn không hợp lệ.', HttpStatus.BAD_REQUEST);
+    }
+    const courseIds: string[] = [];
+    const pathIds: string[] = [];
+    for (const change of changes) {
+      const kind = type === 'MIXED' ? change.type : type;
+      if (!kind || (change.type && change.type !== kind)) {
+        throw new BusinessException(ErrorCode.BAD_REQUEST, 'Loại ghi danh không hợp lệ.', HttpStatus.BAD_REQUEST);
+      }
+      (kind === 'COURSE' ? courseIds : pathIds).push(change.id);
+    }
+    if (trainer && pathIds.length) {
       throw new BusinessException(ErrorCode.AUTH_FORBIDDEN, 'Không được gia hạn lộ trình.', HttpStatus.FORBIDDEN);
     }
-    const ids = changes.map(c => c.id);
     const byId = new Map(changes.map(c => [c.id, c]));
-    const where = { id: { in: ids }, user: { deletedAt: null } };
+    const ids = [...byId.keys()];
+    if (!ids.length || ids.length !== changes.length) {
+      throw new BusinessException(ErrorCode.BAD_REQUEST, 'Danh sách ghi danh trống hoặc trùng lặp.', HttpStatus.BAD_REQUEST);
+    }
+    const where = { user: { deletedAt: null } };
     const user = { select: { id: true, fullName: true, email: true, employeeCode: true } };
     await this.prisma.$transaction(async tx => {
-      const rows = type === 'COURSE'
+      const courses = courseIds.length
         ? await tx.courseEnrollment.findMany({
-            where: { ...where, ...activeCourseEnrollment, courseId: targetId,
+            where: { ...where, ...activeCourseEnrollment, id: { in: courseIds },
+              ...(type === 'COURSE' && { courseId: targetId }),
               ...(trainer ? { OR: [{ assignedById: actor.id }, { course: { createdById: actor.id } }] } : {}) },
             include: { user, course: true },
           })
-        : await tx.pathEnrollment.findMany({
-            where: { ...where, ...activePathEnrollment, pathId: targetId },
+        : [];
+      const paths = pathIds.length
+        ? await tx.pathEnrollment.findMany({
+            where: { ...where, ...activePathEnrollment, id: { in: pathIds },
+              ...(type === 'PATH' && { pathId: targetId }) },
             include: { user, learningPath: true },
-          });
+          })
+        : [];
+      const rows = [...courses, ...paths];
       const conflict = () => new BusinessException(ErrorCode.CONFLICT,
         'Danh sách hoặc hạn học đã thay đổi. Hãy mở lại để kiểm tra.', HttpStatus.CONFLICT);
       if (rows.length !== ids.length) throw conflict();
-      const groups = new Map<number, { id: string; updatedAt: Date }[]>();
+      const groups = {
+        COURSE: new Map<number, { id: string; updatedAt: Date }[]>(),
+        PATH: new Map<number, { id: string; updatedAt: Date }[]>(),
+      };
       const notices: Prisma.NotificationCreateManyInput[] = [];
       const logs = rows.map(row => {
         const change = byId.get(row.id)!;
         if (!change.previousDeadline) throw conflict();
         const deadline = this.checkExtension(row, change);
-        const group = groups.get(+deadline) ?? [];
+        const kind = 'course' in row ? 'COURSE' : 'PATH';
+        const group = groups[kind].get(+deadline) ?? [];
         group.push({ id: row.id, updatedAt: row.updatedAt });
-        groups.set(+deadline, group);
+        groups[kind].set(+deadline, group);
         const target = 'course' in row ? row.course : row.learningPath;
-        notices.push(this.extensionNotice(type, target, row, deadline));
-        return this.enrollmentLog(actor, 'DEADLINE_CHANGE', row.user, target, type, row, deadline);
+        notices.push(this.extensionNotice(kind, target, row, deadline));
+        return this.enrollmentLog(actor, 'DEADLINE_CHANGE', row.user, target, kind, row, deadline);
       });
-      for (const [timestamp, OR] of groups) {
-        const args = { where: { OR }, data: { deadline: new Date(timestamp), status: EnrollmentStatus.IN_PROGRESS } };
-        const result = type === 'COURSE' ? await tx.courseEnrollment.updateMany(args) : await tx.pathEnrollment.updateMany(args);
-        if (result.count !== OR.length) throw conflict();
+      for (const kind of ['COURSE', 'PATH'] as const) {
+        for (const [timestamp, OR] of groups[kind]) {
+          const args = { where: { OR }, data: { deadline: new Date(timestamp), status: EnrollmentStatus.IN_PROGRESS } };
+          const result = kind === 'COURSE' ? await tx.courseEnrollment.updateMany(args) : await tx.pathEnrollment.updateMany(args);
+          if (result.count !== OR.length) throw conflict();
+        }
       }
       await tx.notification.deleteMany({ where: { OR: ids.map(id => ({ dedupeKey: { startsWith: `reminder:${id}:` } })) } });
       await tx.notification.createMany({ data: notices });
