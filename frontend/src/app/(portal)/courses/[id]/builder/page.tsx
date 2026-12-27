@@ -27,7 +27,11 @@ import { useAuth } from '@/context/auth-context';
 import { useToast } from '@/context/toast-context';
 import { ApiError } from '@/lib/api-client';
 import { CONTENT_TYPE_LABELS, formatFileSize } from '@/lib/formatters';
-import { courseSkillOptions, coursesService } from '@/services/courses.service';
+import {
+  courseSkillOptions,
+  coursesService,
+  SUGGESTED_COURSE_SKILLS,
+} from '@/services/courses.service';
 import type {
   ContentType,
   CourseDetail,
@@ -970,8 +974,8 @@ export default function CourseBuilderStudioPage() {
                     options={courseSkillOptions}
                     value={skillName}
                     onChange={(e) => setSkillName(e.target.value)}
-                    required={courseSkillOptions.some(
-                      option => option.value !== '' && option.value === course.skillName,
+                    required={SUGGESTED_COURSE_SKILLS.includes(
+                      course.skillName as (typeof SUGGESTED_COURSE_SKILLS)[number],
                     )}
                   />
                   {!skillName && course.skillName && (
