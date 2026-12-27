@@ -393,6 +393,7 @@ function vnDay(date: number) {
 }
 
 type AssignmentPeriod = { from: string; to: string };
+type ExtensionTarget = Program | EnrollmentItem | 'LEARNERS';
 
 function periodLabel(period: AssignmentPeriod) {
   return `Giao từ ${formatLearningDeadline(period.from)} đến ${formatLearningDeadline(period.to)}`;
@@ -402,12 +403,14 @@ function ExtensionDialog({
   target,
   period,
   initialStatus,
+  initialType,
   initialDepartment,
   pageMatches,
   close,
   saved,
 }: {
-  target: Program | EnrollmentItem;
+  target: ExtensionTarget;
+  initialType: AssignMode | '';
   period: AssignmentPeriod | null;
   initialStatus: EnrollmentStatus | '';
   initialDepartment: string;
@@ -416,16 +419,17 @@ function ExtensionDialog({
   saved: () => void;
 }) {
   const { success, error } = useToast();
-  const program = 'mode' in target ? target : null;
-  const single = 'userId' in target ? target : null;
+  const mixed = target === 'LEARNERS';
+  const program = !mixed && 'mode' in target ? target : null;
+  const single = !mixed && 'userId' in target ? target : null;
   const [rows, setRows] = useState<EnrollmentItem[] | null>(
     single ? [single] : null,
   );
   const [status, setStatus] = useState<EnrollmentStatus | ''>(
-    program ? initialStatus : '',
+    single ? '' : initialStatus,
   );
-  const [dept, setDept] = useState(program ? initialDepartment : '');
-  const [manual, setManual] = useState(Boolean(program && pageMatches));
+  const [dept, setDept] = useState(single ? '' : initialDepartment);
+  const [manual, setManual] = useState(Boolean(!single && pageMatches));
   const [selected, setSelected] = useState<string[]>(
     () => pageMatches?.map((row) => row.id) ?? [],
   );
@@ -435,30 +439,35 @@ function ExtensionDialog({
   const [failed, setFailed] = useState(false);
   const [confirm, setConfirm] = useState(false);
   useEffect(() => {
-    if (!program) return;
+    if (single) return;
     let active = true;
-    async function load(p: Program) {
+    async function load() {
       const items = new Map<string, EnrollmentItem>();
+      let total: number | undefined;
       for (let page = 1; active; page++) {
         const result = await enrollmentsService.getAll({
           page,
           limit: 100,
-          type: p.mode,
+          type: program?.mode || initialType || undefined,
           ...period,
-          ...(p.mode === 'COURSE' ? { courseId: p.id } : { pathId: p.id }),
+          courseId: program?.mode === 'COURSE' ? program.id : undefined,
+          pathId: program?.mode === 'PATH' ? program.id : undefined,
         });
+        total ??= result.total;
+        if (total !== result.total) throw new Error('Danh sách đã thay đổi.');
         result.data.forEach((item) => items.set(item.id, item));
         if (page >= result.totalPages || !result.data.length) break;
       }
+      if (items.size !== total) throw new Error('Danh sách chưa đầy đủ.');
       if (active) setRows([...items.values()]);
     }
-    load(program).catch(() => {
+    load().catch(() => {
       if (active) setFailed(true);
     });
     return () => {
       active = false;
     };
-  }, [program, period]);
+  }, [single, program, period, initialType]);
 
   const pending = (rows ?? []).filter((r) => r.status !== 'COMPLETED');
   const departments = Array.from(
@@ -470,49 +479,71 @@ function ExtensionDialog({
   const eligible = inDepartment.filter(
     (r) => r.status !== 'COMPLETED' && (!status || r.status === status),
   );
+  const selectedIds = new Set(selected);
   const group = manual
-    ? eligible.filter((r) => selected.includes(r.id))
+    ? eligible.filter((r) => selectedIds.has(r.id))
     : eligible;
   const scopeLabel = [
     period && periodLabel(period),
     status ? ENROLLMENT_STATUS_LABELS[status] : 'Chưa hoàn thành',
     dept || 'Mọi phòng ban',
-    manual && 'Chọn học viên',
+    manual && (mixed ? 'Đã chọn từng ghi danh' : 'Chọn học viên'),
   ]
     .filter(Boolean)
     .join(' · ');
   const [openedAt] = useState(() => Date.now());
   const today = vnDay(openedAt);
-  const changes = group
-    .map((r) => ({
-      id: r.id,
-      previousDeadline: r.deadline,
-      deadline: fixed,
-    }))
-    .filter(
-      (c) =>
-        c.deadline >= today &&
-        c.deadline > vnDay(Date.parse(c.previousDeadline)),
-    );
-  const range = changes.length ? formatLearningDeadline(fixed) : '';
-  const title = program?.title || single?.target?.title || '';
+  const affected = group.filter(
+    (r) => fixed >= today && fixed > vnDay(Date.parse(r.deadline)),
+  );
+  const learnerCount = new Set(affected.map((r) => r.userId)).size;
+  const countPrograms = (type: AssignMode) =>
+    new Set(
+      affected
+        .filter((r) => r.type === type)
+        .map((r) => r.target?.id ?? r.courseId ?? r.pathId),
+    ).size;
+  const impact = mixed
+    ? `${learnerCount} học viên · ${countPrograms('COURSE')} khóa học · ${countPrograms('PATH')} lộ trình · ${affected.length} lượt ghi danh`
+    : `${learnerCount} học viên`;
+  const range = affected.length ? formatLearningDeadline(fixed) : '';
+  const title = mixed
+    ? initialType === 'COURSE'
+      ? 'Khóa học lẻ'
+      : initialType === 'PATH'
+        ? 'Lộ trình'
+        : 'Khóa học và lộ trình'
+    : program?.title || single?.target?.title || '';
   async function save() {
-    if (busy || !changes.length) return;
+    if (busy || !affected.length) return;
     setBusy(true);
     try {
-      if (program)
-        await enrollmentsService.extendProgram(
-          program.mode,
-          program.id,
-          changes,
-        );
-      else
+      if (single) {
         await enrollmentsService.updateDeadline(
-          changes[0].id,
-          changes[0].deadline,
-          changes[0].previousDeadline,
+          single.id,
+          fixed,
+          single.deadline,
         );
-      success(`Đã gia hạn cho ${changes.length} học viên.`);
+      } else {
+        const change = (r: EnrollmentItem) => ({
+          id: r.id,
+          previousDeadline: r.deadline,
+          deadline: fixed,
+        });
+        await enrollmentsService.extendBatch(
+          program
+            ? {
+                type: program.mode,
+                targetId: program.id,
+                changes: affected.map(change),
+              }
+            : {
+                type: 'MIXED',
+                changes: affected.map((r) => ({ ...change(r), type: r.type })),
+              },
+        );
+      }
+      success(`Đã gia hạn cho ${impact}.`);
       saved();
     } catch (err) {
       error(
@@ -531,7 +562,7 @@ function ExtensionDialog({
       <ConfirmDialog
         open
         title="Xác nhận gia hạn"
-        description={`${title} · ${single ? single.user?.fullName : scopeLabel + ' · ' + changes.length + ' học viên'}. Hạn mới ${range}.`}
+        description={`${title} · ${single ? single.user?.fullName : scopeLabel + ' · ' + impact}. Hạn mới ${range}.`}
         onClose={() => {
           if (!busy) setConfirm(false);
         }}
@@ -546,17 +577,17 @@ function ExtensionDialog({
   return (
     <Modal
       open
-      title="Gia hạn hoàn thành"
+      title={mixed ? 'Gia hạn hàng loạt' : 'Gia hạn hoàn thành'}
       subtitle={title}
-      maxWidth="max-w-md"
+      maxWidth={mixed ? 'max-w-lg' : 'max-w-md'}
       onClose={close}
       footer={
         <>
           <Button variant="secondary" onClick={close}>
             Hủy
           </Button>
-          <Button disabled={!changes.length} onClick={() => setConfirm(true)}>
-            Gia hạn {changes.length} người
+          <Button disabled={!affected.length} onClick={() => setConfirm(true)}>
+            Gia hạn {learnerCount} người
           </Button>
         </>
       }
@@ -626,20 +657,37 @@ function ExtensionDialog({
                   checked={manual}
                   onChange={(e) => setManual(e.target.checked)}
                 />
-                Chọn học viên trong nhóm ({eligible.length})
+                {mixed ? 'Chọn từng lượt ghi danh' : 'Chọn học viên trong nhóm'}{' '}
+                ({eligible.length})
               </label>
+              {mixed && (
+                <p className="text-xs text-[var(--text-secondary)]">
+                  {manual
+                    ? `Đã chọn ${group.length} lượt. Mỗi dòng là một học viên trong một chương trình.`
+                    : 'Áp dụng cho tất cả các trang trong phạm vi đã lọc.'}
+                </p>
+              )}
               {manual && (
                 <>
                   <Input
                     type="search"
-                    placeholder="Tìm tên hoặc email"
+                    placeholder={
+                      mixed
+                        ? 'Tìm tên, email hoặc chương trình'
+                        : 'Tìm tên hoặc email'
+                    }
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                   />
                   <div className="max-h-40 overflow-y-auto">
                     {eligible
                       .filter((r) =>
-                        [r.user?.fullName, r.user?.email]
+                        [
+                          r.user?.fullName,
+                          r.user?.email,
+                          r.target?.title,
+                          r.target?.code,
+                        ]
                           .join(' ')
                           .toLowerCase()
                           .includes(search.trim().toLowerCase()),
@@ -651,7 +699,7 @@ function ExtensionDialog({
                         >
                           <input
                             type="checkbox"
-                            checked={selected.includes(r.id)}
+                            checked={selectedIds.has(r.id)}
                             onChange={(e) =>
                               setSelected(
                                 e.target.checked
@@ -663,6 +711,15 @@ function ExtensionDialog({
                           <span className="min-w-0 flex-1 break-words">
                             {r.user?.fullName}
                             <small className="block">{r.user?.email}</small>
+                            {mixed && (
+                              <small className="block text-[var(--accent)]">
+                                {r.type === 'COURSE' ? 'Khóa học' : 'Lộ trình'}{' '}
+                                ·{' '}
+                                {r.target?.title ||
+                                  r.course?.title ||
+                                  r.learningPath?.title}
+                              </small>
+                            )}
                           </span>
                           <small>{formatLearningDeadline(r.deadline)}</small>
                         </label>
@@ -686,10 +743,18 @@ function ExtensionDialog({
                 Hạn mới <strong>{range}</strong>
               </p>
             )}
-            <p>{changes.length} học viên sẽ được cập nhật.</p>
-            {fixed && group.length > changes.length && (
+            {mixed ? (
+              <p className="text-xs font-medium">
+                {fixed
+                  ? impact
+                  : 'Chọn ngày hạn mới để xem số lượt sẽ được gia hạn.'}
+              </p>
+            ) : (
+              <p>{impact} sẽ được cập nhật.</p>
+            )}
+            {fixed && group.length > affected.length && (
               <p className="text-xs text-amber-700">
-                Giữ nguyên {group.length - changes.length} hạn bằng hoặc muộn
+                Giữ nguyên {group.length - affected.length} hạn bằng hoặc muộn
                 hơn ngày chọn.
               </p>
             )}
@@ -801,9 +866,8 @@ function EnrollmentDirectory({
   const [assigning, setAssigning] = useState(false);
 
   // Extend Deadline Modal
-  const [editingEnrollment, setEditingEnrollment] = useState<
-    EnrollmentItem | Program | null
-  >(null);
+  const [editingEnrollment, setEditingEnrollment] =
+    useState<ExtensionTarget | null>(null);
 
   // Cancel Enrollment
   const [deletingEnrollment, setDeletingEnrollment] =
@@ -1437,17 +1501,17 @@ function EnrollmentDirectory({
         title="Giao bài & Ghi danh"
         action={
           <div className="flex flex-wrap gap-2">
-            {program && (
+            {showRoster && (
               <Button
                 variant="secondary"
                 leftIcon={<CalendarClock className="size-4" />}
                 disabled={
-                  !program.title ||
+                  program?.title === '' ||
                   statusFilter === 'COMPLETED' ||
                   loading ||
                   loadFailed
                 }
-                onClick={() => setEditingEnrollment(program)}
+                onClick={() => setEditingEnrollment(program ?? 'LEARNERS')}
               >
                 Gia hạn
               </Button>
@@ -2042,6 +2106,7 @@ function EnrollmentDirectory({
       {editingEnrollment && (
         <ExtensionDialog
           target={editingEnrollment}
+          initialType={isTrainer ? 'COURSE' : typeFilter}
           period={period}
           initialStatus={statusFilter}
           initialDepartment={deptFilter}

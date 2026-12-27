@@ -513,6 +513,77 @@ test('Ghi danh theo chương trình giữ đúng đối tượng khi thêm học
   }
 });
 
+test('Theo học viên gia hạn qua nhiều trang, đếm riêng học viên và lượt ghi danh', async ({ browser }) => {
+  const user = { id: 'hr', role: 'HR', fullName: 'Nhân sự', email: 'hr@example.test' };
+  const context = await createAuthenticatedContext(browser, { user, accessToken: 'mock' });
+  const writes: unknown[] = [];
+  const old = '2025-01-31T16:59:59.999Z';
+  const rows = [
+    ['An', 'COURSE', 'Java', 'IT', 'OVERDUE'],
+    ['An', 'PATH', 'Hội nhập', 'IT', 'OVERDUE'],
+    ['An', 'COURSE', 'SQL', 'IT', 'COMPLETED'],
+    ['Bình', 'COURSE', 'Java', 'IT', 'OVERDUE'],
+    ['Chi', 'COURSE', 'Java', 'HR', 'OVERDUE'],
+    ['Dũng', 'COURSE', 'Java', 'IT', 'IN_PROGRESS'],
+  ].map(([name, type, title, department, status], i) => ({
+    id: 'e' + i, userId: name, type, status, deadline: i === 5 ? '2099-01-01' : old,
+    user: { id: name, fullName: name, email: i === 3 ? 'binh@example.test' : 'test@example.test', department },
+    target: { id: title, title, type }, progressPercentage: 20, assignedAt: '2025-01-01',
+  }));
+  try {
+    const page = await context.newPage();
+    await page.route('**/api/v1/**', route => {
+      const request = route.request();
+      const { pathname, searchParams: p } = new URL(request.url());
+      const reply = (json: unknown) => route.fulfill({ json });
+      if (pathname.endsWith('/auth/me')) return reply(user);
+      if (pathname.endsWith('/users/departments')) return reply([{ name: 'IT' }, { name: 'HR' }]);
+      if (pathname.endsWith('/enrollments/extend')) {
+        writes.push(request.postDataJSON());
+        return reply({ updatedCount: request.postDataJSON().changes.length });
+      }
+      if (pathname.endsWith('/enrollments')) {
+        const filtered = rows.filter(r => (!p.get('status') || r.status === p.get('status')) &&
+          (!p.get('type') || r.type === p.get('type')) &&
+          (!p.get('department') || r.user.department === p.get('department')));
+        const page = Number(p.get('page'));
+        return reply({ data: filtered.slice((page - 1) * 3, page * 3), total: filtered.length, page, totalPages: Math.ceil(filtered.length / 3) });
+      }
+      return reply({ data: [], total: 0, unreadCount: 0 });
+    });
+    const btn = (name: string) => page.getByRole('button', { name, exact: true });
+    const dialog = page.getByRole('dialog');
+    const deadline = '2098-06-15';
+    await page.goto('/enrollments?view=learners&department=IT&status=OVERDUE');
+    await btn('Gia hạn').click();
+    await page.locator('#extension-date').fill(deadline);
+    const impact = '2 học viên · 1 khóa học · 1 lộ trình · 3 lượt ghi danh';
+    await expect(dialog).toContainText(impact);
+    await btn('Gia hạn 2 người').click();
+    await expect(dialog).toContainText(impact);
+    await btn('Xác nhận gia hạn').click();
+    await expect(dialog).toHaveCount(0);
+    expect(writes).toEqual([{ type: 'MIXED', changes: [0, 1, 3].map(i => ({
+      id: 'e' + i, type: rows[i].type, deadline, previousDeadline: old,
+    })) }]);
+
+    await page.getByLabel('Loại chương trình').selectOption('COURSE');
+    await btn('Gia hạn').click();
+    await dialog.getByLabel(/Chọn từng lượt ghi danh/).check();
+    await expect(dialog.getByText(/Hội nhập/)).toHaveCount(0);
+    await dialog.getByLabel(/Bình/).check();
+    await page.locator('#extension-date').fill(deadline);
+    await btn('Gia hạn 1 người').click();
+    await btn('Xác nhận gia hạn').click();
+    await expect(dialog).toHaveCount(0);
+    expect(writes[1]).toEqual({ type: 'MIXED', changes: [
+      { id: 'e3', type: 'COURSE', previousDeadline: old, deadline },
+    ] });
+  } finally {
+    await context.close();
+  }
+});
+
 test('Dashboard giữ kỳ giao và phạm vi khi mở danh sách quá hạn và gia hạn', async ({ browser }) => {
   const user = { id: 'hr', role: 'HR', fullName: 'Nhân sự', email: 'hr@example.test' };
   const context = await createAuthenticatedContext(browser, { user, accessToken: 'mock' });
