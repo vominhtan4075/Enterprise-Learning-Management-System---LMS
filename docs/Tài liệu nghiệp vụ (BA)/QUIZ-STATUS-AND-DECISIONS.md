@@ -1,5 +1,11 @@
 # Tổng hợp Hiện trạng, Chức năng & Quyết định Nghiệp vụ Phân hệ Quiz
 
+> **Cập nhật hiện trạng (28/12/2026 — `develop` @ `0fade77`, sau PR #101–#106):**
+> Bảng thông tin ngày `17/12/2026` và 5 quyết định chốt nghiệm thu MVP v1.0 (`DEC-QUIZ-01`–`DEC-QUIZ-05`) bên dưới được giữ nguyên làm hồ sơ phê duyệt lịch sử. Từ PR #101–#106, phân hệ Quiz đã được nâng cấp bổ sung:
+> - **Phiên thi bền vững & Snapshot đề thi (PR #101):** Bổ sung bảng PostgreSQL `quiz_sessions` (`QuizSession`, tổng schema toàn hệ thống hiện là 24 models) lưu `QuizSnapshot` bất biến với ân hạn mạng 15 giây; `POST /quizzes/:id/start` khởi tạo/khôi phục phiên và trả `attemptId`; `POST /quizzes/:id/submit` bắt buộc `attemptId` (chống gửi đúp bằng `idempotencyKey = attemptId`), chấm điểm từ snapshot và lưu `versionId` (SHA-256) cùng `quizSnapshot` vào `QuizAttempt`; phiên quá hạn ghi nhận `EXPIRED` (`0%`, trả `422`).
+> - **Lịch sử phiên bản đề thi & Quyền xóa bảo toàn dữ liệu:** Bổ sung 2 endpoint `GET /quizzes/:id/versions` và `GET /quizzes/:id/versions/:versionId` (tổng REST API toàn hệ thống: 16 controllers / 91 endpoints) cho `ADMIN` và `TRAINER` chủ khóa xem lại các phiên bản đề cũ; `DELETE /quizzes/:id` hiện chặn **cả `ADMIN` và `TRAINER`** (`422`) khi đã có lượt thi hoặc phiên thi đang mở; `DELETE /questions/:id` xóa mềm bảo toàn snapshot.
+> - **Audit Log & Kiểm thử:** Ghi nhận 9 hành động kiểm toán Quiz/Question trong bộ 35 hành động `UserAuditAction`; kiểm thử tự động đạt **22/22** ca runtime trong `quiz.service.spec.ts` (**258/258** unit tests toàn Backend trên 17 suites), **19/19** API E2E và **26** Playwright UI Smoke E2E chạy trên CI (PR #105).
+
 ## 1. Thông tin tài liệu
 
 | Thuộc tính | Giá trị |

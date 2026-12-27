@@ -2,7 +2,7 @@
 
 ## 1. Phạm vi và cách dùng
 
-Tài liệu này là danh mục tra cứu API backend hiện được triển khai. Endpoint đầy đủ request/response chi tiết được mô tả trong [backend/guideAPI.md](../../backend/guideAPI.md); các API được triển khai bằng controller NestJS và đặt dưới tiền tố `/api/v1`.
+Tài liệu này là danh mục tra cứu API backend hiện được triển khai (**16 controller / 91 endpoint REST**, đồng bộ tới **28/12/2026**, nhánh `develop` @ `0fade77`, sau PR #101–#106). Endpoint đầy đủ request/response chi tiết được mô tả trong [backend/guideAPI.md](../../backend/guideAPI.md); các API được triển khai bằng controller NestJS và đặt dưới tiền tố `/api/v1`.
 
 Thuật ngữ nghiệp vụ và cách dịch thống nhất xem tại [Glossary](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/GLOSSARY.md).
 
@@ -40,27 +40,34 @@ Quyền trong bảng dưới đây theo controller và guard backend. `JWT — s
 | POST | `/api/v1/auth/change-password` | JWT | Đổi mật khẩu; tăng `tokenVersion`, xóa toàn bộ `auth_sessions` của user và xóa cookie `lms_refresh`. |
 | POST | `/api/v1/auth/logout` | JWT | Xóa riêng phiên trình duyệt hiện tại (`sid`) khỏi `auth_sessions` và xóa cookie `lms_refresh` (cô lập phiên giữa các trình duyệt). |
 
-### 2.2 Người dùng
+### 2.2 Người dùng và phòng ban
 
 | Method | Endpoint | Quyền | Chức năng / đối tượng |
 |---|---|---|---|
+| GET | `/api/v1/users/departments` | ADMIN, HR, TRAINER | Danh mục phòng ban chuẩn hóa; trường `userCount` chỉ trả về cho `ADMIN`. |
+| POST | `/api/v1/users/departments` | ADMIN | Tạo phòng ban mới (tên duy nhất không phân biệt hoa thường, không rỗng) và ghi nhật ký `DEPARTMENT_CREATE`. |
+| PATCH | `/api/v1/users/departments/:id` | ADMIN | Đổi tên phòng ban, tự động đồng bộ tên mới sang toàn bộ tài khoản liên kết qua FK `ON UPDATE CASCADE` và ghi `DEPARTMENT_RENAME`. |
+| POST | `/api/v1/users/departments/:id/transfer` | ADMIN | Chuyển toàn bộ (`scope: 'ALL'`) hoặc nhóm tài khoản chọn lọc (`scope: 'SELECTED'`, `userIds`) sang phòng ban đích trong giao dịch `Serializable` (kiểm tra `expectedCount`, trả `409` nếu lệch số lượng, ghi `PROFILE_UPDATE`). |
+| DELETE | `/api/v1/users/departments/:id` | ADMIN | Xóa phòng ban và ghi `DEPARTMENT_DELETE`; trả `409` nếu vẫn còn bất kỳ tài khoản chưa xóa mềm nào thuộc phòng ban đó. |
 | POST | `/api/v1/users` | ADMIN | Tạo `User`; có thể sinh mật khẩu tạm và buộc đổi mật khẩu lần đầu. |
 | GET | `/api/v1/users` | ADMIN, HR, TRAINER | Tìm kiếm/lọc/phân trang. TRAINER chỉ thấy danh sách EMPLOYEE rút gọn. |
-| GET | `/api/v1/users/audit-logs` | ADMIN | Xem nhật ký quản trị tài khoản theo thời gian từ mới đến cũ. |
+| GET | `/api/v1/users/audit-logs` | ADMIN | Tra cứu nhật ký quản trị toàn hệ thống theo thời gian từ mới đến cũ (35 hành động `UserAuditAction` thuộc 6 nhóm). |
 | PUT | `/api/v1/users/:id` | ADMIN | Cập nhật thông tin người dùng. |
 | PATCH | `/api/v1/users/:id/role` | ADMIN | Thay đổi vai trò. |
 | PATCH | `/api/v1/users/:id/status` | ADMIN | Khóa/mở khóa tài khoản. |
 | DELETE | `/api/v1/users/:id` | ADMIN | Xóa mềm tài khoản. |
 
-Query danh sách: `page`, `limit`, `search`, `role`, `position`, `department`, `isActive`.
+Query danh sách người dùng: `page`, `limit`, `search`, `role`, `position`, `department`, `isActive`.
 
-Nhật ký hỗ trợ `page`, `limit` (mặc định 25, tối đa 100), `search` (tên, email, mã nhân viên hoặc ID), `action` (`CREATE`, `PROFILE_UPDATE`, `ROLE_CHANGE`, `LOCK`, `UNLOCK`, `DELETE`), `from` và `to` (YYYY-MM-DD, bao gồm cả hai ngày theo giờ Việt Nam). Mỗi thay đổi thành công được ghi trong cùng giao dịch với thao tác cập nhật tài khoản. Với thay đổi hồ sơ, nhật ký chỉ liệt kê tên trường đã sửa và không lưu mật khẩu hoặc mã băm.
+Body chuyển phòng ban (`POST /api/v1/users/departments/:id/transfer`): `{ targetDepartmentId, scope: 'ALL' | 'SELECTED', expectedCount, userIds? }`.
+
+Nhật ký hỗ trợ `page`, `limit` (mặc định 25, tối đa 100), `search` (tên/email người thực hiện hoặc đối tượng, mã nhân viên, mã/tiêu đề khóa học hoặc lộ trình trong cột `enrollment`), `action` (35 giá trị `UserAuditAction` thuộc 6 nhóm: Tài khoản, Ghi danh, Phòng ban, Khóa học & học liệu, Đề kiểm tra, Lộ trình), `from` và `to` (YYYY-MM-DD, bao gồm cả hai ngày theo giờ Việt Nam). Mỗi thay đổi thành công được ghi trong cùng giao dịch với thao tác quản trị tương ứng; nhật ký không lưu mật khẩu hoặc mã băm.
 
 ### 2.3 Khóa học, học phần, bài học và file
 
 | Method | Endpoint | Quyền | Chức năng / đối tượng |
 |---|---|---|---|
-| POST | `/api/v1/courses` | TRAINER, ADMIN | Tạo `Course` nháp. |
+| POST | `/api/v1/courses` | TRAINER, ADMIN | Tạo `Course` nháp; bắt buộc chọn `skillName` thuộc 4 nhóm kỹ năng chuẩn (`Onboarding`, `Java Backend`, `React Frontend`, `Cloud & DevOps`). |
 | GET | `/api/v1/courses` | JWT — scope | Tìm kiếm/lọc/phân trang (ADMIN: tất cả; HR: khóa published; TRAINER: chỉ khóa mình tạo; EMPLOYEE: chỉ khóa được giao). |
 | GET | `/api/v1/courses/:id` | JWT — scope | Cây `Course → Module → Lesson + Quiz`; học viên nhận trạng thái mở khóa và nội dung nhạy cảm bị ẩn trong cây. |
 | PUT | `/api/v1/courses/:id` | TRAINER chủ khóa, ADMIN | Cập nhật khóa học. |
@@ -80,7 +87,7 @@ Nhật ký hỗ trợ `page`, `limit` (mặc định 25, tối đa 100), `search
 
 Các trường chính:
 
-- `Course`: `code`, `title`, `description`, `skillName`, `estimatedHours`, `isPublished`.
+- `Course`: `code`, `title`, `description`, `skillName` (bắt buộc thuộc 4 nhóm chuẩn: `Onboarding`, `Java Backend`, `React Frontend`, `Cloud & DevOps`), `estimatedHours`, `isPublished`.
 - `Module`: `title`, `description`, `moduleOrder`, `dayStart`, `dayEnd`.
 - `Lesson`: `title`, `contentType`, `contentUrl`, `contentText`, `fileId`, `lessonOrder`, `durationMinutes`, `isRequired`.
 - `File`: `id`, `originalName`, `mimeType`, `sizeBytes`, `checksum`, `storageKey`.
@@ -109,9 +116,10 @@ Body chính: `title`, `code`, `targetPosition`, `description`, `isMandatory`, `e
 |---|---|---|---|
 | POST | `/api/v1/enrollments` | HR, TRAINER, ADMIN | Giao khóa học đơn theo người dùng, danh sách, phòng ban hoặc cấp bậc. |
 | POST | `/api/v1/assignments/path` | HR, ADMIN | Giao lộ trình cho cá nhân/nhóm; kiểm tra validator. |
-| GET | `/api/v1/enrollments` | JWT — scope | Danh sách CourseEnrollment/PathEnrollment theo phạm vi (TRAINER: do mình giao hoặc thuộc khóa mình tạo). |
-| PUT | `/api/v1/enrollments/:id` | HR, TRAINER, ADMIN theo scope | Gia hạn deadline; TRAINER chỉ sửa bài mình giao hoặc thuộc khóa mình tạo. |
-| DELETE | `/api/v1/enrollments/:id` | HR, ADMIN | Hủy enrollment, giữ lịch sử tiến độ/lượt thi. |
+| GET | `/api/v1/enrollments` | JWT — scope | Danh sách CourseEnrollment/PathEnrollment theo phạm vi (TRAINER: do mình giao hoặc thuộc khóa mình tạo); hỗ trợ lọc khoảng ngày `from`/`to` (giờ Việt Nam), khớp chính xác `department` (không phân biệt hoa thường), trả kèm `course.isPublished`. |
+| POST | `/api/v1/enrollments/extend` | HR, TRAINER, ADMIN theo scope | Gia hạn hạn chót hàng loạt nguyên tử theo chế độ `COURSE`, `PATH` hoặc `MIXED` (hỗ trợ `previousDeadline` khóa lạc quan `409`; TRAINER bị chặn `403` với mục lộ trình và giới hạn theo khóa mình tạo/giao; đưa `OVERDUE -> IN_PROGRESS`, xóa `reminder:<id>:*`, tạo thông báo gia hạn `DEADLINE_REMINDER` và ghi `DEADLINE_CHANGE`). |
+| PUT | `/api/v1/enrollments/:id` | HR, TRAINER, ADMIN theo scope | Gia hạn deadline; hỗ trợ `previousDeadline` khóa lạc quan (`409`), đưa `OVERDUE -> IN_PROGRESS`, gửi thông báo gia hạn cho học viên và ghi `DEADLINE_CHANGE`; TRAINER chỉ sửa bài mình giao hoặc thuộc khóa mình tạo. |
+| DELETE | `/api/v1/enrollments/:id` | HR, ADMIN | Hủy enrollment, giữ lịch sử `UserProgress`/`QuizAttempt`, ghi nhật ký `UNENROLL` kèm snapshot JSONB `enrollment`. |
 | GET | `/api/v1/progress/my-progress` | JWT | Tiến độ của người đang đăng nhập, mục học tiếp theo và hạn sắp tới. |
 | POST | `/api/v1/progress/update` | EMPLOYEE | Đánh dấu bài học hoàn thành và cập nhật trạng thái mở khóa. |
 
@@ -119,7 +127,9 @@ Body giao khóa: `{ courseId, deadline, userId? | userIds? | department? | posit
 
 Body giao lộ trình: `{ pathId, deadline, userId? | userIds? | department? | targetPosition?, allowIncomplete? }`.
 
-Body cập nhật tiến độ: `{ lessonId, isCompleted: true }`. Controller hiện giới hạn endpoint cập nhật tiến độ cho EMPLOYEE; endpoint đọc tiến độ yêu cầu JWT nhưng không có `@Roles` riêng.
+Body gia hạn hàng loạt (`POST /api/v1/enrollments/extend`): `{ type: 'COURSE' | 'PATH' | 'MIXED', targetId?, changes: [{ id, type?, deadline, previousDeadline? }] }`.
+
+Body cập nhật tiến độ: `{ lessonId, isCompleted: true }`. Controller hiện giới hạn endpoint cập nhật tiến độ cho EMPLOYEE; endpoint đọc tiến độ yêu cầu JWT nhưng không có `@Roles` riêng. Quy tắc tính bài học bắt buộc áp dụng thống nhất `requiredLessons(lessons, hasPublishedQuiz)` trên `unlock-engine`, `courses`, `enrollments` và `learning-paths` (nếu học phần không có quiz xuất bản và mọi bài học đều đánh dấu tùy chọn thì toàn bộ bài học đều được tính vào tiến độ và mở khóa).
 
 ### 2.6 Quiz và câu hỏi
 
@@ -130,21 +140,24 @@ Body cập nhật tiến độ: `{ lessonId, isCompleted: true }`. Controller hi
 | GET | `/api/v1/quizzes/:id` | JWT — scope | Chi tiết quiz; EMPLOYEE và HR nhận đề ẩn đáp án; TRAINER chủ khóa / ADMIN nhận đầy đủ đáp án. |
 | GET | `/api/v1/quizzes/:id/retake-suggestions` | JWT | Gợi ý bài học ôn tập sau khi thi. |
 | PUT | `/api/v1/quizzes/:id` | TRAINER chủ khóa, ADMIN | Cập nhật cấu hình/publish quiz. |
-| DELETE | `/api/v1/quizzes/:id` | TRAINER chủ khóa, ADMIN | Xóa quiz nếu thỏa ràng buộc lượt thi/lộ trình. |
-| POST | `/api/v1/quizzes/:id/start` | EMPLOYEE | Khởi tạo hoặc khôi phục phiên làm bài và mốc thời gian server (`timeLimitMin`). |
-| POST | `/api/v1/quizzes/:id/submit` | EMPLOYEE | Nộp đáp án, chấm điểm, ghi QuizAttempt (kiểm tra thời hạn từ phiên `start`). |
+| GET | `/api/v1/quizzes/:id/versions` | TRAINER chủ khóa, ADMIN | Danh sách các phiên bản đề (`{ id, firstUsed, attempts }`) đã phát sinh lượt thi. |
+| GET | `/api/v1/quizzes/:id/versions/:versionId` | TRAINER chủ khóa, ADMIN | Đọc lại `QuizSnapshot` đóng băng (câu hỏi và đáp án đúng) đã dùng để chấm điểm ở phiên bản tương ứng. |
+| DELETE | `/api/v1/quizzes/:id` | TRAINER chủ khóa, ADMIN | Xóa quiz; chặn **cả ADMIN lẫn TRAINER** (`422`) nếu đã có lượt thi (`QuizAttempt`) hoặc phiên thi đang mở (`QuizSession`) để bảo toàn lịch sử (hướng dẫn hủy xuất bản thay thế). |
+| POST | `/api/v1/quizzes/:id/start` | EMPLOYEE | Khởi tạo hoặc khôi phục phiên thi bền vững `QuizSession` trên PostgreSQL (độ trễ mạng cho phép 15 giây), trả về `attemptId` và `QuizSnapshot` bất biến (ẩn `correctAnswer`). |
+| POST | `/api/v1/quizzes/:id/submit` | EMPLOYEE | Nộp bài với `{ attemptId, answers }` (idempotent theo `idempotencyKey = attemptId`); chấm điểm trực tiếp từ `QuizSession.snapshot`, tính `versionId` (SHA-256), lưu `quizSnapshot`/`totalQuestions`/`correctCount`; phiên hết hạn bị ghi `EXPIRED` (`0%`, `422`). |
 | POST | `/api/v1/quizzes/:id/questions` | TRAINER chủ khóa, ADMIN | Tạo Question. |
 | PUT | `/api/v1/questions/:id` | TRAINER chủ khóa, ADMIN | Cập nhật Question. |
-| DELETE | `/api/v1/questions/:id` | TRAINER chủ khóa, ADMIN | Xóa mềm Question. |
+| DELETE | `/api/v1/questions/:id` | TRAINER chủ khóa, ADMIN | Xóa mềm Question (`deletedAt`, `isActive: false`) nhằm bảo toàn snapshot các lượt thi lịch sử. |
 | POST | `/api/v1/quizzes/:id/questions/import-excel` | TRAINER chủ khóa, ADMIN | Nhập câu hỏi `.xlsx`, `mode=append|replace`. |
 
 Đối tượng chính:
 
 - `Quiz`: `moduleId`, `title`, `passingScore`, `timeLimitMin`, `quizType`, `maxAttempts`, `isPublished`.
 - `Question`: `questionText`, `options`, `correctAnswer`, `relatedLessonId`, `skillName`, `explanation`, `conceptTag`, `isActive`.
-- `QuizAttempt`: `userId`, `quizId`, `score`, `isPassed`, `attemptNumber`, `status`, `answers`, các mốc thời gian.
+- `QuizSession`: `id`, `quizId`, `userId`, `startedAt`, `expiresAt`, `snapshot` (`JsonB`), unique `(quizId, userId)`.
+- `QuizAttempt`: `userId`, `quizId`, `score`, `isPassed`, `attemptNumber`, `status`, `answers`, `quizSnapshot`, `versionId`, `totalQuestions`, `correctCount`, `idempotencyKey`, các mốc thời gian.
 
-Body nộp bài: `{ answers: [{ questionId, selectedOption }] }`. API từ chối học viên đã dùng hết lượt (`QUIZ_MAX_ATTEMPTS_REACHED`) hoặc quiz chưa mở khóa (`BR02_LOCK_CONSTRAINT`).
+Body nộp bài: `{ attemptId, answers: [{ questionId, selectedOption }] }`. API từ chối học viên đã dùng hết lượt (`QUIZ_MAX_ATTEMPTS_REACHED`), quiz chưa mở khóa (`BR02_LOCK_CONSTRAINT`) hoặc phiên thi quá hạn (`EXPIRED`, `0%`, `422`).
 
 ### 2.7 Thông báo, báo cáo và năng lực
 
@@ -154,9 +167,9 @@ Body nộp bài: `{ answers: [{ questionId, selectedOption }] }`. API từ chố
 | PATCH | `/api/v1/notifications/:id/read` | JWT — dữ liệu cá nhân | Đánh dấu một thông báo đã đọc. |
 | PATCH | `/api/v1/notifications/read-all` | JWT — dữ liệu cá nhân | Đánh dấu toàn bộ đã đọc. |
 | POST | `/api/v1/notifications/reminders/run` | HR, ADMIN | Quét nhắc hạn thủ công/quá hạn. |
-| GET | `/api/v1/reports/dashboard` | JWT — nội dung theo vai trò | Dashboard ADMIN/HR, TRAINER hoặc EMPLOYEE. |
-| GET | `/api/v1/reports/competency-matrix/me` | JWT — dữ liệu cá nhân | Hồ sơ năng lực người đang đăng nhập. |
-| GET | `/api/v1/reports/competency-matrix` | HR, ADMIN, TRAINER theo scope | Báo cáo ma trận năng lực. |
+| GET | `/api/v1/reports/dashboard` | JWT — nội dung theo vai trò | Dashboard ADMIN/HR, TRAINER hoặc EMPLOYEE (cache `v6`); hỗ trợ `from`/`to`, bản quản trị trả thêm `roster` (khớp ghi danh đang hoạt động) và `monthlyAttempts` (đạt/chưa đạt theo tháng giờ Việt Nam UTC+7). |
+| GET | `/api/v1/reports/competency-matrix/me` | JWT — dữ liệu cá nhân | Hồ sơ năng lực người đang đăng nhập theo 4 nhóm kỹ năng chuẩn. |
+| GET | `/api/v1/reports/competency-matrix` | HR, ADMIN, TRAINER theo scope | Báo cáo ma trận năng lực trên 4 nhóm kỹ năng cố định (`Onboarding`, `Java Backend`, `React Frontend`, `Cloud & DevOps`), chỉ tính `EMPLOYEE` đang hoạt động, bỏ qua lượt `EXPIRED`; TRAINER giới hạn theo học viên và quiz thuộc khóa mình tạo. |
 | GET | `/api/v1/reports/competency-matrix/export` | HR, ADMIN, TRAINER theo scope | Tải ma trận năng lực `.xlsx` (hỗ trợ đủ 5 bộ lọc `department`, `position`, `learningPathId`, `status` [`PASSED\|GAP\|NOT_ASSESSED`], `search`). |
 | GET | `/api/v1/reports/course-options` | HR, ADMIN, TRAINER theo scope | Danh sách khóa học dùng tra cứu báo cáo, bao gồm cả khóa đã xóa mềm nhưng còn lịch sử ghi danh hoặc lượt thi. |
 | GET | `/api/v1/reports/completion` | HR, ADMIN, TRAINER theo scope | Báo cáo hoàn thành/quá hạn (hỗ trợ lọc `department`, `position`, `courseId`, `learningPathId` và theo kỳ `year`, `quarter` giờ Việt Nam). |
@@ -168,7 +181,7 @@ Body nộp bài: `{ answers: [{ questionId, selectedOption }] }`. API từ chố
 | Method | Endpoint | Quyền | Chức năng / đối tượng |
 |---|---|---|---|
 | GET | `/api/v1/hrm/employees` | `x-api-key` hợp lệ hoặc JWT HR/ADMIN | Lấy nhân viên mock; lọc `department`, `status`. |
-| POST | `/api/v1/hrm/sync-users` | `x-api-key` hợp lệ hoặc JWT HR/ADMIN | Đồng bộ nhân viên vào User; xử lý tạo/cập nhật/nghỉ việc và ghi log. |
+| POST | `/api/v1/hrm/sync-users` | `x-api-key` hợp lệ hoặc JWT HR/ADMIN | Đồng bộ nhân viên vào `User` và ghi log; kiểm tra phòng ban phải thuộc danh mục `departments`, giữ nguyên trạng thái khóa (`isActive: false`, không tự mở khóa và bỏ qua gán lộ trình tự động), từ chối tài khoản đã xóa mềm (`FAILED`). |
 | GET | `/api/v1/hrm/sync-logs` | HR, ADMIN | Danh sách log đồng bộ có phân trang/lọc. |
 | GET | `/api/v1/hrm/sync-logs/:id` | HR, ADMIN | Chi tiết `HrmSyncLog`, gồm payload. |
 | GET | `/api/v1/hrm/training-status` | HR, ADMIN | Trạng thái đào tạo tổng hợp theo nhân viên (giữ lịch sử `COMPLETED` của khóa đã xóa; trang 1 không lọc trả thêm `departments` phục vụ bộ lọc phòng ban). |
@@ -187,15 +200,16 @@ Body nộp bài: `{ answers: [{ questionId, selectedOption }] }`. API từ chố
 | POST | `/api/v1/ai/index/lesson/:lessonId` | TRAINER, ADMIN | Lập chỉ mục vector (embedding) lại cho một bài học cụ thể. |
 | POST | `/api/v1/ai/index/rebuild` | ADMIN | Quét và tái lập chỉ mục vector toàn bộ bài học đã xuất bản. |
 
-## 3. Mô hình dữ liệu/API chính
+## 3. Mô hình dữ liệu/API chính (24 bảng, 10 enum, 10 migrations)
 
 | Đối tượng | Mô tả | Quan hệ chính |
 |---|---|---|
 | `Role` | Mã vai trò: EMPLOYEE, TRAINER, HR, ADMIN. | Một Role có nhiều User. |
-| `User` | Tài khoản, hồ sơ, vị trí, phòng ban, trạng thái và token version. | Tạo Course; ghi danh; tiến độ; năng lực; thông báo; upload file; có nhiều `AuthSession`. |
+| `Department` | Danh mục phòng ban chuẩn hóa (`id`, `name` duy nhất không phân biệt hoa thường, không rỗng). | Liên kết 1-nhiều tới `User.department` qua FK `users_department_fkey` (`ON UPDATE CASCADE`, `ON DELETE RESTRICT`). |
+| `User` | Tài khoản, hồ sơ, vị trí, phòng ban, trạng thái và token version. | Thuộc `Role`, tùy chọn thuộc `Department`; tạo `Course`; ghi danh; tiến độ; phiên thi `QuizSession`; năng lực; thông báo; upload file; có nhiều `AuthSession`. |
 | `AuthSession` | Phiên đăng nhập trình duyệt (hạn cố định 8 giờ), lưu `refreshHash` (SHA-256) và `tokenVersion`. | Thuộc `User` (`onDelete: Cascade`); tự động dọn phiên hết hạn theo cron mỗi giờ (`17 * * * *`). |
-| `UserAuditLog` | Nhật ký quản trị tài khoản lưu snapshot bất biến (actor, target, `action`, `previousValue`, `newValue`, `changedFields`). | Ghi trong cùng transaction khi ADMIN tạo/sửa/đổi vai trò/khóa/mở khóa/xóa mềm user; giữ nguyên lịch sử kể cả sau khi xóa mềm. |
-| `Course` | Khóa học, mã, trạng thái publish và kỹ năng liên quan. | Có nhiều Module; nối Path qua PathCourse. |
+| `UserAuditLog` | Nhật ký quản trị hệ thống lưu snapshot bất biến (actor, target với `targetEmail` có thể null cho tài nguyên quản trị, 35 `action`, `previousValue`, `newValue`, `changedFields`, `enrollment` JSONB). | Ghi trong cùng transaction trên 7 service (tài khoản, ghi danh, phòng ban, khóa học/học liệu, đề thi/câu hỏi, lộ trình); bảo toàn lịch sử kể cả sau đổi tên hoặc xóa mềm. |
+| `Course` | Khóa học, mã, trạng thái publish và nhóm kỹ năng chuẩn (`skillName`). | Có nhiều Module; nối Path qua PathCourse. |
 | `Module` | Học phần có thứ tự trong Course. | Có Lesson và tối đa một Quiz. |
 | `Lesson` | Nội dung VIDEO/PDF/MARKDOWN. | Thuộc Module; có thể dùng File và được Question tham chiếu. |
 | `File` | Metadata file tải lên; file vật lý được lưu ngoài DB. | Do User upload; có thể được Lesson tham chiếu. |
@@ -204,17 +218,18 @@ Body nộp bài: `{ answers: [{ questionId, selectedOption }] }`. API từ chố
 | `CourseEnrollment` | Giao Course cho User, có deadline/status/progress/source/assigner. | Nối User và Course. |
 | `PathEnrollment` | Giao LearningPath cho User, có deadline/status/progress/source/assigner. | Nối User và LearningPath. |
 | `UserProgress` | Hoàn thành bài học của một người. | Nối User và Lesson; unique theo cặp. |
-| `Quiz` | Cấu hình đề thi, điểm đạt, thời gian và lượt tối đa. | Gắn duy nhất với Module; có Question và QuizAttempt. |
-| `Question` | Nội dung, lựa chọn, đáp án và kỹ năng của câu hỏi. | Thuộc Quiz; tùy chọn liên kết Lesson. |
-| `QuizAttempt` | Kết quả từng lượt làm quiz và snapshot đáp án. | Có `userId`/`quizId`; schema hiện không khai báo Prisma relation trực tiếp tới User. |
+| `Quiz` | Cấu hình đề thi, điểm đạt, thời gian và lượt tối đa. | Gắn duy nhất với Module; có Question, `QuizSession` và `QuizAttempt`. |
+| `Question` | Nội dung, lựa chọn, đáp án và kỹ năng của câu hỏi. | Thuộc Quiz; tùy chọn liên kết Lesson; xóa mềm (`deletedAt`, `isActive: false`) để bảo toàn snapshot. |
+| `QuizSession` | Phiên làm bài thi bền vững trên PostgreSQL (`startedAt`, `expiresAt`, `snapshot` JSONB). | Thuộc `Quiz` (`onDelete: Restrict`) và `User` (`onDelete: Cascade`); unique theo `(quizId, userId)`. |
+| `QuizAttempt` | Kết quả từng lượt làm quiz, `answers`, `quizSnapshot`, `versionId` (SHA-256), `totalQuestions`, `correctCount`, `idempotencyKey`. | Thuộc `Quiz`; `userId` không khai báo Prisma relation cứng tới `User`. |
 | `CompetencyMatrix` | Điểm kỹ năng theo User. | Unique theo `(userId, skillName)`. |
-| `Notification` | Thông báo và trạng thái đã đọc của User. | Có thể tham chiếu đối tượng qua `refType/refId`. |
+| `Notification` | Thông báo và trạng thái đã đọc của User. | Có thể tham chiếu đối tượng qua `refType/refId` và chống trùng qua `dedupeKey`. |
 | `HrmSyncLog` | Payload và kết quả đồng bộ từng nhân viên. | Có `userId`/`assignedPathId` dạng định danh; schema không khai báo Prisma relation trực tiếp. |
 | `DocumentChunk` | Đoạn văn bản tách từ bài học/PDF kèm vector embedding (`pgvector`). | Gắn với `Lesson` và `Course` phục vụ truy vấn RAG. |
 | `AiChatSession` | Phiên hội thoại AI Tutor của học viên. | Thuộc `User`, có nhiều `AiChatMessage`. |
 | `AiChatMessage` | Tin nhắn người dùng/trợ lý AI và trích dẫn nguồn học liệu. | Thuộc `AiChatSession`, dùng enum `ChatRole`. |
 
-### Enum thường gặp
+### Danh mục 10 Enum trong Prisma Schema
 
 - `RoleCode`: `EMPLOYEE | TRAINER | HR | ADMIN`.
 - `PositionLevel`: `INTERN | FRESHER | JUNIOR | SENIOR | LEAD`.
@@ -223,8 +238,15 @@ Body nộp bài: `{ answers: [{ questionId, selectedOption }] }`. API từ chố
 - `EnrollmentStatus`: `IN_PROGRESS | COMPLETED | OVERDUE`.
 - `EnrollmentSource`: `MANUAL | HRM | AUTO_ONBOARDING`.
 - `NotificationType`: `WELCOME | ENROLLMENT_ASSIGNED | DEADLINE_REMINDER | ENROLLMENT_OVERDUE | FINAL_FAILED_ALERT | QUIZ_PASSED | QUIZ_FAILED`.
+- `HrmSyncStatus`: `INITIATED | SKIPPED | FAILED`.
 - `ChatRole`: `USER | ASSISTANT`.
-- `UserAuditAction`: `CREATE | PROFILE_UPDATE | ROLE_CHANGE | LOCK | UNLOCK | DELETE`.
+- `UserAuditAction` (35 hành động thuộc 6 nhóm):
+  - Tài khoản (6): `CREATE | PROFILE_UPDATE | ROLE_CHANGE | LOCK | UNLOCK | DELETE`.
+  - Ghi danh (3): `ENROLL | DEADLINE_CHANGE | UNENROLL`.
+  - Phòng ban (3): `DEPARTMENT_CREATE | DEPARTMENT_RENAME | DEPARTMENT_DELETE`.
+  - Khóa học và học liệu (8): `COURSE_CREATE | COURSE_SKILL_CHANGE | COURSE_PUBLISH | COURSE_UNPUBLISH | COURSE_DELETE | MODULE_DELETE | LESSON_DELETE | LESSON_CONTENT_CHANGE`.
+  - Đề kiểm tra (9): `QUIZ_CREATE | QUIZ_DELETE | QUIZ_PUBLISH | QUIZ_UNPUBLISH | QUIZ_SETTINGS_CHANGE | QUESTION_CREATE | QUESTION_UPDATE | QUESTION_DELETE | QUESTIONS_IMPORT`.
+  - Lộ trình (6): `PATH_CREATE | PATH_UPDATE | PATH_ARCHIVE | PATH_COURSE_ADD | PATH_COURSE_REMOVE | PATH_REORDER`.
 
 ## 4. Lỗi API thường gặp
 

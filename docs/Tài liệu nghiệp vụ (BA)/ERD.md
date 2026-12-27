@@ -2,15 +2,15 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.2 — đồng bộ 100% theo `backend/prisma/schema.prisma` |
-| Ngày cập nhật | 26/12/2026 (`develop` @ `e6a5897`, đối chiếu sau PR #90–#100 — `schema.prisma` giữ nguyên 22 models, 10 enums) |
+| Phiên bản | 1.3 — đồng bộ 100% theo `backend/prisma/schema.prisma` |
+| Ngày cập nhật | 28/12/2026 (`develop` @ `0fade77`, đối chiếu sau PR #101–#106) |
 | Mã dự án | DT02 — Corporate LMS (NovaTech Solutions) |
 | Hệ quản trị CSDL | PostgreSQL + extension `pgvector` (`vector(768)`) |
-| Quy mô lược đồ | **22 bảng** (14 bảng lõi `[W2]` + 3 bảng mở rộng `[EXT-09..11]` + 3 bảng AI Tutor RAG `[EXT-17..18]` + 2 bảng Phiên đăng nhập & Nhật ký quản trị `auth_sessions`, `user_audit_logs`) và **10 Enum** |
+| Quy mô lược đồ | **24 bảng** (14 bảng lõi `[W2]` + 3 bảng mở rộng `[EXT-09..11]` + 3 bảng AI Tutor RAG `[EXT-17..18]` + 2 bảng Phiên đăng nhập & Nhật ký quản trị `auth_sessions`, `user_audit_logs` + 2 bảng mới `departments`, `quiz_sessions`), **10 Enum** và **10 migrations** trong `backend/prisma/migrations/` |
 
 ---
 
-## 1. Sơ đồ ERD tổng thể (22 bảng)
+## 1. Sơ đồ ERD tổng thể (24 bảng)
 
 > **Quy ước ký hiệu Mermaid:** `||` = đúng 1; `o|` = 0 hoặc 1; `o{` = 0 hoặc nhiều.  
 > Các đường nét liền (`--`) thể hiện khóa ngoại (`FK`) có khai báo quan hệ trực tiếp trong `schema.prisma`. Các đường nét đứt (`..`) thể hiện **liên kết logic ở tầng nghiệp vụ** (không khai báo ràng buộc FK cứng trong DB — xem chi tiết Mục 4).
@@ -18,6 +18,7 @@
 ```mermaid
 erDiagram
     ROLES ||--o{ USERS : "gán vai trò"
+    DEPARTMENTS o|--o{ USERS : "thuộc phòng ban"
 
     USERS ||--o{ COURSES : "tạo khóa học"
     USERS ||--o{ FILES : "tải lên"
@@ -26,6 +27,7 @@ erDiagram
     USERS ||--o{ PATH_ENROLLMENTS : "được giao lộ trình"
     USERS o|--o{ PATH_ENROLLMENTS : "giao lộ trình (assigned_by)"
     USERS ||--o{ USER_PROGRESSES : "hoàn thành bài học"
+    USERS ||--o{ QUIZ_SESSIONS : "mở phiên thi"
     USERS ||--o{ COMPETENCY_MATRICES : "đánh giá kỹ năng"
     USERS ||--o{ NOTIFICATIONS : "nhận thông báo"
     USERS ||--o{ AI_CHAT_SESSIONS : "tạo phiên AI"
@@ -47,6 +49,7 @@ erDiagram
     LESSONS ||--o{ DOCUMENT_CHUNKS : "nhúng vector RAG"
 
     QUIZZES ||--o{ QUESTIONS : "gồm câu hỏi"
+    QUIZZES ||--o{ QUIZ_SESSIONS : "có phiên thi đang mở"
     QUIZZES ||--o{ QUIZ_ATTEMPTS : "có lượt làm bài"
 
     AI_CHAT_SESSIONS ||--o{ AI_CHAT_MESSAGES : "gồm tin nhắn"
@@ -61,13 +64,18 @@ erDiagram
 
 ## 2. Sơ đồ ERD chi tiết thuộc tính theo từng phân hệ
 
-### 2.1 Phân hệ Người dùng, Phân quyền, Thông báo & HRM
+### 2.1 Phân hệ Người dùng, Phòng ban, Phân quyền, Thông báo & HRM
 
 ```mermaid
 erDiagram
     ROLES {
         int id PK "autoincrement"
         RoleCode code UK "EMPLOYEE|TRAINER|HR|ADMIN"
+    }
+
+    DEPARTMENTS {
+        uuid id PK
+        string name UK "CHECK btrim <> '', UK lower(name)"
     }
 
     USERS {
@@ -77,7 +85,7 @@ erDiagram
         string full_name
         int role_id FK
         PositionLevel position "NOT NULL"
-        string department
+        string department FK "ON UPDATE CASCADE, ON DELETE RESTRICT"
         string employee_code UK "HRM idempotency key"
         string job_title
         boolean is_active "default true"
@@ -127,20 +135,22 @@ erDiagram
     USER_AUDIT_LOGS {
         uuid id PK
         datetime created_at
-        UserAuditAction action "CREATE|PROFILE_UPDATE|ROLE_CHANGE|LOCK|UNLOCK|DELETE"
+        UserAuditAction action "35 thao tác thuộc 6 nhóm"
         uuid actor_id "snapshot"
         string actor_name
         string actor_email
         uuid target_id "snapshot"
         string target_name
-        string target_email
+        string target_email "nullable cho đối tượng quản trị"
         string employee_code
         string previous_value
         string new_value
         string[] changed_fields
+        json enrollment "snapshot ghi danh/gia hạn/hủy"
     }
 
     ROLES ||--o{ USERS : "role_id"
+    DEPARTMENTS o|--o{ USERS : "department"
     USERS ||--o{ AUTH_SESSIONS : "user_id"
     USERS ||--o{ NOTIFICATIONS : "user_id"
     USERS o|..o{ HRM_SYNC_LOGS : "user_id"
@@ -303,6 +313,15 @@ erDiagram
         datetime deleted_at
     }
 
+    QUIZ_SESSIONS {
+        uuid id PK
+        uuid quiz_id FK "ON DELETE RESTRICT, UK(quiz_id, user_id)"
+        uuid user_id FK "ON DELETE CASCADE"
+        datetime started_at
+        datetime expires_at "index"
+        json snapshot "ảnh chụp đề thi lúc bắt đầu"
+    }
+
     QUIZ_ATTEMPTS {
         uuid id PK
         uuid user_id "logic ref Users"
@@ -312,6 +331,10 @@ erDiagram
         int attempt_number
         string status "ACTIVE|SUBMITTED|EXPIRED"
         json answers "snapshot đáp án"
+        json quiz_snapshot "snapshot bộ câu hỏi"
+        string version_id "SHA-256, index(quiz_id, version_id)"
+        int total_questions
+        int correct_count
         string idempotency_key UK
         datetime started_at
         datetime expires_at
@@ -364,6 +387,7 @@ erDiagram
     }
 
     QUIZZES ||--o{ QUESTIONS : "quiz_id"
+    QUIZZES ||--o{ QUIZ_SESSIONS : "quiz_id"
     QUIZZES ||--o{ QUIZ_ATTEMPTS : "quiz_id"
     AI_CHAT_SESSIONS ||--o{ AI_CHAT_MESSAGES : "session_id"
 ```
@@ -383,25 +407,27 @@ erDiagram
 | `NotificationType` | `WELCOME`, `ENROLLMENT_ASSIGNED`, `DEADLINE_REMINDER`, `ENROLLMENT_OVERDUE`, `FINAL_FAILED_ALERT`, `QUIZ_PASSED`, `QUIZ_FAILED` | `notifications.type` |
 | `HrmSyncStatus` | `INITIATED`, `SKIPPED`, `FAILED` | `hrm_sync_logs.status` |
 | `ChatRole` | `USER`, `ASSISTANT` | `ai_chat_messages.role` |
-| `UserAuditAction` | `CREATE`, `PROFILE_UPDATE`, `ROLE_CHANGE`, `LOCK`, `UNLOCK`, `DELETE` | `user_audit_logs.action` |
+| `UserAuditAction` | **35 giá trị thuộc 6 nhóm:** **Tài khoản (6):** `CREATE`, `PROFILE_UPDATE`, `ROLE_CHANGE`, `LOCK`, `UNLOCK`, `DELETE`; **Ghi danh (3):** `ENROLL`, `DEADLINE_CHANGE`, `UNENROLL`; **Phòng ban (3):** `DEPARTMENT_CREATE`, `DEPARTMENT_RENAME`, `DEPARTMENT_DELETE`; **Khóa học/Nội dung (8):** `COURSE_CREATE`, `COURSE_SKILL_CHANGE`, `COURSE_PUBLISH`, `COURSE_UNPUBLISH`, `COURSE_DELETE`, `MODULE_DELETE`, `LESSON_DELETE`, `LESSON_CONTENT_CHANGE`; **Quiz/Câu hỏi (9):** `QUIZ_CREATE`, `QUIZ_DELETE`, `QUIZ_PUBLISH`, `QUIZ_UNPUBLISH`, `QUIZ_SETTINGS_CHANGE`, `QUESTION_CREATE`, `QUESTION_UPDATE`, `QUESTION_DELETE`, `QUESTIONS_IMPORT`; **Lộ trình (6):** `PATH_CREATE`, `PATH_UPDATE`, `PATH_ARCHIVE`, `PATH_COURSE_ADD`, `PATH_COURSE_REMOVE`, `PATH_REORDER` | `user_audit_logs.action` |
 
 ---
 
 ## 4. Ràng buộc quan trọng & Các liên kết không khai báo FK cứng
 
 ### 4.1 Ràng buộc duy nhất (Unique Constraints) & Chỉ mục chính
-- `users`: `email` (UK), `employee_code` (UK), index `(position, department)`.
+- `departments`: `name` (UK), unique index `departments_lower_name_key` trên `lower(name)`, ràng buộc kiểm tra `CHECK (btrim(name) <> '')`.
+- `users`: `email` (UK), `employee_code` (UK), FK `users_department_fkey` (`department` → `departments.name`, `ON UPDATE CASCADE`, `ON DELETE RESTRICT`), index `(email)`, `(position, department)`, `(department)`.
 - `auth_sessions`: `refresh_hash` (UK), index `(user_id)`, `(expires_at)`.
 - `user_audit_logs`: index `(created_at, id)`, `(action, created_at, id)`.
 - `courses`: `code` (UK).
 - `learning_paths`: `code` (UK).
 - `quizzes`: `module_id` (UK — đảm bảo quan hệ **1–1** giữa `Module` và `Quiz`, tương ứng `BR-07`).
+- `quiz_sessions`: `UK(quiz_id, user_id)`, index `(expires_at)`, FK `quiz_id` → `quizzes.id` (`ON DELETE RESTRICT`), FK `user_id` → `users.id` (`ON DELETE CASCADE`).
 - `path_courses`: `UK(path_id, course_id)`.
 - `course_enrollments`: `UK(user_id, course_id)`, index `(status, deadline)`, `(assigned_by)`.
 - `path_enrollments`: `UK(user_id, path_id)`, index `(status, deadline)`, `(assigned_by)`.
 - `user_progresses`: `UK(user_id, lesson_id)`.
 - `competency_matrices`: `UK(user_id, skill_name)`.
-- `quiz_attempts`: `idempotency_key` (UK), index `(user_id, quiz_id)`.
+- `quiz_attempts`: `idempotency_key` (UK), index `(user_id, quiz_id)`, `(quiz_id, version_id)`.
 - `notifications`: `dedupe_key` (UK — chống gửi nhắc hạn trùng), index `(user_id, read_at, created_at)`.
 - `document_chunks`: `UK(lesson_id, chunk_index)`, index `(lesson_id)`, `(course_id)`.
 - `ai_chat_sessions`: index `(user_id, updated_at)`.
@@ -415,12 +441,13 @@ erDiagram
 4. `competency_matrices.skill_name` → lưu chuỗi tên kỹ năng trực tiếp (không có bảng `skills` riêng).
 5. `document_chunks.course_id` & `document_chunks.module_id` → denormalize để lọc nhanh phạm vi khóa học khi truy vấn `pgvector` (FK vật lý gắn qua `lesson_id` với `onDelete: Cascade`).
 6. `ai_chat_sessions.course_id` & `ai_chat_sessions.lesson_id` → lưu ngữ cảnh khởi tạo phiên chat (FK vật lý gắn qua `user_id` với `onDelete: Cascade`).
-7. `user_audit_logs.actor_id` & `user_audit_logs.target_id` → lưu snapshot định danh (`actor_name/email`, `target_name/email`, `employee_code`) không dùng FK cứng để nhật ký vẫn đọc được đầy đủ sau khi tài khoản đổi tên hoặc bị xóa mềm.
+7. `user_audit_logs.actor_id` & `user_audit_logs.target_id` → lưu snapshot định danh (`actor_name/email`, `target_name`, `target_email` tùy chọn cho đối tượng quản trị không phải tài khoản, `employee_code`, `enrollment` JSON) không dùng FK cứng để nhật ký vẫn đọc được đầy đủ sau khi đối tượng đổi tên hoặc bị xóa.
 
-### 4.3 Chính sách xóa mềm (Soft Delete) & Cascade
-- **Soft delete (`deleted_at`):** `users`, `courses`, `modules`, `lessons`, `questions`, `ai_chat_sessions`.
+### 4.3 Chính sách xóa mềm (Soft Delete), Cascade & Restrict
+- **Soft delete (`deleted_at`):** `users`, `courses`, `modules`, `lessons`, `questions` (bảo toàn snapshot các lượt thi lịch sử), `ai_chat_sessions`.
 - **Lưu trữ (`archived_at`):** `learning_paths`.
-- **Delete Cascade:** `auth_sessions` (theo `users`), `notifications` (theo `users`), `document_chunks` (theo `lessons`), `ai_chat_sessions` (theo `users`), `ai_chat_messages` (theo `ai_chat_sessions`).
+- **Delete Cascade:** `auth_sessions` (theo `users`), `quiz_sessions` (theo `users`), `notifications` (theo `users`), `document_chunks` (theo `lessons`), `ai_chat_sessions` (theo `users`), `ai_chat_messages` (theo `ai_chat_sessions`).
+- **Delete Restrict / Update Cascade:** `users.department` → `departments.name` (`ON UPDATE CASCADE`, `ON DELETE RESTRICT` cấm xóa phòng ban khi còn nhân sự trực thuộc); `quiz_sessions.quiz_id` → `quizzes.id` (`ON DELETE RESTRICT` cấm xóa quiz khi còn phiên thi hoạt động; tầng nghiệp vụ cũng chặn `422` cho cả `ADMIN` và `TRAINER` nếu đã có lượt thi hoặc phiên thi).
 
 ---
 

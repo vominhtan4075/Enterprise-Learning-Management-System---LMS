@@ -1,5 +1,12 @@
 # Đánh giá Cấu trúc Logic Phân hệ Quiz
 
+> **Cập nhật trạng thái (28/12/2026 — `develop` @ `0fade77`, sau PR #101–#106):**
+> Bản đánh giá ngày `17/12/2026` bên dưới được giữ nguyên làm mốc lịch sử MVP v1.0. Tại PR #101, điểm cấu trúc **`ST-04`** (trước đây lưu phiên thi đang chạy trên Redis/bộ nhớ cục bộ và chưa dùng `idempotencyKey`) đã được khắc phục đáng kể:
+> - Bổ sung bảng PostgreSQL `quiz_sessions` (`QuizSession`) lưu bền vững phiên thi đang mở kèm `QuizSnapshot` bất biến và ân hạn mạng 15 giây.
+> - Mở rộng `quiz_attempts` với `quiz_snapshot`, `version_id` (SHA-256), `total_questions`, `correct_count`, đồng thời kích hoạt `idempotencyKey = attemptId` khi nộp bài qua `POST /quizzes/:id/submit` (bắt buộc `attemptId` từ `POST /quizzes/:id/start`).
+> - Bổ sung `GET /quizzes/:id/versions` & `/:versionId` để tra cứu snapshot đề thi cũ và siết `DELETE /quizzes/:id` chặn cả `ADMIN` lẫn `TRAINER` (`422`) khi đã có lượt thi hoặc phiên thi đang mở.
+> - Số liệu kiểm thử hiện tại: `258/258` Backend unit tests (17 suites, gồm `22` ca Quiz tại `quiz.service.spec.ts`), `19/19` API E2E và `26` Playwright UI Smoke E2E trên CI.
+
 ## 1. Thông tin tài liệu & Kết luận tổng quan
 
 | Thuộc tính | Giá trị |
