@@ -450,6 +450,11 @@ test('Ghi danh theo chương trình giữ đúng đối tượng khi thêm học
     });
     await page.goto('/enrollments');
     await expect(button('Khóa học')).toHaveAttribute('aria-pressed', 'true');
+    // Tránh con trỏ mặc định ở góc (0, 0) trên Linux headless kích hoạt :hover của sidebar đè lên tab
+    await page.mouse.move(600, 300);
+    await expect(
+      page.locator('[data-theme="staff"] aside:visible'),
+    ).toHaveCSS('width', '56px');
     for (const [tab, title] of [
       ['Khóa học', 'Java'],
       ['Lộ trình', 'Hội nhập'],
