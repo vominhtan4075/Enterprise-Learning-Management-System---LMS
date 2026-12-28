@@ -22,9 +22,16 @@ import type {
   UploadedFileMeta,
 } from '@/types/api.types';
 
+export const SUGGESTED_COURSE_SKILLS = [
+  'Onboarding',
+  'Java Backend',
+  'React Frontend',
+  'Cloud & DevOps',
+] as const;
+
 export const courseSkillOptions = [
   { value: '', label: 'Chọn nhóm kỹ năng' },
-  ...['Onboarding', 'Java Backend', 'React Frontend', 'Cloud & DevOps'].map(
+  ...SUGGESTED_COURSE_SKILLS.map(
     value => ({ value, label: value }),
   ),
 ];
