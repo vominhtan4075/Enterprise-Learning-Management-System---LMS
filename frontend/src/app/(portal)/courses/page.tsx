@@ -1,5 +1,6 @@
 'use client';
 
+import { STAFF_TITLES } from '@/lib/rbac';
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -8,12 +9,13 @@ import { useAuth } from '@/context/auth-context';
 import { useToast } from '@/context/toast-context';
 import { ApiError } from '@/lib/api-client';
 import { formatDate } from '@/lib/formatters';
-import { coursesService } from '@/services/courses.service';
+import { courseSkillOptions, coursesService } from '@/services/courses.service';
 import type { CourseSummary, PaginatedResponse } from '@/types/api.types';
 import {
   PageHeader,
   Button,
   Input,
+  Select,
   Textarea,
 } from '@/components/ui/primitives';
 import { ConfirmDialog, Modal } from '@/components/ui/overlays';
@@ -23,15 +25,6 @@ import {
   RowMenu,
   type TableColumn,
 } from '@/components/ui/data-table';
-
-const SUGGESTED_COURSE_SKILLS = [
-  'Java Core & OOP',
-  'Spring Boot & REST API',
-  'PostgreSQL & SQL',
-  'Git & CI/CD',
-  'System Architecture',
-  'Frontend & TypeScript',
-];
 
 export default function CoursesManagementPage() {
   const { user } = useAuth();
@@ -106,13 +99,13 @@ export default function CoursesManagementPage() {
       const created = await coursesService.create({
         code: code.trim().toUpperCase(),
         title: title.trim(),
-        skillName: skillName.trim() || undefined,
+        skillName,
         description: description.trim() || undefined,
         estimatedHours: Number(estimatedHours) || 0,
       });
       success(
         `Đã tạo khóa học ${created.code}`,
-        'Đang mở Studio biên soạn học phần và bài giảng.',
+        'Đang mở trang biên soạn khóa học.',
       );
       setCreateOpen(false);
       router.push(`/courses/${created.id}/builder`);
@@ -184,7 +177,7 @@ export default function CoursesManagementPage() {
       className: 'md:w-[128px]',
       render: (r) => <span className="font-mono text-[11px]">{r.code}</span>,
     },
-    { key: 'skill', header: 'Kỹ năng', render: (r) => r.skillName || '—' },
+    { key: 'skill', header: 'Nhóm kỹ năng', render: (r) => r.skillName || '—' },
     {
       key: 'author',
       header: 'Giảng viên',
@@ -203,7 +196,7 @@ export default function CoursesManagementPage() {
     {
       key: 'assigned',
       compact: 'start',
-      header: 'Lượt giao',
+      header: 'Ghi danh',
       align: 'right',
       className: 'md:w-[84px]',
       render: (r) => r._count?.courseEnrollments ?? 0,
@@ -243,7 +236,7 @@ export default function CoursesManagementPage() {
         <RowMenu label={`Thao tác với ${r.title}`}>
           <Link href={`/courses/${r.id}`}>
             <Eye className="size-4" />
-            Xem phòng học
+            Xem khóa học
           </Link>
           {canEdit(r) && (
             <>
@@ -277,11 +270,7 @@ export default function CoursesManagementPage() {
   return (
     <div className="staff-directory">
       <PageHeader
-        title={
-          user?.role === 'TRAINER'
-            ? 'Khóa học do tôi biên soạn'
-            : 'Kho khóa học & Học liệu'
-        }
+        title={STAFF_TITLES.courses}
         action={
           canCreate && (
             <Button
@@ -295,7 +284,7 @@ export default function CoursesManagementPage() {
               }}
               leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
             >
-              Tạo khóa học mới
+              Tạo khóa học
             </Button>
           )
         }
@@ -353,19 +342,19 @@ export default function CoursesManagementPage() {
       <Modal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        title="Tạo khóa học mới"
+        title="Tạo khóa học"
         footer={
           <>
             <Button variant="secondary" onClick={() => setCreateOpen(false)}>
               Hủy
             </Button>
-            <Button onClick={handleCreateCourse} loading={creating}>
-              Tạo & Mở Studio
+            <Button type="submit" form="course-create" loading={creating}>
+              Tạo và biên soạn
             </Button>
           </>
         }
       >
-        <form onSubmit={handleCreateCourse} className="space-y-4">
+        <form id="course-create" onSubmit={handleCreateCourse} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Input
               label="Mã khóa học *"
@@ -385,25 +374,15 @@ export default function CoursesManagementPage() {
             </div>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="sm:col-span-2 space-y-1.5">
-              <Input
-                label="Kỹ năng đánh giá"
-                placeholder="VD: Java Core & OOP"
+            <div className="sm:col-span-2">
+              <Select
+                id="course-skill"
+                label="Nhóm kỹ năng *"
+                options={courseSkillOptions}
                 value={skillName}
                 onChange={(e) => setSkillName(e.target.value)}
+                required
               />
-              <div className="flex flex-wrap gap-1.5">
-                {SUGGESTED_COURSE_SKILLS.map((sk) => (
-                  <button
-                    key={sk}
-                    type="button"
-                    onClick={() => setSkillName(sk)}
-                    className="rounded border border-[var(--border-default)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)] hover:border-[var(--accent)] cursor-pointer"
-                  >
-                    {sk}
-                  </button>
-                ))}
-              </div>
             </div>
             <Input
               label="Thời lượng (giờ)"

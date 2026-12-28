@@ -1,5 +1,6 @@
 'use client';
 
+import { STAFF_TITLES } from '@/lib/rbac';
 import React, {
   Suspense,
   useCallback,
@@ -58,12 +59,11 @@ import { Badge, Button, EmptyState, Skeleton } from '@/components/ui/primitives'
 import { CourseBreadcrumbs } from './course-breadcrumbs';
 import media from './lesson-media.module.css';
 
-// History provides percentages rounded to one decimal, not raw question counts.
+// Legacy attempts do not retain the historical question count.
 function formatCorrectAnswers(score: number, total: number) {
   if (!total || !Number.isFinite(score) || score < 0 || score > 100) return '—';
   const correct = Math.round((score * total) / 100);
-  const matches = Math.abs((correct * 100) / total - score) <= 0.055;
-  return `${matches ? '' : '≈ '}${correct} / ${total}`;
+  return `≈ ${correct} / ${total}`;
 }
 
 const attemptRowClass =
@@ -224,7 +224,7 @@ function ClassroomInner() {
   const currentPath = coursePath?.courseId === params.id ? coursePath : null;
   const resolvedPathId = requestedPathId || currentPath?.pathId;
   const catalogHref = isEmployee ? '/my-learning' : '/courses';
-  const catalogLabel = isEmployee ? 'Khóa học của tôi' : 'Kho khóa học';
+  const catalogLabel = isEmployee ? 'Khóa học của tôi' : STAFF_TITLES.courses;
   const backHref = resolvedPathId
     ? `/learning-paths/${resolvedPathId}`
     : catalogHref;
@@ -571,7 +571,7 @@ function ClassroomInner() {
               className="w-full justify-center"
               leftIcon={<Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />}
             >
-              Mở Studio biên soạn
+              Biên soạn khóa học
             </Button>
           </Link>
         )}
@@ -1020,8 +1020,13 @@ function ClassroomInner() {
                             <th scope="row" className="text-left font-medium max-sm:col-span-2">
                               Lần {attempt.attemptNumber} ·{' '}
                               <span className={attempt.isPassed ? 'text-emerald-700' : 'text-amber-800'}>
-                                {attempt.isPassed ? 'Đạt' : 'Chưa đạt'}
+                                {attempt.status === 'EXPIRED' ? 'Hết giờ' : attempt.isPassed ? 'Đạt' : 'Chưa đạt'}
                               </span>
+                              {attempt.versionId && (
+                                <span className="ml-2 text-xs font-normal text-[var(--text-muted)]">
+                                  Đề {attempt.versionId.slice(0, 8)}
+                                </span>
+                              )}
                               <span className="mt-1 block text-[var(--text-secondary)] font-normal">
                                 {attempt.submittedAt
                                   ? `Đã nộp lúc ${formatDateTime(attempt.submittedAt)}`
@@ -1030,7 +1035,9 @@ function ClassroomInner() {
                             </th>
                             <td>
                               <span className="block text-xs text-[var(--text-secondary)] sm:hidden">Số câu đúng</span>
-                              {formatCorrectAnswers(attempt.score, quizDetail.questions.length)}
+                              {attempt.totalQuestions != null && attempt.correctCount != null
+                                ? `${attempt.correctCount} / ${attempt.totalQuestions}`
+                                : formatCorrectAnswers(attempt.score, quizDetail.questions.length)}
                             </td>
                             <td>
                               <span className="block text-xs text-[var(--text-secondary)] sm:hidden">Quy đổi / 10</span>

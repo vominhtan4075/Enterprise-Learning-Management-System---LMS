@@ -1,5 +1,6 @@
 'use client';
 
+import { STAFF_TITLES } from '@/lib/rbac';
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -164,14 +165,14 @@ export default function LearningPathsPage() {
   return (
     <div className="staff-directory">
       <PageHeader
-        title="Lộ trình đào tạo"
+        title={STAFF_TITLES.paths}
         action={
           canManage && (
             <Button
               onClick={openCreateModal}
               leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
             >
-              Tạo lộ trình mới
+              Tạo lộ trình
             </Button>
           )
         }
@@ -204,7 +205,7 @@ export default function LearningPathsPage() {
       </FilterBar>
       <DataTable
         key={JSON.stringify([search, positionFilter])}
-        label="Lộ trình đào tạo"
+        label={STAFF_TITLES.paths}
         tableClassName="md:min-w-[900px]"
         loading={loading}
         data={paths}
@@ -275,7 +276,7 @@ export default function LearningPathsPage() {
                 <RowMenu label={`Thao tác với ${p.title}`}>
                   <Link href={`/learning-paths/${p.id}`}>
                     <Settings className="size-4" />
-                    Cấu hình
+                    Cấu hình lộ trình
                   </Link>
                   <button type="button" onClick={() => openEditModal(p)}>
                     <Pencil className="size-4" />
@@ -295,7 +296,7 @@ export default function LearningPathsPage() {
                   className="text-[var(--accent)] hover:underline"
                   href={`/learning-paths/${p.id}`}
                 >
-                  Chi tiết
+                  Xem chi tiết
                 </Link>
               ),
           },
@@ -308,7 +309,7 @@ export default function LearningPathsPage() {
           setModalOpen(false);
           setTitleError('');
         }}
-        title={editingPath ? 'Cập nhật Lộ trình' : 'Tạo Lộ trình mới'}
+        title={editingPath ? 'Sửa thông tin lộ trình' : 'Tạo lộ trình'}
         footer={
           <>
             <Button
@@ -321,7 +322,7 @@ export default function LearningPathsPage() {
               Hủy
             </Button>
             <Button onClick={handleSave} loading={saving}>
-              {editingPath ? 'Lưu cập nhật' : 'Tạo & Cấu hình'}
+              {editingPath ? 'Lưu thay đổi' : 'Tạo và cấu hình'}
             </Button>
           </>
         }

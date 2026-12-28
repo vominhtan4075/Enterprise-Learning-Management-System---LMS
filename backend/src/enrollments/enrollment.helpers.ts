@@ -62,6 +62,9 @@ export function normalizeAndValidateDeadline(
     const trimmed = deadlineInput.trim();
     if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
       parsed = new Date(`${trimmed}T23:59:59.999+07:00`);
+      if (!Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) !== trimmed) {
+        throw new BusinessException(ErrorCode.BAD_REQUEST, 'Ngày hạn không tồn tại.', HttpStatus.BAD_REQUEST);
+      }
     } else {
       parsed = new Date(trimmed);
     }

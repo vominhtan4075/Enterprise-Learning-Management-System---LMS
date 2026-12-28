@@ -11,7 +11,7 @@ import type {
   CreateQuizPayload,
   ImportQuestionsResult,
   QuestionManageItem,
-  QuizActiveSessionState,
+  StartedQuizSession,
   QuizForTaking,
   QuizManageDetail,
   SubmitQuizResponse,
@@ -40,19 +40,33 @@ export const quizzesService = {
     }
   },
 
+  versions(quizId: string) {
+    return apiGet<Array<{ id: string; firstUsed: string; attempts: number }>>(
+      `/quizzes/${quizId}/versions`,
+    );
+  },
+
+  version(quizId: string, versionId: string) {
+    return apiGet<Pick<QuizManageDetail, 'title' | 'passingScore' | 'timeLimitMin'> & {
+      questions: Pick<QuestionManageItem, 'id' | 'questionText' | 'options' | 'correctAnswer'>[];
+    }>(`/quizzes/${quizId}/versions/${versionId}`);
+  },
+
   getForManage(quizId: string): Promise<QuizManageDetail> {
     return apiGet<QuizManageDetail>(`/quizzes/${quizId}`);
   },
 
-  startAttempt(quizId: string): Promise<QuizActiveSessionState> {
-    return apiPost<QuizActiveSessionState>(`/quizzes/${quizId}/start`);
+  startAttempt(quizId: string): Promise<StartedQuizSession> {
+    return apiPost<StartedQuizSession>(`/quizzes/${quizId}/start`);
   },
 
   submit(
     quizId: string,
+    attemptId: string,
     answers: Array<{ questionId: string; selectedOption: string }>,
   ): Promise<SubmitQuizResponse> {
     return apiPost<SubmitQuizResponse>(`/quizzes/${quizId}/submit`, {
+      attemptId,
       answers,
     });
   },

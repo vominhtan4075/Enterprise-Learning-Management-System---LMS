@@ -1,3 +1,4 @@
+import { withAudit } from '../common/utils/audit.util.js';
 import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { isUtf8 } from 'node:buffer';
@@ -107,12 +108,10 @@ export class LessonsService {
       DomainEvents.LESSON_CONTENT_CHANGED,
       new LessonContentChangedEvent(created.id, moduleId, mod.courseId),
     );
-    if (created.isRequired) {
-      this.eventEmitter?.emit(
-        DomainEvents.COURSE_STRUCTURE_CHANGED,
-        new CourseStructureChangedEvent(mod.courseId, 'LESSON_CREATED'),
-      );
-    }
+    this.eventEmitter?.emit(
+      DomainEvents.COURSE_STRUCTURE_CHANGED,
+      new CourseStructureChangedEvent(mod.courseId, 'LESSON_CREATED'),
+    );
     this.logger.log(
       `Audit: actor=${actor.id} created lesson=${created.id} type=${created.contentType} in module=${moduleId} order=${created.lessonOrder}`,
     );
@@ -224,9 +223,19 @@ export class LessonsService {
         : { disconnect: true };
     }
 
-    const updated = await this.prisma.lesson.update({
-      where: { id },
-      data,
+    const updated = await withAudit(this.prisma, actor, async (tx, log) => {
+      const updated = await tx.lesson.update({
+        where: { id, updatedAt: existing.updatedAt, deletedAt: null },
+        data,
+      });
+      if (existing.module.course.isPublished) {
+        const changedFields = (['contentType', 'contentUrl', 'contentText', 'fileId', 'isRequired'] as const)
+          .filter(key => existing[key] !== updated[key]);
+        if (changedFields.length) {
+          await log('LESSON_CONTENT_CHANGE', { ...updated, code: existing.module.course.title }, { changedFields });
+        }
+      }
+      return updated;
     });
 
     await this.coursesService.invalidateCourseCaches(existing.module.courseId);
@@ -287,10 +296,10 @@ export class LessonsService {
       where: { relatedLessonId: id, deletedAt: null },
     });
 
-    const removed = await this.prisma.$transaction(async (tx) => {
+    const removed = await withAudit(this.prisma, actor, async (tx, log) => {
       // D-19: luôn xóa mềm (soft-delete), không hard-delete bài học
       const softDeleted = await tx.lesson.update({
-        where: { id },
+        where: { id, deletedAt: null },
         data: { deletedAt: new Date() },
       });
 
@@ -307,6 +316,7 @@ export class LessonsService {
         });
       }
 
+      await log('LESSON_DELETE', { ...softDeleted, code: existing.module.course.title });
       return softDeleted;
     });
 
@@ -321,15 +331,13 @@ export class LessonsService {
       DomainEvents.LESSON_SOFT_DELETED,
       new LessonSoftDeletedEvent(id, existing.module.courseId),
     );
-    if (existing.isRequired) {
-      this.eventEmitter?.emit(
-        DomainEvents.COURSE_STRUCTURE_CHANGED,
-        new CourseStructureChangedEvent(
-          existing.module.courseId,
-          'LESSON_REMOVED',
-        ),
-      );
-    }
+    this.eventEmitter?.emit(
+      DomainEvents.COURSE_STRUCTURE_CHANGED,
+      new CourseStructureChangedEvent(
+        existing.module.courseId,
+        'LESSON_REMOVED',
+      ),
+    );
     this.logger.log(
       `Audit: actor=${actor.id} soft-deleted lesson=${id} in module=${existing.moduleId}`,
     );

@@ -23,6 +23,7 @@ import {
   CreateEnrollmentDto,
   QueryEnrollmentsDto,
   UpdateEnrollmentDto,
+  ExtendProgramDto,
 } from './dto/enrollment.dto.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
@@ -90,6 +91,14 @@ export class EnrollmentsController {
     @Query() query: QueryEnrollmentsDto,
   ) {
     return this.enrollmentsService.findAll(actor, query);
+  }
+
+  @Post('enrollments/extend')
+  @HttpCode(HttpStatus.OK)
+  @Roles(RoleCode.HR, RoleCode.TRAINER, RoleCode.ADMIN)
+  @ApiOperation({ summary: 'Gia hạn các ghi danh đã chọn trong một hoặc nhiều khóa học và lộ trình' })
+  extendProgram(@Body() dto: ExtendProgramDto, @CurrentUser() actor: AuthenticatedUser) {
+    return this.enrollmentsService.extendProgram(dto, actor);
   }
 
   @Put('enrollments/:id')

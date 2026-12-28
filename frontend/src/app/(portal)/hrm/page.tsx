@@ -1,5 +1,6 @@
 'use client';
 
+import { STAFF_TITLES } from '@/lib/rbac';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Eye, RefreshCw, X } from 'lucide-react';
 import { useToast } from '@/context/toast-context';
@@ -50,7 +51,7 @@ export default function HrmIntegrationPortalPage() {
     setDepartment: setEmpDeptFilter,
     departmentSelect: employeeDepartmentSelect,
     updateDepartments: updateEmployeeDepartments,
-  } = useDepartmentFilter();
+  } = useDepartmentFilter(undefined, 'hrm');
   const [empKeyword, setEmpKeyword] = useState('');
   const [selectedCodes, setSelectedCodes] = useState<string[]>([]);
   const [pendingSync, setPendingSync] = useState<HrmMockEmployee[]>([]);
@@ -233,7 +234,13 @@ export default function HrmIntegrationPortalPage() {
       setPendingSync([]);
       setLastSyncResult(res);
       const sum = res.data.summary;
-      success(
+      if (sum.failedCount) {
+        showError(
+          `Không đồng bộ được ${sum.failedCount}/${sum.totalProcessed} nhân sự`,
+          res.data.syncedUsers.find((row) => row.action === 'FAILED')?.message ??
+            'Xem nhật ký đồng bộ để biết chi tiết.',
+        );
+      } else success(
         `Đã đồng bộ ${sum.totalProcessed} nhân sự`,
         `Tạo mới: ${sum.createdCount} · Cập nhật: ${sum.updatedCount} · Đổi cấp bậc: ${sum.positionChangedCount} · Ngừng kích hoạt: ${sum.deactivatedCount}`,
       );
@@ -275,7 +282,7 @@ export default function HrmIntegrationPortalPage() {
   return (
     <div className="staff-directory">
       <PageHeader
-        title="Đồng bộ nhân sự HRM"
+        title={STAFF_TITLES.hrm}
         action={
           tab === 'EMPLOYEES' && (
             <Button
@@ -300,7 +307,7 @@ export default function HrmIntegrationPortalPage() {
         value={tab}
         onChange={setTab}
         items={[
-          { key: 'EMPLOYEES', label: 'Nguồn nhân sự HRM' },
+          { key: 'EMPLOYEES', label: 'Nhân sự từ HRM' },
           { key: 'LOGS', label: 'Nhật ký đồng bộ' },
           { key: 'TRAINING_STATUS', label: 'Đối soát kết quả đào tạo' },
         ]}
@@ -319,6 +326,11 @@ export default function HrmIntegrationPortalPage() {
                   Xử lý{' '}
                   <strong>{lastSyncResult.data.summary.totalProcessed}</strong>
                 </span>
+                {lastSyncResult.data.summary.failedCount > 0 && (
+                  <strong className="text-rose-700">
+                    Lỗi {lastSyncResult.data.summary.failedCount}
+                  </strong>
+                )}
                 <span>
                   · Tạo mới{' '}
                   <strong className="text-emerald-800">
@@ -407,7 +419,7 @@ export default function HrmIntegrationPortalPage() {
 
           <DataTable
             key={JSON.stringify([empKeyword, empDeptFilter, empStatusFilter])}
-            label="Nguồn nhân sự HRM"
+            label="Nhân sự từ HRM"
             tableClassName="md:min-w-[910px]"
             loading={loadingMock}
             data={visibleMockEmployees}

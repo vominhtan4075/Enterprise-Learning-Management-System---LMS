@@ -22,6 +22,13 @@ import type {
   UploadedFileMeta,
 } from '@/types/api.types';
 
+export const courseSkillOptions = [
+  { value: '', label: 'Chọn nhóm kỹ năng' },
+  ...['Onboarding', 'Java Backend', 'React Frontend', 'Cloud & DevOps'].map(
+    value => ({ value, label: value }),
+  ),
+];
+
 function saveLesson(
   path: string,
   method: 'POST' | 'PUT',

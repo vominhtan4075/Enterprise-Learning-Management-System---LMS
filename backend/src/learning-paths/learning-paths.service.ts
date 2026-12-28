@@ -1,3 +1,5 @@
+import { settingsChange, withAudit } from '../common/utils/audit.util.js';
+import { requiredLessons } from '../progress/unlock-engine.js';
 import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash } from 'node:crypto';
@@ -10,6 +12,7 @@ import { ErrorCode } from '../common/constants/error-codes.js';
 import { validateReorderIds } from '../common/utils/reorder.util.js';
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
 import {
+  type LearningPath,
   EnrollmentStatus,
   Prisma,
   RoleCode,
@@ -27,6 +30,14 @@ import {
 } from './path-structure.validator.js';
 
 const PATHS_LIST_CACHE_TTL = 60;
+
+function pathSettings(path: LearningPath) {
+  return {
+    targetPosition: path.targetPosition,
+    estimatedDays: path.estimatedDays + ' ngày',
+    isMandatory: path.isMandatory ? 'Bắt buộc' : 'Tự chọn',
+  };
+}
 
 @Injectable()
 export class LearningPathsService {
@@ -316,15 +327,19 @@ export class LearningPathsService {
       );
     }
 
-    const created = await this.prisma.learningPath.create({
-      data: {
-        code,
-        title: dto.title.trim(),
-        targetPosition: dto.targetPosition,
-        description: dto.description?.trim() ?? null,
-        isMandatory: dto.isMandatory ?? true,
-        estimatedDays: dto.estimatedDays ?? 30,
-      },
+    const created = await withAudit(this.prisma, actor, async (tx, log) => {
+      const created = await tx.learningPath.create({
+        data: {
+          code,
+          title: dto.title.trim(),
+          targetPosition: dto.targetPosition,
+          description: dto.description?.trim() ?? null,
+          isMandatory: dto.isMandatory ?? true,
+          estimatedDays: dto.estimatedDays ?? 30,
+        },
+      });
+      await log('PATH_CREATE', created);
+      return created;
     });
 
     await this.invalidatePathCaches();
@@ -364,9 +379,14 @@ export class LearningPathsService {
     if (dto.estimatedDays !== undefined) data.estimatedDays = dto.estimatedDays;
     if (dto.code !== undefined) data.code = dto.code;
 
-    const updated = await this.prisma.learningPath.update({
-      where: { id },
-      data,
+    const updated = await withAudit(this.prisma, actor, async (tx, log) => {
+      const updated = await tx.learningPath.update({
+        where: { id, archivedAt: null, updatedAt: existing.updatedAt },
+        data,
+      });
+      const change = settingsChange(pathSettings(existing), pathSettings(updated));
+      if (change) await log('PATH_UPDATE', updated, change);
+      return updated;
     });
 
     await this.invalidatePathCaches();
@@ -378,9 +398,13 @@ export class LearningPathsService {
     await this.findActiveByIdOrThrow(id);
     await this.assertPathNotInUse(id, actor);
 
-    const archived = await this.prisma.learningPath.update({
-      where: { id },
-      data: { archivedAt: new Date() },
+    const archived = await withAudit(this.prisma, actor, async (tx, log) => {
+      const archived = await tx.learningPath.update({
+        where: { id, archivedAt: null },
+        data: { archivedAt: new Date() },
+      });
+      await log('PATH_ARCHIVE', archived);
+      return archived;
     });
 
     await this.invalidatePathCaches();
@@ -393,7 +417,7 @@ export class LearningPathsService {
     dto: AddCourseToPathDto,
     actor: AuthenticatedUser,
   ) {
-    await this.findActiveByIdOrThrow(pathId);
+    const path = await this.findActiveByIdOrThrow(pathId);
     await this.assertPathNotInUse(pathId, actor);
 
     const course = await this.prisma.course.findFirst({
@@ -450,7 +474,7 @@ export class LearningPathsService {
         ? Math.min(dto.stepOrder, maxOrder + 1)
         : maxOrder + 1;
 
-    const created = await this.prisma.$transaction(async (tx) => {
+    const created = await withAudit(this.prisma, actor, async (tx, log) => {
       if (targetOrder <= maxOrder) {
         await tx.pathCourse.updateMany({
           where: {
@@ -463,7 +487,7 @@ export class LearningPathsService {
         });
       }
 
-      return tx.pathCourse.create({
+      const step = await tx.pathCourse.create({
         data: {
           pathId,
           courseId: dto.courseId,
@@ -481,6 +505,8 @@ export class LearningPathsService {
           },
         },
       });
+      await log('PATH_COURSE_ADD', path, { newValue: targetOrder + '. ' + course.code + ' · ' + course.title });
+      return step;
     });
 
     await this.recalculatePathEnrollments(pathId);
@@ -496,7 +522,7 @@ export class LearningPathsService {
     courseId: string,
     actor: AuthenticatedUser,
   ) {
-    await this.findActiveByIdOrThrow(pathId);
+    const path = await this.findActiveByIdOrThrow(pathId);
     await this.assertPathNotInUse(pathId, actor);
 
     const existing = await this.prisma.pathCourse.findUnique({
@@ -516,9 +542,13 @@ export class LearningPathsService {
       );
     }
 
-    await this.prisma.$transaction(async (tx) => {
-      await tx.pathCourse.delete({
+    await withAudit(this.prisma, actor, async (tx, log) => {
+      const removed = await tx.pathCourse.delete({
         where: { id: existing.id },
+        include: { course: { select: { code: true, title: true } } },
+      });
+      await log('PATH_COURSE_REMOVE', path, {
+        previousValue: removed.stepOrder + '. ' + removed.course.code + ' · ' + removed.course.title,
       });
 
       const remaining = await tx.pathCourse.findMany({
@@ -548,13 +578,13 @@ export class LearningPathsService {
     dto: ReorderPathCoursesDto,
     actor: AuthenticatedUser,
   ) {
-    await this.findActiveByIdOrThrow(pathId);
+    const path = await this.findActiveByIdOrThrow(pathId);
     await this.assertPathNotInUse(pathId, actor);
 
     const existingSteps = await this.prisma.pathCourse.findMany({
       where: { pathId },
       orderBy: { stepOrder: 'asc' },
-      select: { id: true, courseId: true },
+      select: { id: true, courseId: true, course: { select: { code: true } } },
     });
 
     validateReorderIds(
@@ -570,7 +600,7 @@ export class LearningPathsService {
     // Transaction 2 bước (thỏa CHECK step_order > 0):
     // Bước 1: đẩy sang 100_000 + i + 1
     // Bước 2: gán lại dãy liên tục 1..n
-    const reordered = await this.prisma.$transaction(async (tx) => {
+    const reordered = await withAudit(this.prisma, actor, async (tx, log) => {
       for (let i = 0; i < dto.orderedCourseIds.length; i++) {
         const pcId = courseIdToPathCourseId.get(dto.orderedCourseIds[i])!;
         await tx.pathCourse.update({
@@ -587,6 +617,13 @@ export class LearningPathsService {
           data: { stepOrder: i + 1 },
         });
         results.push(updated);
+      }
+      if (existingSteps.some((step, i) => step.courseId !== dto.orderedCourseIds[i])) {
+        const codes = new Map(existingSteps.map(step => [step.courseId, step.course.code]));
+        await log('PATH_REORDER', path, {
+          previousValue: existingSteps.map(step => step.course.code).join(' → '),
+          newValue: dto.orderedCourseIds.map(id => codes.get(id)).join(' → '),
+        });
       }
       return results;
     });
@@ -633,8 +670,8 @@ export class LearningPathsService {
                 where: { deletedAt: null },
                 select: {
                   lessons: {
-                    where: { deletedAt: null, isRequired: true },
-                    select: { id: true },
+                    where: { deletedAt: null },
+                    select: { id: true, isRequired: true },
                   },
                   quiz: {
                     select: { id: true, isPublished: true },
@@ -656,7 +693,7 @@ export class LearningPathsService {
     for (const pc of pathCourses ?? []) {
       if (!pc.course || pc.course.deletedAt || !pc.course.isPublished) continue;
       for (const mod of pc.course.modules ?? []) {
-        for (const les of mod.lessons ?? []) {
+        for (const les of requiredLessons(mod.lessons ?? [], !!mod.quiz?.isPublished)) {
           requiredLessonIds.push(les.id);
         }
         if (mod.quiz?.isPublished) {

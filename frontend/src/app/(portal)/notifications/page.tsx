@@ -1,5 +1,6 @@
 'use client';
 
+import { STAFF_TITLES } from '@/lib/rbac';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Bell, BellRing, CheckCheck } from 'lucide-react';
@@ -112,7 +113,7 @@ export default function NotificationsCenterPage() {
     try {
       const res = await notificationsService.runReminders();
       success(
-        'Đã hoàn tất quét nhắc hạn & quá hạn',
+        'Đã xử lý nhắc hạn và quá hạn',
         `Đã quét ${res.scannedCount} lượt học · Gửi ${res.remindersSent} nhắc nhở · Đánh dấu ${res.overdueMarked} quá hạn.`,
       );
       await fetchNotifications();
@@ -129,7 +130,7 @@ export default function NotificationsCenterPage() {
   return (
     <div className={staff ? 'staff-directory' : 'space-y-6'}>
       <PageHeader
-        title="Trung tâm Thông báo"
+        title={staff ? STAFF_TITLES.notifications : 'Trung tâm Thông báo'}
         badge={
           list?.unreadCount ? (
             <Badge tone="accent">{list.unreadCount} chưa đọc</Badge>
@@ -143,7 +144,7 @@ export default function NotificationsCenterPage() {
               onClick={handleRunReminders}
               leftIcon={<BellRing className="h-4 w-4" strokeWidth={1.75} />}
             >
-              Quét nhắc hạn ngay
+              Gửi nhắc hạn
             </Button>
           ) : undefined
         }
@@ -153,7 +154,7 @@ export default function NotificationsCenterPage() {
               onClick={handleMarkAllRead}
               leftIcon={<CheckCheck className="h-4 w-4" strokeWidth={1.75} />}
             >
-              Đánh dấu đọc tất cả
+              {staff ? 'Đánh dấu tất cả đã đọc' : 'Đánh dấu đọc tất cả'}
             </Button>
           ) : undefined
         }

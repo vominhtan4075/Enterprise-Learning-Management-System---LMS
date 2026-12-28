@@ -1,3 +1,4 @@
+import { accountAudit, withAudit } from '../common/utils/audit.util.js';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma.service.js';
@@ -12,6 +13,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { RoleCode } from '../generated/prisma/enums.js';
 import {
   CreateUserDto,
+  TransferDepartmentDto,
   QueryUsersDto,
   UpdateUserRoleDto,
   UpdateUserStatusDto,
@@ -62,6 +64,115 @@ export class UsersService {
     private readonly passwordService: PasswordService,
   ) {}
 
+  async listDepartments(actor: AuthenticatedUser) {
+    const orderBy = { name: 'asc' } as const;
+    if (actor.role !== RoleCode.ADMIN) {
+      return this.prisma.department.findMany({ orderBy });
+    }
+    const rows = await this.prisma.department.findMany({
+      orderBy,
+      include: { _count: { select: { users: { where: { deletedAt: null } } } } },
+    });
+    return rows.map(({ id, name, _count }) => ({ id, name, userCount: _count.users }));
+  }
+
+  async saveDepartment(name: string, actor: AuthenticatedUser, id?: string) {
+    try {
+      const saved = await withAudit(this.prisma, actor, async (tx, log) => {
+        if (!id) {
+          const created = await tx.department.create({ data: { name } });
+          await log('DEPARTMENT_CREATE', created);
+          return created;
+        }
+        const before = await tx.department.findUniqueOrThrow({ where: { id } });
+        if (before.name === name) return before;
+        // The FK cascades the rename to all accounts in the same transaction.
+        const updated = await tx.department.update({ where: { id, name: before.name }, data: { name } });
+        await log('DEPARTMENT_RENAME', updated, { previousValue: before.name, newValue: name });
+        return updated;
+      });
+      await this.invalidateUserAndReportCaches();
+      return saved;
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new BusinessException(ErrorCode.CONFLICT, 'Tên phòng ban đã tồn tại.', HttpStatus.CONFLICT);
+      }
+      throw err;
+    }
+  }
+
+  async transferDepartment(id: string, dto: TransferDepartmentDto, actor: AuthenticatedUser) {
+    const { targetDepartmentId, expectedCount, scope, userIds } = dto;
+    if (id === targetDepartmentId) {
+      throw new BusinessException(ErrorCode.BAD_REQUEST, 'Hãy chọn phòng ban khác.', HttpStatus.BAD_REQUEST);
+    }
+    const all = scope === 'ALL';
+    if (all ? userIds !== undefined : !userIds?.length || userIds.length !== expectedCount) {
+      throw new BusinessException(ErrorCode.BAD_REQUEST, 'Danh sách chuyển không hợp lệ.', HttpStatus.BAD_REQUEST);
+    }
+
+    const result = await this.serializableWrite(async (tx) => {
+      const source = await tx.department.findUniqueOrThrow({ where: { id } });
+      const target = await tx.department.findUniqueOrThrow({ where: { id: targetDepartmentId } });
+      // Match the directory count, including locked accounts. The returned rows
+      // are exactly the accounts whose department changed in this transaction.
+      const moved = await tx.user.updateManyAndReturn({
+        where: {
+          department: source.name,
+          deletedAt: null,
+          ...(all ? {} : { id: { in: userIds } }),
+        },
+        data: { department: target.name },
+        select: { id: true, fullName: true, email: true, employeeCode: true },
+      });
+      if (moved.length !== expectedCount) {
+        throw new BusinessException(
+          ErrorCode.CONFLICT,
+          'Danh sách nhân viên đã thay đổi. Vui lòng kiểm tra lại trước khi chuyển.',
+          HttpStatus.CONFLICT,
+        );
+      }
+      for (let i = 0; i < moved.length; i += 500) {
+        await tx.userAuditLog.createMany({
+          data: moved.slice(i, i + 500).map((user) => this.auditData(actor, user, {
+            action: 'PROFILE_UPDATE',
+            changedFields: ['department'],
+            previousValue: source.name,
+            newValue: target.name,
+          })),
+        });
+      }
+      return { movedCount: moved.length, source: source.name, target: target.name };
+    });
+    await this.invalidateUserAndReportCaches();
+    return result;
+  }
+
+  async deleteDepartment(id: string, actor: AuthenticatedUser) {
+    const removed = await withAudit(this.prisma, actor, async (tx, log) => {
+      const { name } = await tx.department.findUniqueOrThrow({ where: { id } });
+      const count = await tx.user.count({ where: { department: name, deletedAt: null } });
+      if (count) {
+        throw new BusinessException(
+          ErrorCode.CONFLICT,
+          `Phòng ban còn ${count} tài khoản. Hãy chuyển các tài khoản trước khi xóa.`,
+          HttpStatus.CONFLICT,
+        );
+      }
+      // Soft-deleted accounts cannot be reassigned from the directory.
+      // RESTRICT still protects accounts added concurrently.
+      await tx.user.updateMany({
+        where: { department: name, deletedAt: { not: null } },
+        data: { department: null },
+      });
+      const deleted = await tx.department.delete({ where: { id } });
+      await log('DEPARTMENT_DELETE', deleted);
+      return deleted;
+    });
+    await this.invalidateUserAndReportCaches();
+    return removed;
+  }
+
   private generateRandomPassword(): string {
     // Sinh mật khẩu ngẫu nhiên ≥ 12 ký tự (WP4 4.3)
     return `Nv@${randomBytes(10).toString('base64url')}9!`;
@@ -96,8 +207,12 @@ export class UsersService {
         { targetName: match },
         { targetEmail: match },
         { employeeCode: match },
+        { previousValue: match },
+        { newValue: match },
         { actorId: keyword },
         { targetId: keyword },
+        { enrollment: { path: ['code'], string_contains: keyword, mode: 'insensitive' } },
+        { enrollment: { path: ['title'], string_contains: keyword, mode: 'insensitive' } },
       ];
     }
     if (from || to) {
@@ -123,34 +238,34 @@ export class UsersService {
     return paginate(rows, total, page, limit);
   }
 
+  private auditData(
+    actor: AuthenticatedUser,
+    target: Pick<Account, 'id' | 'fullName' | 'email' | 'employeeCode'>,
+    change: AuditChange,
+  ) {
+    return { ...accountAudit(actor, target), ...change };
+  }
+
   private async auditedWrite(
     actor: AuthenticatedUser,
     write: (
       tx: Prisma.TransactionClient,
     ) => Promise<{ target: Account; change?: AuditChange }>,
   ) {
+    return this.serializableWrite(async (tx) => {
+      const { target, change } = await write(tx);
+      if (change) {
+        await tx.userAuditLog.create({ data: this.auditData(actor, target, change) });
+      }
+      return target;
+    });
+  }
+
+  private async serializableWrite<T>(write: (tx: Prisma.TransactionClient) => Promise<T>) {
     try {
-      return await this.prisma.$transaction(
-        async (tx) => {
-          const { target, change } = await write(tx);
-          if (change) {
-            await tx.userAuditLog.create({
-              data: {
-                actorId: actor.id,
-                actorName: actor.fullName,
-                actorEmail: actor.email,
-                targetId: target.id,
-                targetName: target.fullName,
-                targetEmail: target.email,
-                employeeCode: target.employeeCode,
-                ...change,
-              },
-            });
-          }
-          return target;
-        },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-      );
+      return await this.prisma.$transaction(write, {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      });
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -270,7 +385,7 @@ export class UsersService {
 
     if (query.department?.trim()) {
       where.department = {
-        contains: query.department.trim(),
+        equals: query.department.trim(),
         mode: 'insensitive',
       };
     }
@@ -315,7 +430,7 @@ export class UsersService {
     const [items, total] = await Promise.all([
       this.prisma.user.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         skip,
         take: safeLimit,
         select: USER_SELECT,

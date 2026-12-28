@@ -620,6 +620,7 @@ async function main(): Promise<void> {
     prisma.hrmSyncLog.deleteMany(),
     prisma.notification.deleteMany(),
     prisma.competencyMatrix.deleteMany(),
+    prisma.quizSession.deleteMany(),
     prisma.quizAttempt.deleteMany(),
     prisma.userProgress.deleteMany(),
     prisma.courseEnrollment.deleteMany(),
@@ -654,6 +655,14 @@ async function main(): Promise<void> {
   console.log('👥 Tạo 100 users (hash mật khẩu 1 lần)...');
   const hashedPassword = await bcrypt.hash(process.env.SEED_DEMO_PASSWORD || 'Password123!', 10);
   const users = buildUsers();
+  const departments = new Set(users.map((user) => user.department));
+  // Include the departments of the mock HRM feed before the first sync.
+  departments.add('Software Engineering');
+  departments.add('Quality Assurance');
+  await prisma.department.createMany({
+    data: [...departments].map((name) => ({ name })),
+    skipDuplicates: true,
+  });
   await prisma.user.createMany({
     data: users.map((user) => ({
       id: user.id,

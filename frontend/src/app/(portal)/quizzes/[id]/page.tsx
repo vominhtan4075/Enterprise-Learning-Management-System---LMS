@@ -105,6 +105,13 @@ function QuizExamInner() {
           if (isEmployee) {
             const session = await quizzesService.startAttempt(params.id);
             if (!active) return;
+            data = {
+              ...data,
+              activeSession: session,
+              questions: session.questions,
+              title: session.title,
+              passingScore: session.passingScore,
+            };
 
             const storageKey = `lms:quiz-draft:${user.id}:${data.id}:${session.startedAt}`;
             draftStorageKeyRef.current = storageKey;
@@ -250,7 +257,12 @@ function QuizExamInner() {
           : '/courses';
 
       try {
-        const res = await quizzesService.submit(quiz.id, formattedAnswers);
+        if (!quiz.activeSession?.attemptId) {
+          showError('Phiên làm bài không hợp lệ', 'Vui lòng tải lại trang.');
+          setSubmitting(false);
+          return;
+        }
+        const res = await quizzesService.submit(quiz.id, quiz.activeSession.attemptId, formattedAnswers);
         hasSubmittedRef.current = true;
         deadlineMsRef.current = null;
         setSecondsLeft(null);
@@ -281,7 +293,7 @@ function QuizExamInner() {
           'Nộp bài thất bại',
           err instanceof ApiError ? err.message : undefined,
         );
-        if (err instanceof ApiError && err.status === 422) {
+        if (err instanceof ApiError && (err.status === 422 || err.status === 409)) {
           hasSubmittedRef.current = true;
           deadlineMsRef.current = null;
           setSecondsLeft(null);

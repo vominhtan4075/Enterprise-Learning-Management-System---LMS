@@ -244,7 +244,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent)] hover:underline cursor-pointer"
               >
                 <CheckCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
-                Đọc tất cả
+                {isEmployee ? 'Đọc tất cả' : 'Đánh dấu tất cả đã đọc'}
               </button>
             )}
           </div>
@@ -287,7 +287,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               onClick={() => setNotifOpen(false)}
               className="text-xs font-medium text-[var(--accent)] hover:underline"
             >
-              Xem toàn bộ trung tâm thông báo →
+              {isEmployee ? 'Xem toàn bộ trung tâm thông báo →' : 'Xem tất cả thông báo'}
             </Link>
           </div>
         </div>
@@ -469,8 +469,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     (href !== '/dashboard' && pathname.startsWith(`${href}/`));
 
   const sections = [
-    { key: 'main', label: 'Không gian chính' },
-    { key: 'management', label: 'Quản trị & Báo cáo' },
+    { key: 'main', label: 'Đào tạo' },
+    { key: 'monitoring', label: 'Theo dõi và báo cáo' },
+    { key: 'management', label: 'Quản trị hệ thống' },
   ];
   const accountItems = navItems.filter((item) => item.section === 'account');
 
