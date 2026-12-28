@@ -8,6 +8,12 @@ import type {
   PaginatedResponse,
 } from '@/types/api.types';
 
+type DeadlineChange = {
+  id: string;
+  previousDeadline: string;
+  deadline: string;
+};
+
 export const enrollmentsService = {
   getAll(params?: {
     from?: string;
@@ -35,16 +41,15 @@ export const enrollmentsService = {
     return apiPost<BatchAssignResponse>('/assignments/path', payload);
   },
 
-  extendProgram(
-    type: 'COURSE' | 'PATH',
-    targetId: string,
-    changes: { id: string; previousDeadline: string; deadline: string }[],
+  extendBatch(
+    payload:
+      | { type: 'COURSE' | 'PATH'; targetId: string; changes: DeadlineChange[] }
+      | {
+          type: 'MIXED';
+          changes: (DeadlineChange & { type: 'COURSE' | 'PATH' })[];
+        },
   ) {
-    return apiPost<{ updatedCount: number }>('/enrollments/extend', {
-      type,
-      targetId,
-      changes,
-    });
+    return apiPost<{ updatedCount: number }>('/enrollments/extend', payload);
   },
 
   updateDeadline(

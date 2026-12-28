@@ -19,15 +19,36 @@ export interface NavItemConfig {
     | 'notifications'
     | 'profile';
   roles: RoleCode[];
-  section: 'main' | 'management' | 'account';
+  section: 'main' | 'monitoring' | 'management' | 'account';
 }
+
+export const STAFF_TITLES = {
+  dashboard: 'Tổng quan đào tạo',
+  courses: 'Quản lý khóa học',
+  paths: 'Quản lý lộ trình',
+  enrollments: 'Quản lý ghi danh',
+  competency: 'Ma trận năng lực',
+  reports: 'Báo cáo đào tạo',
+  hrm: 'Đồng bộ nhân sự',
+  users: 'Quản lý người dùng',
+  auditLogs: 'Nhật ký quản trị',
+  notifications: 'Thông báo',
+  profile: 'Hồ sơ cá nhân',
+} as const;
 
 export const NAV_ITEMS: NavItemConfig[] = [
   {
     label: 'Trang chủ',
     href: '/dashboard',
     icon: 'dashboard',
-    roles: ['EMPLOYEE', 'TRAINER', 'HR', 'ADMIN'],
+    roles: ['EMPLOYEE'],
+    section: 'main',
+  },
+  {
+    label: STAFF_TITLES.dashboard,
+    href: '/dashboard',
+    icon: 'dashboard',
+    roles: ['TRAINER', 'HR', 'ADMIN'],
     section: 'main',
   },
   {
@@ -38,70 +59,70 @@ export const NAV_ITEMS: NavItemConfig[] = [
     section: 'main',
   },
   {
-    label: 'Khóa học & Học liệu',
+    label: STAFF_TITLES.courses,
     href: '/courses',
     icon: 'courses',
     roles: ['TRAINER', 'HR', 'ADMIN'],
     section: 'main',
   },
   {
-    label: 'Lộ trình 5 cấp bậc',
+    label: STAFF_TITLES.paths,
     href: '/learning-paths',
     icon: 'paths',
     roles: ['TRAINER', 'HR', 'ADMIN'],
     section: 'main',
   },
   {
-    label: 'Giao bài & Ghi danh',
+    label: STAFF_TITLES.enrollments,
     href: '/enrollments',
     icon: 'enrollments',
     roles: ['HR', 'ADMIN', 'TRAINER'],
-    section: 'management',
+    section: 'main',
   },
   {
-    label: 'Ma trận năng lực',
+    label: STAFF_TITLES.competency,
     href: '/competency',
     icon: 'competency',
     roles: ['HR', 'ADMIN', 'TRAINER'],
-    section: 'management',
+    section: 'monitoring',
   },
   {
-    label: 'Báo cáo đào tạo',
+    label: STAFF_TITLES.reports,
     href: '/reports',
     icon: 'reports',
     roles: ['HR', 'ADMIN', 'TRAINER'],
-    section: 'management',
+    section: 'monitoring',
   },
   {
-    label: 'Đồng bộ nhân sự HRM',
+    label: STAFF_TITLES.hrm,
     href: '/hrm',
     icon: 'hrm',
     roles: ['HR', 'ADMIN'],
     section: 'management',
   },
   {
-    label: 'Quản trị người dùng',
+    label: STAFF_TITLES.users,
     href: '/users',
     icon: 'users',
     roles: ['ADMIN'],
     section: 'management',
   },
   {
-    label: 'Nhật ký quản trị',
+    label: STAFF_TITLES.auditLogs,
     href: '/audit-logs',
     icon: 'audit-logs',
     roles: ['ADMIN'],
     section: 'management',
   },
   {
-    label: 'Thông báo',
+    label: STAFF_TITLES.notifications,
     href: '/notifications',
     icon: 'notifications',
     roles: ['EMPLOYEE', 'TRAINER', 'HR', 'ADMIN'],
     section: 'account',
   },
   {
-    label: 'Hồ sơ cá nhân',
+    label: STAFF_TITLES.profile,
     href: '/profile',
     icon: 'profile',
     roles: ['EMPLOYEE', 'TRAINER', 'HR', 'ADMIN'],

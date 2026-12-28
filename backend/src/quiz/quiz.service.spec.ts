@@ -7,6 +7,7 @@ import { PositionLevel, QuizType, RoleCode } from '../generated/prisma/enums.js'
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
 
 interface MockPrisma {
+  userAuditLog: { create: ReturnType<typeof jest.fn> };
   module: { findFirst: jest.Mock<(...args: any[]) => Promise<any>> };
   quiz: {
     findUnique: jest.Mock<(...args: any[]) => Promise<any>>;
@@ -62,6 +63,7 @@ describe('QuizService', () => {
   beforeEach(async () => {
     let session: any = null;
     const prismaMock: MockPrisma = {
+      userAuditLog: { create: jest.fn() },
       quizSession: {
         findUnique: jest.fn<(...args: any[]) => Promise<any>>(async () => session),
         count: jest.fn<(...args: any[]) => Promise<any>>().mockResolvedValue(0),
@@ -593,6 +595,10 @@ describe('QuizService', () => {
     );
 
     expect(importRes.importedCount).toBe(2);
+    expect(prisma.userAuditLog.create).toHaveBeenCalledTimes(1);
+    expect(prisma.userAuditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ action: 'QUESTIONS_IMPORT', newValue: 'Thay thế · 2 câu hỏi' }),
+    });
     expect(importRes.mode).toBe('replace');
     expect(prisma.question.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -755,6 +761,56 @@ describe('QuizService', () => {
       errorCode: 'UNPROCESSABLE_ENTITY',
       status: 422,
     });
+  });
+
+  it('ghi cấu hình và xuất bản cùng lúc, bỏ qua các giá trị không đổi', async () => {
+    const quiz = {
+      id: 'quiz', title: 'Kiểm tra', isPublished: false, passingScore: 70, maxAttempts: 3,
+      quizType: QuizType.MODULE, timeLimitMin: 15,
+      module: { course: { id: 'c', code: 'JAVA', createdById: trainerActor.id } },
+    };
+    prisma.quiz.findUnique.mockResolvedValue(quiz);
+    prisma.question.count.mockResolvedValue(2);
+    prisma.quiz.update.mockResolvedValueOnce(quiz);
+    await service.updateQuiz(quiz.id, { passingScore: 70 }, trainerActor);
+    expect(prisma.userAuditLog.create).not.toHaveBeenCalled();
+    const changes = { isPublished: true, passingScore: 80, maxAttempts: 2 };
+    prisma.quiz.update.mockResolvedValueOnce({ ...quiz, ...changes });
+    await service.updateQuiz(quiz.id, changes, trainerActor);
+    expect(prisma.userAuditLog.create).toHaveBeenCalledTimes(2);
+    expect(prisma.userAuditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ action: 'QUIZ_PUBLISH', targetName: 'JAVA · Kiểm tra' }),
+    });
+    expect(prisma.userAuditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        action: 'QUIZ_SETTINGS_CHANGE', changedFields: ['passingScore', 'maxAttempts'],
+        previousValue: '70% · 3 lượt', newValue: '80% · 2 lượt',
+      }),
+    });
+  });
+
+  it.each([false, true])('ẩn nội dung, đáp án và chỉ ghi khi đã xuất bản (%s)', async isPublished => {
+    const question = {
+      id: 'q-1', questionText: 'Nội dung riêng', correctAnswer: 'A',
+      options: [{ key: 'A', text: 'Phương án A' }, { key: 'B', text: 'Phương án B' }],
+      quiz: {
+        id: 'quiz', title: 'Kiểm tra', isPublished,
+        module: { course: { id: 'c', code: 'JAVA', createdById: trainerActor.id } },
+      },
+    };
+    prisma.question.findFirst.mockResolvedValue(question);
+    prisma.question.update.mockResolvedValue({ ...question, correctAnswer: 'B' });
+    await service.updateQuestion('q-1', { correctAnswer: 'B' }, trainerActor);
+    expect(prisma.userAuditLog.create).toHaveBeenCalledTimes(isPublished ? 1 : 0);
+    if (isPublished) {
+      expect(prisma.userAuditLog.create).toHaveBeenCalledWith({
+        data: {
+          actorId: trainerActor.id, actorName: trainerActor.fullName, actorEmail: trainerActor.email,
+          targetId: 'quiz', targetName: 'JAVA · Kiểm tra', action: 'QUESTION_UPDATE',
+          changedFields: ['correctAnswer'], newValue: 'q-1',
+        },
+      });
+    }
   });
 
   it('ST-01 & CF-03: Sinh Question ID tuần tự chống nhảy câu khi sửa, đồng thời getRetakeSuggestions hiển thị động passingScore và ghi nhận trạng thái đã Đạt ở lượt trước', async () => {

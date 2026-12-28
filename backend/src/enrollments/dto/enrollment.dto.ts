@@ -5,6 +5,7 @@ import {
   IsISO8601,
   ArrayNotEmpty,
   ArrayUnique,
+  ValidateIf,
   ValidateNested,
   IsBoolean,
   IsEnum,
@@ -232,15 +233,21 @@ class DeadlineChangeDto extends UpdateEnrollmentDto {
   @IsString()
   @IsNotEmpty()
   id: string;
+
+  @ApiPropertyOptional({ enum: ['COURSE', 'PATH'], description: 'Bắt buộc khi gia hạn nhiều chương trình' })
+  @IsOptional()
+  @IsIn(['COURSE', 'PATH'])
+  type?: 'COURSE' | 'PATH';
 }
 
 export class ExtendProgramDto {
-  @IsIn(['COURSE', 'PATH'])
-  type: 'COURSE' | 'PATH';
+  @IsIn(['COURSE', 'PATH', 'MIXED'])
+  type: 'COURSE' | 'PATH' | 'MIXED';
 
+  @ValidateIf((dto: ExtendProgramDto) => dto.type !== 'MIXED')
   @IsString()
   @IsNotEmpty()
-  targetId: string;
+  targetId?: string;
 
   @IsArray()
   @ArrayNotEmpty()

@@ -11,6 +11,8 @@ import type { AuthenticatedUser } from '../common/decorators/current-user.decora
 describe('CoursesService (WP5 – 5.1 Course)', () => {
   let service: CoursesService;
   let prismaMock: {
+    userAuditLog: { create: ReturnType<typeof jest.fn> };
+    $transaction: (write: (tx: unknown) => unknown) => unknown;
     course: {
       findUnique: ReturnType<typeof jest.fn>;
       findFirst: ReturnType<typeof jest.fn>;
@@ -76,6 +78,8 @@ describe('CoursesService (WP5 – 5.1 Course)', () => {
 
   beforeEach(() => {
     prismaMock = {
+      userAuditLog: { create: jest.fn() },
+      $transaction: (write) => write(prismaMock),
       course: {
         findUnique: jest.fn(),
         findFirst: jest.fn(),
@@ -160,11 +164,25 @@ describe('CoursesService (WP5 – 5.1 Course)', () => {
         trainerA,
       );
 
+      expect(prismaMock.userAuditLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          actorId: trainerA.id, action: 'COURSE_CREATE', targetName: 'JAVA_01 · Java Core',
+        }),
+      });
       expect(res.code).toBe('JAVA_01');
       expect(res.isPublished).toBe(false);
       expect(res.createdById).toBe(trainerA.id);
       expect(redisMock.delByPattern).toHaveBeenCalledWith('lms:courses:list:*');
     });
+  });
+
+  it('không báo thành công hoặc xóa cache khi ghi log thất bại', async () => {
+    prismaMock.course.create.mockResolvedValue({ id: 'new', title: 'Java' } as never);
+    prismaMock.userAuditLog.create.mockRejectedValue(new Error('audit failed') as never);
+    await expect(service.create(
+      { code: 'JAVA_01', title: 'Java', skillName: 'Java Backend' }, trainerA,
+    )).rejects.toThrow('audit failed');
+    expect(redisMock.delByPattern).not.toHaveBeenCalled();
   });
 
   describe('Ownership & update()', () => {

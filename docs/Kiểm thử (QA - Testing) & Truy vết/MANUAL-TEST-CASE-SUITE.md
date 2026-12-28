@@ -5,7 +5,7 @@
 Bộ test này gồm **44 kịch bản chức năng MVP v1.0** (`MT-001`–`MT-044`) dùng để test thủ công giao diện và API của Corporate LMS theo 4 vai trò:
 EMPLOYEE, TRAINER, HR và ADMIN.
 
-> **Trạng thái cập nhật (`26/12/2026` @ `e6a5897`, PR #100):** Toàn bộ 44/44 kịch bản trong bộ này đã được thực thi và chốt **44/44 PASS** tại [full-44-manual-test-results.md](./full-44-manual-test-results.md) (giữ cố định mã `MT-001`–`MT-044` để khớp biểu mẫu Mục 11 Google Docs). Các hạng mục mở rộng bổ sung sau PR #68 (phiên refresh 8 giờ `auth_sessions`, Route 20 `/audit-logs`, AI Tutor RAG, upload tệp `.md`, lọc báo cáo năm/quý & khóa đã xóa, xuất Excel 5 bộ lọc) được theo dõi trong [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md) (`UI-R20`, `UI-R16`, `UI-R17`) và bộ kiểm thử tự động Playwright (`auth-session.spec.ts`, `session.spec.ts`, `audit-logs.spec.ts`, `ai-tutor.spec.ts`, `ui-ux-smoke.spec.ts`).
+> **Trạng thái cập nhật (`28/12/2026` @ `0fade77`, sau PR #101–#106):** Toàn bộ 44/44 kịch bản trong bộ này đã được thực thi và chốt **44/44 PASS** tại [full-44-manual-test-results.md](./full-44-manual-test-results.md) (giữ cố định mã `MT-001`–`MT-044` để khớp biểu mẫu Mục 11 Google Docs). Các nhãn menu/nút trong bước kiểm thử dưới đây đã được đồng bộ theo bản chuẩn hóa giao diện PR #106. Bộ kiểm thử tự động hiện đạt **258/258 Jest unit tests** (17 suites), **19 API E2E** và **26 Playwright UI Smoke E2E** (tích hợp chạy tự động trên CI cùng Frontend ESLint nghiêm ngặt từ PR #105), bao phủ thêm các tính năng mới ở PR #101–#106 (quản lý & chuyển nhân sự phòng ban trên `/users`, gia hạn hàng loạt đa khóa trên `/enrollments`, phiên bản đề thi & chặn xóa đề đã có lượt thi, 35 hành động nhật ký quản trị trên `/audit-logs`, bảo vệ tài khoản đã khóa khi đồng bộ HRM và 5 biểu đồ điều hành trên `/dashboard`) cùng checklist mở rộng tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md).
 
 Tài liệu bám theo:
 
@@ -119,7 +119,7 @@ browser log hoặc console và dữ liệu test.
 - **Vai trò:** Tất cả vai trò
 - **Các bước:**
   1. Đăng nhập.
-  2. Mở **Hồ sơ**.
+  2. Mở **Hồ sơ cá nhân** (`/profile`).
   3. Cập nhật tên hiển thị hợp lệ.
   4. Lưu.
   5. Reload trang.
@@ -155,7 +155,7 @@ browser log hoặc console và dữ liệu test.
 
 - **Ưu tiên:** P0
 - **Vai trò:** ADMIN
-- **Tiền điều kiện:** Mở mục quản trị người dùng.
+- **Tiền điều kiện:** Mở mục **Quản lý người dùng** (`/users`).
 - **Các bước:**
   1. Tạo user mới với email và mã nhân viên duy nhất.
   2. Tạo lại với email trùng.
@@ -180,9 +180,9 @@ browser log hoặc console và dữ liệu test.
 ### MT-010 — Tìm kiếm, lọc và phân trang người dùng
 
 - **Ưu tiên:** P1
-- **Vai trò:** ADMIN (UI `/users` & API); HR, TRAINER (API `GET /api/v1/users` & modal Giao bài)
+- **Vai trò:** ADMIN (UI `/users` & API); HR, TRAINER (API `GET /api/v1/users` & modal giao bài trong **Quản lý ghi danh**)
 - **Các bước:**
-  1. ADMIN mở trang quản trị người dùng `/users`; HR và TRAINER mở modal Giao bài hoặc gọi API `GET /api/v1/users` (xác nhận HR/TRAINER bị chặn khi truy cập trực tiếp trang quản trị `/users`).
+  1. ADMIN mở **Quản lý người dùng** (`/users`); HR và TRAINER mở modal giao bài trong **Quản lý ghi danh** (`/enrollments`) hoặc gọi API `GET /api/v1/users` (xác nhận HR/TRAINER bị chặn khi truy cập trực tiếp `/users`).
   2. Tìm theo email/tên.
   3. Lọc vai trò/cấp bậc/trạng thái nếu giao diện/API có hỗ trợ.
   4. Chuyển trang và kiểm tra phân trang `page`/`limit` (trên UI `/users` và qua API).
@@ -195,10 +195,10 @@ browser log hoặc console và dữ liệu test.
 - **Ưu tiên:** P0
 - **Vai trò:** TRAINER
 - **Các bước:**
-  1. Mở **Khóa học**.
+  1. Mở **Quản lý khóa học** (`/courses`).
   2. Chọn **Tạo khóa học**.
   3. Nhập mã trùng/mã rỗng rồi kiểm tra validation.
-  4. Nhập mã, tiêu đề, kỹ năng, mô tả, thời lượng.
+  4. Nhập mã, tiêu đề, nhóm kỹ năng, mô tả, thời lượng.
   5. Lưu khóa học.
 - **Kết quả mong đợi:** Dữ liệu bắt buộc được kiểm tra; khóa hợp lệ tạo thành bản
   nháp, hiển thị trong danh sách và chuyển sang builder.
@@ -220,7 +220,7 @@ browser log hoặc console và dữ liệu test.
 - **Ưu tiên:** P1
 - **Vai trò:** TRAINER/ADMIN
 - **Các bước:**
-  1. Mở builder của khóa học.
+  1. Mở **Biên soạn khóa học** (`/courses/[id]/builder`).
   2. Thêm module.
   3. Thêm lesson VIDEO, MARKDOWN và PDF.
   4. Sửa tên/thứ tự lesson.
@@ -257,8 +257,8 @@ browser log hoặc console và dữ liệu test.
 - **Ưu tiên:** P0
 - **Vai trò:** HR/ADMIN
 - **Các bước:**
-  1. Mở **Learning Paths**.
-  2. Tạo lộ trình và nhập tên/vị trí cấp bậc.
+  1. Mở **Quản lý lộ trình** (`/learning-paths`).
+  2. Chọn **Tạo lộ trình** và nhập tên/vị trí cấp bậc.
   3. Thêm ít nhất hai course theo thứ tự.
   4. Chọn Validate.
   5. Thêm course chưa Published hoặc thiếu quiz cuối để test lỗi.
@@ -270,7 +270,7 @@ browser log hoặc console và dữ liệu test.
 - **Ưu tiên:** P0
 - **Vai trò:** TRAINER, HR, ADMIN
 - **Các bước:**
-  1. TRAINER mở trang Learning Path.
+  1. TRAINER mở **Quản lý lộ trình** (`/learning-paths`).
   2. TRAINER thử tạo/sửa/xóa lộ trình.
   3. HR và Admin thử tạo/sửa lộ trình.
 - **Kết quả mong đợi:** TRAINER chỉ kiểm định được; HR/Admin quản lý được; role
@@ -283,7 +283,7 @@ browser log hoặc console và dữ liệu test.
 - **Ưu tiên:** P0
 - **Vai trò:** HR/ADMIN/TRAINER có quyền
 - **Các bước:**
-  1. Mở giao khóa học.
+  1. Mở **Quản lý ghi danh** (`/enrollments`) và chọn giao khóa học.
   2. Chọn khóa học và một Employee.
   3. Nhập deadline trong tương lai.
   4. Xác nhận giao bài.
@@ -368,8 +368,8 @@ browser log hoặc console và dữ liệu test.
 - **Ưu tiên:** P1
 - **Vai trò:** HR/ADMIN/TRAINER theo scope
 - **Các bước:**
-  1. Chọn enrollment đang IN_PROGRESS.
-  2. Gia hạn deadline sang ngày hợp lệ.
+  1. Mở **Quản lý ghi danh** (`/enrollments`) và chọn enrollment đang IN_PROGRESS.
+  2. Chọn **Gia hạn** để cập nhật deadline sang ngày hợp lệ.
   3. Hủy enrollment bằng HR/Admin.
   4. Kiểm tra lịch sử progress và quiz attempts.
 - **Kết quả mong đợi:** Deadline mới được lưu và nhắc hạn cũ reset; Trainer chỉ sửa
@@ -382,7 +382,7 @@ browser log hoặc console và dữ liệu test.
 - **Ưu tiên:** P0
 - **Vai trò:** TRAINER/ADMIN
 - **Các bước:**
-  1. Mở course builder.
+  1. Mở **Biên soạn khóa học** (`/courses/[id]/builder`).
   2. Tạo quiz gắn với module.
   3. Nhập passing score, time limit và số lượt.
   4. Thêm câu hỏi MCQ (2–6 phương án `A–F`), đáp án đúng và giải thích *(nhãn kỹ năng đánh giá kế thừa tự động từ `Course.skillName`)*.
@@ -451,10 +451,10 @@ browser log hoặc console và dữ liệu test.
 - **Ưu tiên:** P1
 - **Vai trò:** Tất cả vai trò
 - **Các bước:**
-  1. Mở trang thông báo.
+  1. Mở **Thông báo** (`/notifications`).
   2. Kiểm tra unread count.
   3. Đánh dấu một thông báo đã đọc.
-  4. Đánh dấu tất cả đã đọc.
+  4. Chọn **Đánh dấu tất cả đã đọc**.
   5. Reload.
 - **Kết quả mong đợi:** Chỉ thông báo của tài khoản được xem/sửa; unread count và
   trạng thái đã đọc cập nhật sau reload.
@@ -465,7 +465,7 @@ browser log hoặc console và dữ liệu test.
 - **Vai trò:** Scheduler/HR/ADMIN
 - **Các bước:**
   1. Chuẩn bị enrollment tại D-3, D-1, D-0 và quá hạn.
-  2. Chạy quét nhắc hạn thủ công.
+  2. Chạy nhắc hạn thủ công (nút **Gửi nhắc hạn** trên **Thông báo** hoặc API `POST /api/v1/notifications/reminders/run`).
   3. Chạy lại hai lần.
   4. Gia hạn deadline và chạy lại.
 - **Kết quả mong đợi:** Tạo đúng loại nhắc theo timezone cấu hình; enrollment quá
@@ -477,7 +477,7 @@ browser log hoặc console và dữ liệu test.
 - **Vai trò:** EMPLOYEE, TRAINER, HR, ADMIN
 - **Các bước:**
   1. Đăng nhập từng vai trò.
-  2. Mở Dashboard.
+  2. Mở Dashboard (**Trang chủ** đối với Employee; **Tổng quan đào tạo** đối với Staff).
   3. Đối chiếu số liệu với dữ liệu progress/report.
 - **Kết quả mong đợi:** Employee xem dữ liệu cá nhân; Trainer xem đúng phạm vi;
   HR/Admin xem số liệu toàn hệ thống; không hiển thị dữ liệu vai trò trái scope.
@@ -487,7 +487,7 @@ browser log hoặc console và dữ liệu test.
 - **Ưu tiên:** P1
 - **Vai trò:** TRAINER/HR/ADMIN
 - **Các bước:**
-  1. Mở completion và quiz scores report.
+  1. Mở **Báo cáo đào tạo** (`/reports`, gồm báo cáo tiến độ hoàn thành và tab **Kết quả kiểm tra**).
   2. Lọc theo phòng ban/cấp bậc/course/path nếu có.
   3. Mở Employee account và thử truy cập API/report quản trị.
 - **Kết quả mong đợi:** Báo cáo và bộ lọc trả dữ liệu đúng; Employee bị 403 khi truy
@@ -498,7 +498,7 @@ browser log hoặc console và dữ liệu test.
 - **Ưu tiên:** P0
 - **Vai trò:** EMPLOYEE/TRAINER/HR/ADMIN
 - **Các bước:**
-  1. Mở Competency Matrix.
+  1. Mở **Ma trận năng lực** (`/competency`).
   2. Lọc từng cấp bậc Intern, Fresher, Junior, Senior, Lead.
   3. Kiểm tra ngưỡng 60/70/75/85/90.
   4. Kiểm tra PASSED/GAP/NOT_ASSESSED và NOT_ASSESSED thành UNRATED.
@@ -510,9 +510,9 @@ browser log hoặc console và dữ liệu test.
 - **Ưu tiên:** P1
 - **Vai trò:** HR/ADMIN (tính lại & export toàn hệ thống); TRAINER (export theo scope lớp); EMPLOYEE (kiểm thử âm)
 - **Các bước:**
-  1. Dùng HR/Admin gọi tính lại competency (`POST /api/v1/competency/recalculate`).
+  1. Dùng HR/Admin chọn **Tính lại điểm** trên **Ma trận năng lực** (hoặc gọi `POST /api/v1/competency/recalculate`).
   2. Kiểm tra thống kê xử lý và dữ liệu matrix sau tính lại.
-  3. Dùng HR/Admin gọi export Excel (`GET /api/v1/reports/competency-matrix/export`).
+  3. Dùng HR/Admin chọn **Xuất Excel** (hoặc gọi `GET /api/v1/reports/competency-matrix/export`).
   4. Mở file và kiểm tra header/binary `.xlsx`.
   5. Dùng TRAINER gọi `GET /api/v1/reports/competency-matrix/export` và gọi `POST /api/v1/competency/recalculate`.
   6. Dùng EMPLOYEE gọi cả hai API tính lại và export.
@@ -527,7 +527,7 @@ browser log hoặc console và dữ liệu test.
 - **Ưu tiên:** P1
 - **Vai trò:** HR/ADMIN hoặc API key hợp lệ
 - **Các bước:**
-  1. Gọi danh sách HRM theo department.
+  1. Mở **Đồng bộ nhân sự** (`/hrm`, tab **Nhân sự từ HRM**) hoặc gọi danh sách HRM theo department.
   2. Lọc status ACTIVE và RESIGNED.
   3. Gửi status không hợp lệ.
   4. Gọi thiếu API key.

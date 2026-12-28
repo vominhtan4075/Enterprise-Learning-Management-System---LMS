@@ -2,6 +2,9 @@ import { jest, describe, beforeEach, it, expect } from '@jest/globals';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { EnrollmentsService } from './enrollments.service.js';
+import { ExtendProgramDto } from './dto/enrollment.dto.js';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import {
   computeEffectiveStatus,
   normalizeAndValidateDeadline,
@@ -55,6 +58,7 @@ describe('WP7 – EnrollmentsService & Helpers', () => {
         findFirst: ReturnType<typeof jest.fn>;
       };
       courseEnrollment: {
+        updateMany: ReturnType<typeof jest.fn>;
         findMany: ReturnType<typeof jest.fn>;
         findUnique: ReturnType<typeof jest.fn>;
         createMany: ReturnType<typeof jest.fn>;
@@ -146,6 +150,7 @@ describe('WP7 – EnrollmentsService & Helpers', () => {
           } as never),
         },
         courseEnrollment: {
+          updateMany: jest.fn(),
           findMany: jest.fn().mockResolvedValue([] as never),
           findUnique: jest.fn(),
           createMany: jest.fn().mockResolvedValue({ count: 1 } as never),
@@ -399,6 +404,49 @@ describe('WP7 – EnrollmentsService & Helpers', () => {
       await expect(service.extendProgram({ ...input, type: 'PATH' }, trainerB)).rejects.toMatchObject({ status: 403 });
       expect(prismaMock.userAuditLog.createMany).not.toHaveBeenCalled();
       expect(prismaMock.notification.createMany).not.toHaveBeenCalled();
+    });
+
+    it('gia hạn nhiều chương trình trong cùng giao dịch và giữ đúng đối tượng của từng ghi danh', async () => {
+      const previousDeadline = '2026-01-01T16:59:59.999Z';
+      const deadline = '2099-01-01';
+      const input = plainToInstance(ExtendProgramDto, {
+        type: 'MIXED',
+        changes: [
+          { id: 'ec', type: 'COURSE', previousDeadline, deadline },
+          { id: 'ep', type: 'PATH', previousDeadline, deadline },
+        ],
+      });
+      expect(await validate(input, { whitelist: true, forbidNonWhitelisted: true })).toEqual([]);
+      await expect(service.extendProgram(input, trainerB)).rejects.toMatchObject({ status: 403 });
+      expect(prismaMock.$transaction).not.toHaveBeenCalled();
+      const row = {
+        user: { id: 'u', fullName: 'An', email: 'an@example.test' }, userId: 'u',
+        deadline: new Date(previousDeadline), status: EnrollmentStatus.OVERDUE,
+        updatedAt: new Date(), createdAt: new Date(), source: 'MANUAL', progressPercentage: 35,
+      };
+      prismaMock.courseEnrollment.findMany.mockResolvedValue([{
+        ...row, id: 'ec', course: { id: 'c', title: 'Java', code: 'C' },
+      }] as never);
+      await expect(service.extendProgram(input, hrUser)).rejects.toMatchObject({ status: 409 });
+      expect(prismaMock.courseEnrollment.updateMany).not.toHaveBeenCalled();
+      prismaMock.pathEnrollment.findMany.mockResolvedValue([{
+        ...row, id: 'ep', learningPath: { id: 'p', title: 'Hội nhập', code: 'P' },
+      }] as never);
+      prismaMock.courseEnrollment.updateMany.mockResolvedValue({ count: 1 } as never);
+      prismaMock.pathEnrollment.updateMany.mockResolvedValueOnce({ count: 0 } as never);
+      await expect(service.extendProgram(input, hrUser)).rejects.toMatchObject({ status: 409 });
+      expect(prismaMock.notification.createMany).not.toHaveBeenCalled();
+      expect(prismaMock.userAuditLog.createMany).not.toHaveBeenCalled();
+      prismaMock.pathEnrollment.updateMany.mockResolvedValueOnce({ count: 1 } as never);
+      await expect(service.extendProgram(input, hrUser)).resolves.toEqual({ updatedCount: 2 });
+      expect(prismaMock.notification.createMany).toHaveBeenCalledWith({ data: [
+        expect.objectContaining({ userId: 'u', refId: 'c', refType: 'course' }),
+        expect.objectContaining({ userId: 'u', refId: 'p', refType: 'path' }),
+      ] });
+      expect(prismaMock.userAuditLog.createMany).toHaveBeenCalledWith({ data: [
+        expect.objectContaining({ enrollment: expect.objectContaining({ id: 'ec', type: 'COURSE' }) }),
+        expect.objectContaining({ enrollment: expect.objectContaining({ id: 'ep', type: 'PATH' }) }),
+      ] });
     });
 
     it('gia hạn lộ trình gửi từng học viên đúng hạn cũ và mới, không gửi khi có xung đột', async () => {

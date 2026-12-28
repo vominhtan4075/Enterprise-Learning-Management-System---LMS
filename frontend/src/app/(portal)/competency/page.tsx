@@ -1,5 +1,6 @@
 'use client';
 
+import { STAFF_TITLES } from '@/lib/rbac';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Download, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
@@ -141,7 +142,7 @@ export default function CompetencyMatrixPage() {
     try {
       const res = await reportsService.recalculateCompetency();
       success(
-        'Đã đồng bộ điểm Ma trận năng lực',
+        'Đã tính lại điểm năng lực',
         `Xử lý ${res.processedUsers} nhân sự · cập nhật ${res.updatedRecords} bản ghi kỹ năng.`,
       );
       setRevision((value) => value + 1);
@@ -179,7 +180,7 @@ export default function CompetencyMatrixPage() {
   return (
     <div className="staff-directory">
       <PageHeader
-        title="Ma trận năng lực"
+        title={STAFF_TITLES.competency}
         action={
           <>
             {canRecalculate && (
@@ -192,7 +193,7 @@ export default function CompetencyMatrixPage() {
                   <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
                 }
               >
-                Đồng bộ điểm
+                Tính lại điểm
               </Button>
             )}
             <Button
@@ -201,7 +202,7 @@ export default function CompetencyMatrixPage() {
               onClick={handleExportExcel}
               leftIcon={<Download className="h-3.5 w-3.5" strokeWidth={1.75} />}
             >
-              Xuất Excel (.xlsx)
+              Xuất Excel
             </Button>
           </>
         }

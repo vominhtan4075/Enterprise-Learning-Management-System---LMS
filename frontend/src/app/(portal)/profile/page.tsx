@@ -1,5 +1,6 @@
 'use client';
 
+import { STAFF_TITLES } from '@/lib/rbac';
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Circle, KeyRound, Save } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
@@ -96,7 +97,7 @@ export default function ProfileAndSecurityPage() {
   return (
     <div className="account-profile space-y-6">
       <PageHeader
-        title="Hồ sơ cá nhân & Bảo mật"
+        title={user?.role === 'EMPLOYEE' ? 'Hồ sơ cá nhân & Bảo mật' : STAFF_TITLES.profile}
         description="Quản lý thông tin định danh tài khoản nội bộ và thiết lập mật khẩu đăng nhập an toàn."
       />
 

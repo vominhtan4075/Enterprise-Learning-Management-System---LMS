@@ -143,7 +143,7 @@ describe('UsersService (WP4)', () => {
     it('chặn xóa kể cả khi phòng chỉ còn tài khoản đã khóa', async () => {
       prismaMock.department.findUniqueOrThrow.mockResolvedValue({ name: 'QA' } as never);
       prismaMock.user.count.mockResolvedValue(1 as never);
-      await expect(service.deleteDepartment('qa')).rejects.toMatchObject({ status: 409 });
+      await expect(service.deleteDepartment('qa', mockAdminActor)).rejects.toMatchObject({ status: 409 });
       expect(prismaMock.user.count).toHaveBeenCalledWith({
         where: { department: 'QA', deletedAt: null },
       });
@@ -166,9 +166,17 @@ describe('UsersService (WP4)', () => {
     it('đổi tên cập nhật đúng phòng và làm mới cache báo cáo', async () => {
       const delByPattern = jest.fn();
       Object.assign(redisMock, { delByPattern });
-      await service.saveDepartment('QA', 'qa');
+      prismaMock.department.findUniqueOrThrow.mockResolvedValue({ id: 'qa', name: 'Quality' } as never);
+      prismaMock.department.update.mockResolvedValue({ id: 'qa', name: 'QA' } as never);
+      await service.saveDepartment('QA', mockAdminActor, 'qa');
+      expect(prismaMock.userAuditLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          action: 'DEPARTMENT_RENAME', actorId: mockAdminActor.id, targetId: 'qa',
+          previousValue: 'Quality', newValue: 'QA',
+        }),
+      });
       expect(prismaMock.department.update).toHaveBeenCalledWith({
-        where: { id: 'qa' }, data: { name: 'QA' },
+        where: { id: 'qa', name: 'Quality' }, data: { name: 'QA' },
       });
       expect(delByPattern).toHaveBeenCalledWith('lms:dash:*');
     });

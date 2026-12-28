@@ -16,6 +16,7 @@ import type { AuthenticatedUser } from '../common/decorators/current-user.decora
 describe('LessonsService (WP5 – 5.3 Lesson)', () => {
   let service: LessonsService;
   let prismaMock: {
+    userAuditLog: { create: ReturnType<typeof jest.fn> };
     module: {
       findFirst: ReturnType<typeof jest.fn>;
     };
@@ -67,6 +68,7 @@ describe('LessonsService (WP5 – 5.3 Lesson)', () => {
 
   beforeEach(() => {
     prismaMock = {
+      userAuditLog: { create: jest.fn() },
       module: {
         findFirst: jest.fn().mockResolvedValue({
           id: 'mod-1',
@@ -245,9 +247,31 @@ describe('LessonsService (WP5 – 5.3 Lesson)', () => {
     it('không mang ghi chú video sang PDF khi đổi loại hợp lệ', async () => {
       await service.update(video.id, { contentType: ContentType.PDF, contentUrl: pdfUrl }, trainerA);
       expect(prismaMock.lesson.update).toHaveBeenCalledWith({
-        where: { id: video.id },
+        where: { id: video.id, deletedAt: null },
         data: expect.objectContaining({ contentUrl: pdfUrl, contentText: null }),
       });
+    });
+
+    it('chỉ ghi tên trường thực sự đổi của học liệu đang xuất bản', async () => {
+      const published = {
+        ...video, title: 'Giới thiệu',
+        module: { ...video.module, course: { ...video.module.course, title: 'Java', isPublished: true } },
+      };
+      prismaMock.lesson.findFirst.mockResolvedValue(published as never);
+      prismaMock.lesson.update.mockResolvedValueOnce(published as never);
+      await service.update(video.id, { title: published.title }, trainerA);
+      expect(prismaMock.userAuditLog.create).not.toHaveBeenCalled();
+      prismaMock.lesson.update.mockResolvedValueOnce({
+        ...published, contentType: ContentType.PDF, contentUrl: pdfUrl, contentText: null,
+      } as never);
+      await service.update(video.id, { contentType: ContentType.PDF, contentUrl: pdfUrl }, trainerA);
+      expect(prismaMock.userAuditLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          action: 'LESSON_CONTENT_CHANGE', targetName: 'Java · Giới thiệu',
+          changedFields: ['contentType', 'contentUrl', 'contentText'],
+        }),
+      });
+      expect(JSON.stringify(prismaMock.userAuditLog.create.mock.calls)).not.toContain(pdfUrl);
     });
 
     it('thay tệp PDF cũ bằng đường dẫn PDF mới', async () => {
@@ -259,7 +283,7 @@ describe('LessonsService (WP5 – 5.3 Lesson)', () => {
       } as never);
       await service.update(video.id, { contentUrl: pdfUrl }, trainerA);
       expect(prismaMock.lesson.update).toHaveBeenCalledWith({
-        where: { id: video.id },
+        where: { id: video.id, deletedAt: null },
         data: expect.objectContaining({ contentUrl: pdfUrl, file: { disconnect: true } }),
       });
     });
@@ -294,7 +318,7 @@ describe('LessonsService (WP5 – 5.3 Lesson)', () => {
       prismaMock.lesson.update.mockResolvedValue({ id: 'l-1' } as never);
       await service.update('l-1', {}, trainerA, file);
       expect(prismaMock.lesson.update).toHaveBeenCalledWith({
-        where: { id: 'l-1' },
+        where: { id: 'l-1', deletedAt: null },
         data: expect.objectContaining({ contentText: text }),
       });
     });

@@ -1,5 +1,6 @@
 'use client';
 
+import { STAFF_TITLES } from '@/lib/rbac';
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -104,7 +105,7 @@ export default function CoursesManagementPage() {
       });
       success(
         `Đã tạo khóa học ${created.code}`,
-        'Đang mở Studio biên soạn học phần và bài giảng.',
+        'Đang mở trang biên soạn khóa học.',
       );
       setCreateOpen(false);
       router.push(`/courses/${created.id}/builder`);
@@ -195,7 +196,7 @@ export default function CoursesManagementPage() {
     {
       key: 'assigned',
       compact: 'start',
-      header: 'Lượt giao',
+      header: 'Ghi danh',
       align: 'right',
       className: 'md:w-[84px]',
       render: (r) => r._count?.courseEnrollments ?? 0,
@@ -235,7 +236,7 @@ export default function CoursesManagementPage() {
         <RowMenu label={`Thao tác với ${r.title}`}>
           <Link href={`/courses/${r.id}`}>
             <Eye className="size-4" />
-            Xem phòng học
+            Xem khóa học
           </Link>
           {canEdit(r) && (
             <>
@@ -269,11 +270,7 @@ export default function CoursesManagementPage() {
   return (
     <div className="staff-directory">
       <PageHeader
-        title={
-          user?.role === 'TRAINER'
-            ? 'Khóa học do tôi biên soạn'
-            : 'Kho khóa học & Học liệu'
-        }
+        title={STAFF_TITLES.courses}
         action={
           canCreate && (
             <Button
@@ -287,7 +284,7 @@ export default function CoursesManagementPage() {
               }}
               leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
             >
-              Tạo khóa học mới
+              Tạo khóa học
             </Button>
           )
         }
@@ -345,14 +342,14 @@ export default function CoursesManagementPage() {
       <Modal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        title="Tạo khóa học mới"
+        title="Tạo khóa học"
         footer={
           <>
             <Button variant="secondary" onClick={() => setCreateOpen(false)}>
               Hủy
             </Button>
             <Button type="submit" form="course-create" loading={creating}>
-              Tạo & Mở Studio
+              Tạo và biên soạn
             </Button>
           </>
         }

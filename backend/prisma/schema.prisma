@@ -174,9 +174,35 @@ enum UserAuditAction {
   ENROLL
   DEADLINE_CHANGE
   UNENROLL
+  DEPARTMENT_CREATE
+  DEPARTMENT_RENAME
+  DEPARTMENT_DELETE
+  COURSE_CREATE
+  COURSE_SKILL_CHANGE
+  COURSE_PUBLISH
+  COURSE_UNPUBLISH
+  COURSE_DELETE
+  MODULE_DELETE
+  LESSON_DELETE
+  LESSON_CONTENT_CHANGE
+  QUIZ_CREATE
+  QUIZ_DELETE
+  QUIZ_PUBLISH
+  QUIZ_UNPUBLISH
+  QUIZ_SETTINGS_CHANGE
+  QUESTION_CREATE
+  QUESTION_UPDATE
+  QUESTION_DELETE
+  QUESTIONS_IMPORT
+  PATH_CREATE
+  PATH_UPDATE
+  PATH_ARCHIVE
+  PATH_COURSE_ADD
+  PATH_COURSE_REMOVE
+  PATH_REORDER
 }
 
-/// Snapshots remain readable after an account is renamed or soft-deleted.
+/// Targets without an email are management resources. Snapshots survive renames and deletion.
 model UserAuditLog {
   id            String          @id @default(uuid())
   createdAt     DateTime        @default(now()) @map("created_at")
@@ -186,7 +212,7 @@ model UserAuditLog {
   actorEmail    String          @map("actor_email")
   targetId      String          @map("target_id")
   targetName    String          @map("target_name")
-  targetEmail   String          @map("target_email")
+  targetEmail   String?         @map("target_email")
   employeeCode  String?         @map("employee_code")
   previousValue String?         @map("previous_value")
   newValue      String?         @map("new_value")

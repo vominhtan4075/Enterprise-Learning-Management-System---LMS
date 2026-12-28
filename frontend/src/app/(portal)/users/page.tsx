@@ -1,5 +1,6 @@
 'use client';
 
+import { STAFF_TITLES } from '@/lib/rbac';
 import React, { useEffect, useReducer, useRef, useState } from 'react';
 import {
   ArrowRightLeft,
@@ -711,7 +712,7 @@ export default function UsersAdminPage() {
     setDeleting(true);
     try {
       await usersService.remove(deletingUser.id);
-      success(`Đã xóa mềm tài khoản ${deletingUser.fullName}.`);
+      success(`Đã xóa tài khoản ${deletingUser.fullName}.`);
       setDeletingUser(null);
       refresh();
     } catch (err) {
@@ -909,7 +910,7 @@ export default function UsersAdminPage() {
   return (
     <div className={styles.directory + ' staff-directory'}>
       <PageHeader
-        title="Quản trị người dùng"
+        title={STAFF_TITLES.users}
         secondaryAction={
           <Button
             variant="secondary"
@@ -918,18 +919,16 @@ export default function UsersAdminPage() {
               catalog.reload();
               setManageDepartments(true);
             }}
-            aria-label="Quản lý phòng ban"
           >
-            Phòng ban
+            Quản lý phòng ban
           </Button>
         }
         action={
           <Button
             onClick={openCreateModal}
-            aria-label="Tạo người dùng mới"
             leftIcon={<UserPlus className="size-4" />}
           >
-            Tạo người dùng
+            Tạo tài khoản
           </Button>
         }
       />
@@ -1125,7 +1124,7 @@ export default function UsersAdminPage() {
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title={
-          editingUser ? 'Cập nhật hồ sơ người dùng' : 'Tạo tài khoản nội bộ mới'
+          editingUser ? 'Cập nhật hồ sơ người dùng' : 'Tạo tài khoản'
         }
         subtitle={
           editingUser
@@ -1138,7 +1137,7 @@ export default function UsersAdminPage() {
               Hủy
             </Button>
             <Button type="submit" form="user-editor" loading={saving}>
-              {editingUser ? 'Lưu cập nhật' : 'Tạo tài khoản'}
+              {editingUser ? 'Lưu thay đổi' : 'Tạo tài khoản'}
             </Button>
           </>
         }
@@ -1298,7 +1297,7 @@ export default function UsersAdminPage() {
         onClose={() => setDeletingUser(null)}
         onConfirm={handleDeleteUser}
         loading={deleting}
-        title={`Xóa mềm tài khoản ${deletingUser?.fullName}?`}
+        title={`Xóa tài khoản ${deletingUser?.fullName}?`}
         description="Phiên đăng nhập của người dùng này sẽ bị thu hồi ngay lập tức, nhưng dữ liệu báo cáo lịch sử vẫn được giữ nguyên."
         confirmLabel="Xóa tài khoản"
       />
