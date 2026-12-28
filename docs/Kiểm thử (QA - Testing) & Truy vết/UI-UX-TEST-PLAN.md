@@ -1,9 +1,9 @@
 # KẾ HOẠCH KIỂM TRA UI/UX & CHECKLIST THEO ROUTE — CORPORATE LMS
 
 > **Dự án:** Corporate LMS — NovaTech Solutions  
-> **Ngày lập:** 17/12/2026 · **Cập nhật:** 26/12/2026 (đồng bộ nhánh `develop` @ `e6a5897`, PR #90–#100 & chốt kiểm thử Tuần 9)  
-> **Baseline đối chiếu:** nhánh `develop` @ `e6a5897` (sau PR #84–#100: `/audit-logs`, phiên 8h/refresh token, ConfirmDialog HRM & lộ trình, xuất Excel 5 bộ lọc, upload `.md`, sửa 5 lỗi UI ở PR #94, lọc báo cáo năm/quý & khóa đã xóa ở PR #97, 19/19 UI Smoke PASS ở PR #100)  
-> **Phạm vi:** **20 routes** Next.js App Router (`frontend/src/app`, gồm Route 20 `/audit-logs` từ PR #87) + Layout dùng chung (`AppShell`, `PortalLayout`, `Overlays`, `DataTable`, `ActionMenu`, `Toast`, `AiTutorButton`, `AiTutorDrawer`)
+> **Ngày lập:** 17/12/2026 · **Cập nhật:** 28/12/2026 (đồng bộ nhánh `develop` @ `0fade77`, sau PR #101–#106)  
+> **Baseline đối chiếu:** nhánh `develop` @ `0fade77` (sau PR #101–#106: 5 biểu đồ điều hành trên `/dashboard`, quản lý phòng ban & chuyển nhân sự trên `/users`, gia hạn hàng loạt đa khóa trên `/enrollments`, lịch sử phiên bản đề & chặn xóa đề đã có lượt thi trên `/courses/[id]/builder`, 35 hành động quản trị trên `/audit-logs`, cổng CI strict Frontend ESLint + 26 Playwright UI Smoke qua PR #105, chuẩn hóa Sidebar 3 nhóm & nhãn giao diện tiếng Việt qua PR #106; đối chiếu tự động hóa: `258/258` Jest unit tests, `19` API E2E, `26` UI Smoke E2E)  
+> **Phạm vi:** **20 routes** Next.js App Router (`frontend/src/app`, gồm Route 20 `/audit-logs`) + Layout dùng chung (`AppShell`, `PortalLayout`, `Overlays`, `DataTable`, `ActionMenu`, `Toast`, `AiTutorButton`, `AiTutorDrawer`)
 
 **Tài liệu liên quan:**
 - [TestCase_plan.md](./TestCase_plan.md) — Kế hoạch xây dựng test case tổng thể, phân công 4 thành viên và quy tắc UAT chéo.
@@ -39,7 +39,7 @@ Chuẩn hóa bộ kiểm tra **UI (Giao diện)** và **UX (Trải nghiệm ngư
 | :--- | :--- | :--- | :--- |
 | **ADMIN** | `staff` (`#1b6ca8` xanh dương) | `admin@novatech.com` | Toàn quyền + `/users`, `/audit-logs`, `/hrm`, `/courses/[id]/builder`, `/enrollments` (kể cả bản nháp). |
 | **HR** | `staff` (`#1b6ca8` xanh dương) | `hr@novatech.com` | `/learning-paths`, `/enrollments`, `/competency`, `/reports`, `/hrm`; kiểm tra ẩn nút tạo/sửa khóa học. |
-| **TRAINER** | `staff` (`#1b6ca8` xanh dương) | `trainer@novatech.com` | `/courses`, `/courses/[id]/builder`, `QuizManagerPanel`; kiểm tra ẩn nút xóa ghi danh, ẩn nút `"Đồng bộ điểm"`. |
+| **TRAINER** | `staff` (`#1b6ca8` xanh dương) | `trainer@novatech.com` | `/courses`, `/courses/[id]/builder`, `QuizManagerPanel`; kiểm tra ẩn nút xóa ghi danh, ẩn nút `"Tính lại điểm"`. |
 | **EMPLOYEE (Fresher)** | `employee` (`#176552` xanh lục) | `fresher.java@novatech.com` | Top header / Mobile Bottom Nav, Dashboard Hero Card & Hạn sắp tới, Lộ trình tuần tự khóa/mở (BR-02), Classroom + AI Tutor. |
 | **EMPLOYEE (Junior)** | `employee` (`#176552` xanh lục) | `huan.nguyen@novatech.com` | Đã có lịch sử làm Quiz → kiểm tra bảng lịch sử thi, biểu đồ `/progress`, gợi ý ôn tập. |
 | **EMPLOYEE (Intern)** | `employee` (`#176552` xanh lục) | `khanh.nguyen3@novatech.com` | Trạng thái khởi đầu lộ trình, empty/chưa thi ở một số kỹ năng. |
@@ -64,11 +64,11 @@ Chuẩn hóa bộ kiểm tra **UI (Giao diện)** và **UX (Trải nghiệm ngư
 | Tick | Mã | Ưu tiên | Hạng mục kiểm tra UI/UX | Viewport / Role | Kết quả | Bug ID / Ghi chú |
 | :---: | :--- | :---: | :--- | :--- | :---: | :--- |
 | [x] | `UI-SYS-01` | **P0** | **Phân tách Theme đúng vai trò:** `EMPLOYEE` hiển thị nền `#f7f8f5` + accent `#176552`; `ADMIN`/`HR`/`TRAINER` hiển thị nền `#f4f8fb` + accent `#1b6ca8`. Đăng xuất đổi role không bị dính màu/sidebar cũ. | `1440px` · 4 roles | `PASS` | Đợt 1 (P0) — Đạt |
-| [x] | `UI-SYS-02` | **P0** | **Employee Top Header (`AppShell`):** Trên `>= 768px` hiển thị 3 tab `Trang Chủ`, `Khóa học của tôi`, `Tiến độ học tập`. Vào trang con (`/courses/[id]`, `/learning-paths/[id]`, `/quizzes/[id]`) tab `Khóa học của tôi` vẫn highlight active. | `1440px`, `768px` · Employee | `PASS` | Đợt 1 (P0) — Đạt |
-| [x] | `UI-SYS-03` | **P0** | **Employee Mobile Bottom Navigation Bar & User Dropdown:** Trên `375px`, thanh điều hướng cố định dưới đáy màn hình (**Bottom Navigation Bar**) hiển thị đủ 3 mục kèm icon (`Trang chủ`, `Khóa học`, `Tiến độ`) với vạch active trên cùng và không che nội dung cuối trang; menu người dùng trên header (avatar chữ cái + `Hồ sơ & Bảo mật`, `Thông báo của tôi` + badge chưa đọc, `Đăng xuất`) đóng khi click ra ngoài. | `375px` · Employee | `PASS` | Đợt 1 (P0) — Đạt |
-| [x] | `UI-SYS-04` | **P1** | **Staff Sidebar Thu gọn / Mở rộng:** Bấm nút `Thu gọn thanh điều hướng` / `Mở rộng thanh điều hướng` chuyển mượt giữa `240px` và `68px`; trạng thái `lms_sidebar_collapsed` được nhớ sau khi F5; khi thu gọn hover hiện `title` và chấm vàng thông báo chưa đọc. | `1280px` · Staff | `PASS` | Đợt 1 (P0) — Đạt |
+| [x] | `UI-SYS-02` | **P0** | **Employee Top Header (`AppShell`):** Trên `>= 768px` hiển thị 3 tab `Trang chủ`, `Khóa học của tôi`, `Tiến độ học tập`. Vào trang con (`/courses/[id]`, `/learning-paths/[id]`, `/quizzes/[id]`) tab `Khóa học của tôi` vẫn highlight active. | `1440px`, `768px` · Employee | `PASS` | Đợt 1 (P0) — Đạt |
+| [x] | `UI-SYS-03` | **P0** | **Employee Mobile Bottom Navigation Bar & User Dropdown:** Trên `375px`, thanh điều hướng cố định dưới đáy màn hình (**Bottom Navigation Bar**) hiển thị đủ 3 mục kèm icon (`Trang chủ`, `Khóa học`, `Tiến độ`) với vạch active trên cùng và không che nội dung cuối trang; menu người dùng trên header (avatar chữ cái + `Thông báo` kèm badge chưa đọc, `Hồ sơ cá nhân`, `Đăng xuất`) đóng khi click ra ngoài. | `375px` · Employee | `PASS` | Đợt 1 (P0) — Đạt (đồng bộ nhãn menu theo PR #106) |
+| [x] | `UI-SYS-04` | **P1** | **Staff Sidebar Thu gọn / Mở rộng:** Bấm nút `Thu gọn thanh điều hướng` / `Mở rộng thanh điều hướng` chuyển mượt giữa `240px` và `68px`; trạng thái `lms_sidebar_collapsed` được nhớ sau khi F5; khi thu gọn hover hiện `title` và chấm vàng thông báo chưa đọc. | `1280px` · Staff | `PASS` | Đợt 1 (P0) — Đạt (+ bản vá hover sidebar Linux CI `4de609a`) |
 | [x] | `UI-SYS-05` | **P1** | **Staff Mobile Drawer Menu:** Ở `375px` và `768px`, sidebar ẩn và thay bằng nút Hamburger (`aria-label="Mở menu"`); mở drawer, bấm 1 mục điều hướng hoặc click backdrop thì drawer tự đóng. | `375px`, `768px` · Staff | `PASS` | Đợt 1 (P0) — Đạt |
-| [x] | `UI-SYS-06` | **P1** | **RBAC Navigation Menu:** `ADMIN` thấy đủ **10 mục** (thêm `Nhật ký quản trị` `/audit-logs` từ PR #87); `HR` không thấy `Quản trị người dùng` & `Nhật ký quản trị`; `TRAINER` không thấy `Quản trị người dùng`, `Nhật ký quản trị` & `Đồng bộ nhân sự HRM`; `EMPLOYEE` không thấy sidebar quản trị. | `1440px` · 4 roles | `PASS` | Đợt 1 (P0) — Đạt (+ kiểm chứng tự động qua `ui-ux-smoke.spec.ts` & `audit-logs.spec.ts`) |
+| [x] | `UI-SYS-06` | **P1** | **RBAC Navigation Menu (Sidebar 3 nhóm — PR #106):** Nhóm `Đào tạo` (`Tổng quan đào tạo`, `Quản lý khóa học`, `Quản lý lộ trình`, `Quản lý ghi danh`), nhóm `Theo dõi và báo cáo` (`Ma trận năng lực`, `Báo cáo đào tạo`), nhóm `Quản trị hệ thống` (`Đồng bộ nhân sự` — HR/ADMIN, `Quản lý người dùng` — ADMIN, `Nhật ký quản trị` — ADMIN); User menu gồm `Thông báo`, `Hồ sơ cá nhân`, `Đăng xuất`. `ADMIN` thấy đủ 9 mục trên sidebar; `HR` không thấy `Quản lý người dùng` & `Nhật ký quản trị`; `TRAINER` không thấy nhóm `Quản trị hệ thống`; `EMPLOYEE` không thấy sidebar quản trị. | `1440px` · 4 roles | `PASS` | Đợt 1 (P0) — Đạt (+ kiểm chứng tự động qua `ui-ux-smoke.spec.ts` & `audit-logs.spec.ts`, cập nhật cấu trúc 3 nhóm PR #106) |
 | [x] | `UI-SYS-07` | **P0** | **Popover Chuông Thông báo:** Chấm vàng hiện khi `unreadCount > 0`; mở popover hiển thị tối đa 6 thông báo mới nhất + `"Đọc tất cả"`; bấm 1 thông báo tự trừ unread count và điều hướng đúng (`course`/`path`/`quiz`/`notifications`); click ra ngoài tự đóng. Trên `375px` popover `w-80` không bị tràn khỏi mép trái màn hình. | `1440px`, `375px` · All | `PASS` | Đợt 1 (P0) + typecheck/lint — Đạt; 375px neo cách mép phải 8px không tràn |
 | [x] | `UI-SYS-08` | **P0** | **Màn hình Từ chối quyền truy cập (`403` UI):** Gõ trực tiếp URL ngoài quyền (VD: Employee vào `/users` hoặc `/hrm`, HR vào `/courses/[id]/builder` hoặc `/audit-logs`) → hiển thị `EmptyState` icon `ShieldAlert`, tiêu đề `"Bạn không có quyền truy cập khu vực này"`, nút `"Quay về trang Tổng quan"` hoạt động đúng. | `1440px` · 4 roles | `PASS` | Đợt 1 (P0) — Đạt |
 | [x] | `UI-SYS-09` | **P0** | **Banner mất kết nối Backend (`MT-044`):** Tắt backend/mô phỏng Offline khi đang đăng nhập → hiển thị banner màu vàng (`role="alert"`) `"Không thể kết nối Backend"` + nút `"Thử lại"`; không văng trắng trang và không xóa mất phiên làm việc. | `1440px`, `375px` · All | `PASS` | Đợt 1 (P0) — Giả lập 502 + nút "Thử lại" hoạt động đúng |
@@ -77,7 +77,7 @@ Chuẩn hóa bộ kiểm tra **UI (Giao diện)** và **UX (Trải nghiệm ngư
 | [x] | `UI-SYS-12` | **P1** | **DataTable dùng chung (`data-table.tsx`):** Khi đang tải hiện 5 dòng `Skeleton`; khi rỗng hiện `EmptyState`; khi > 1 trang hiện thanh phân trang `Trang X / Y · Tổng Z bản ghi` với nút `Trước`/`Sau` disable đúng biên; ở `375px` chỉ bảng cuộn ngang, không tạo thanh cuộn ngang cho toàn trang (`document.documentElement.scrollWidth <= innerWidth`). | `1440px`, `375px` · Staff | `PASS` | Đợt 1 (P0) · Kiểm thử 4 role: 4/4 |
 | [x] | `UI-SYS-13` | **P2** | **Accessibility & Focus bàn phím:** Nhấn `Tab` duyệt form/menu có thể thấy rõ vị trí đang focus; kiểm tra các `Input`/`Select`/`Textarea`/`Button` dùng `focus:outline-none` xem viền đổi màu có đủ nổi bật không; các nút icon có `aria-label` hoặc `title`. | `1440px` · Chrome | `PASS` | Đợt 1 (P0) |
 | [x] | `UI-SYS-14` | **P2** | **Độ tương phản & Typography tiếng Việt:** Font Inter hiển thị dấu tiếng Việt đầy đủ không lỗi glyph; số liệu/phần trăm/thời gian dùng `.tabular-nums` thẳng hàng; chữ trên nền `--accent-soft`, `--bg-subtle`, `amber-50`, `rose-50` dễ đọc. | `1440px` · Chrome/Safari | `PASS` | Đợt 1 (P0) |
-| [x] | `UI-SYS-15` | **P0** | **Browser Console & Hydration Check:** Mở DevTools Console đi qua các route P0/P1 → không có lỗi `Uncaught Error`, `Hydration failed`, hoặc `404` tài nguyên tĩnh (ảnh/font/CSS). | `1440px` · Chrome | `PASS` | Đợt 1 (P0) + Automation `npm --prefix e2e run test:ui-smoke` (0 lỗi Console/Hydration & 0px tràn ngang ở `1440×900` & `375×812`) |
+| [x] | `UI-SYS-15` | **P0** | **Browser Console & Hydration Check:** Mở DevTools Console đi qua các route P0/P1 → không có lỗi `Uncaught Error`, `Hydration failed`, hoặc `404` tài nguyên tĩnh (ảnh/font/CSS). | `1440px` · Chrome | `PASS` | Đợt 1 (P0) + Automation CI `npm run test:ui-smoke` (26 runtime tests, 0 lỗi Console/Hydration & 0px tràn ngang ở `1440×900` & `375×812`) |
 
 ---
 
@@ -124,7 +124,7 @@ Chuẩn hóa bộ kiểm tra **UI (Giao diện)** và **UX (Trải nghiệm ngư
 
 ### Nhóm B — Không gian Học viên & Lớp học (5 Routes)
 
-#### Route 04: `/dashboard` — Trang chủ Học viên & Trung tâm Điều hành Staff (`app/(portal)/dashboard/page.tsx`)
+#### Route 04: `/dashboard` — Trang chủ Học viên & Tổng quan đào tạo Staff (`app/(portal)/dashboard/page.tsx`)
 > **Role:** Tất cả (`EMPLOYEE` → `LearnerDashboardView`; `ADMIN`/`HR`/`TRAINER` → `StaffDashboardView`) · **Ưu tiên:** P0 · **Phụ trách:** Huy (Staff) & Trọng (Employee) · **UAT chéo:** Trọng / Huy
 
 | Tick | Mã | Ưu tiên | Hạng mục kiểm tra UI/UX | Viewport / Role | Kết quả | Bug ID / Ghi chú |
@@ -135,6 +135,8 @@ Chuẩn hóa bộ kiểm tra **UI (Giao diện)** và **UX (Trải nghiệm ngư
 | [x] | `UI-R04-04` | **P1** | **Employee — Loading Skeleton:** Khi tải `/dashboard` (mô phỏng mạng chậm 3G) hiển thị các khối `Skeleton` khớp khung Hero Card + Hạn sắp tới + Khóa học của tôi, không nhảy bố cục đột ngột. | `1440px` · Employee | `FAIL` | Rà soát mã nguồn (Trọng): có 2 khối skeleton 420px lưới 8/4 nhưng chưa khớp chi tiết riêng từng khu vực Hero / Hạn sắp tới / Khóa học (`learner-dashboard-view.tsx:181-190`) |
 | [x] | `UI-R04-05` | **P0** | **Staff — Launchpad & Shortcut Grid theo vai trò:** Hiển thị đúng lời chào + Badge vai trò; thẻ `"Tác vụ trọng tâm"` đúng vai trò (`TRAINER` → `"Mở Kho khóa học"`, `HR`/`ADMIN` → `"Giao bài đào tạo"`); lưới 4 thẻ lối tắt khớp đúng quyền từng role (không có thẻ dẫn vào trang 403). | `1440px`, `375px` · Admin/HR/Trainer | `PASS` | Đợt 1 (P0) — Đạt cả 3 role `ADMIN`/`HR`/`TRAINER`, 0 link 403, 0px tràn ngang |
 | [x] | `UI-R04-06` | **P1** | **Staff — Dải cảnh báo quá hạn:** Khi hệ thống có `overdueCount > 0`, dải cảnh báo `"Có {n} lượt ghi danh đang quá hạn..."` + link `"Xử lý ngay"` (`/enrollments`) hiển thị rõ ràng, không gây nhảy trang khó chịu khi dữ liệu trả về chậm. | `1440px`, `375px` · Staff | `PASS` | Đợt 1 — Banner quá hạn + link `/enrollments` hiển thị rõ, 0px tràn ngang ở `375px` |
+| [ ] | `UI-R04-07` | **P1** | **Staff — Bộ lọc Năm/Quý & 5 biểu đồ điều hành (`StaffDashboardView`, PR #101–#106):** Lọc theo Năm/Quý cập nhật đồng bộ 5 biểu đồ (`Tiến độ đào tạo` Donut, `Tiến độ theo phòng ban`, `Tiến độ theo chương trình`, `Phân bố điểm kiểm tra` 4 mốc, `Kết quả thi theo tháng` cột chồng); nhãn trục, chú giải và tooltip không chồng lấn ở `1440px`, `1280px` và `375px`. | `1440px`, `1280px`, `375px` · Staff | | *(Bổ sung sau PR #101–#106; đã có phủ tự động cơ bản ở `ui-ux-smoke.spec.ts` — chờ verify UI thủ công)* |
+| [ ] | `UI-R04-08` | **P1** | **Staff — Drill-down quá hạn sang `/enrollments` (PR #101–#106):** Chọn bộ lọc kỳ/phạm vi và bấm điều hướng từ dải cảnh báo quá hạn trên `/dashboard` sang `/enrollments` → giữ đúng chip lọc ngày/phạm vi quá hạn và mở luồng gia hạn thuận tiện. | `1440px`, `375px` · Staff | | *(Bổ sung sau PR #101–#106; đã có phủ tự động ở `ui-ux-smoke.spec.ts` — chờ verify UI thủ công)* |
 
 ---
 
@@ -169,7 +171,7 @@ Chuẩn hóa bộ kiểm tra **UI (Giao diện)** và **UX (Trải nghiệm ngư
 
 | Tick | Mã | Ưu tiên | Hạng mục kiểm tra UI/UX | Viewport / Role | Kết quả | Bug ID / Ghi chú |
 | :---: | :--- | :---: | :--- | :--- | :---: | :--- |
-| [x] | `UI-R07-01` | **P0** | **Bố cục 2 cột Classroom:** Trên `>= 1024px`, cột đề cương trái `300–320px` sticky cuộn độc lập với nội dung bài học bên phải; trên `375px`/`768px` xếp dọc gọn, không bị mất thanh tiến độ khóa học và nút back (`Quay về lộ trình` / `Khóa học của tôi` / `Kho khóa học`). | `1440px`, `768px`, `375px` · Employee | `PASS` | Đạt (sticky 300–320px từ `lg`, xếp dọc dưới `lg`) |
+| [x] | `UI-R07-01` | **P0** | **Bố cục 2 cột Classroom:** Trên `>= 1024px`, cột đề cương trái `300–320px` sticky cuộn độc lập với nội dung bài học bên phải; trên `375px`/`768px` xếp dọc gọn, không bị mất thanh tiến độ khóa học và nút back (`Quay về lộ trình` / `Khóa học của tôi` / `Quản lý khóa học`). | `1440px`, `768px`, `375px` · Employee | `PASS` | Đạt (sticky 300–320px từ `lg`, xếp dọc dưới `lg`) |
 | [x] | `UI-R07-02` | **P0** | **Cây học phần & Trạng thái khóa/mở:** Bấm tiêu đề học phần để mở/thu gọn; bài bị khóa hiển thị icon `Lock`, bị disable (`cursor-not-allowed`) và hiện lý do khóa (`lockedReason`) màu vàng; bài đang chọn highlight nền `--accent-soft`. *(Lưu ý: mặc định mới mở khóa học tất cả học phần đều đang thu gọn — kiểm tra xem học viên có dễ tìm bài đang học không.)* | `1440px`, `375px` · Employee | `PASS` | Đạt (accordion, disable bài khóa + lý do khóa, highlight bài chọn) |
 | [x] | `UI-R07-03` | **P0** | **Hiển thị 3 định dạng học liệu:** (1) `VIDEO`: khung YouTube/MP4 giữ tỷ lệ `16:9` (`aspect-video`) không tràn viền; (2) `PDF`: tải blob PDF bảo mật hiển thị trong iframe `min-h-[520px]`, nút `"Tải PDF về máy"` và `"Mở rộng toàn màn hình"` hoạt động tốt; (3) `MARKDOWN`: heading, bảng GFM, code block, danh sách hiển thị rõ ràng, bảng Markdown rộng không phá vỡ layout. | `1440px`, `375px` · All | `PASS` | Đạt (lưu ý: nút mở rộng PDF mở tab mới; bảng Markdown cần theo dõi cuộn ngang ở màn hẹp) |
 | [x] | `UI-R07-04` | **P0** | **Sticky Bottom Action Bar & Mở khóa Quiz:** Thanh nổi dưới cùng hiển thị cân đối `Bài trước` · `Đánh dấu hoàn thành` / `Đã hoàn thành` · `Bài tiếp theo` / `Bài kiểm tra học phần`. Bấm `"Đánh dấu hoàn thành"` hiện loading, cập nhật tiến độ `%`, tự chuyển bài tiếp theo hoặc hiện banner xanh `"Chúc mừng! ... mở khóa bài kiểm tra"` + nút `"Xem bài kiểm tra →"`. | `1440px`, `375px` · Employee | `PASS` | Đạt đầy đủ điều hướng, loading & banner mở khóa quiz |
@@ -178,7 +180,8 @@ Chuẩn hóa bộ kiểm tra **UI (Giao diện)** và **UX (Trải nghiệm ngư
 | [x] | `UI-R07-07` | **P1** | **Khóa học bị khóa toàn phần (`LOCKED`):** Vào khóa học chưa mở khóa trong lộ trình → hiển thị `EmptyState` icon `Lock` cùng lý do khóa và ẩn thanh hành động đáy, ẩn nút AI Tutor. | `1440px` · Employee | `PASS` | Đạt (hiện EmptyState khóa, ẩn thanh thao tác & AI Tutor) |
 | [x] | `UI-R07-08` | **P1** | **AI Tutor Button & Drawer — Mở/Đóng, Kéo-thả & Tránh chồng lấn (`ai-tutor-button.tsx`, `ai-tutor-drawer.tsx`):** Cả 3 điểm mở (`Trợ lý học tập AI Tutor` ở cột trái, `Hỏi AI bài này` ở tiêu đề bài, nút tròn nổi `AiTutorButton` biểu tượng chat AI) đều mở slide-over `480px`. Kiểm tra thao tác **kéo-thả** nút tròn nổi đổi góc trái/phải (và phím `ArrowLeft`/`ArrowRight` khi focus) hoạt động mượt mà không kích hoạt nhầm mở drawer. Kiểm tra trên `375px` nút nổi (đẩy vị trí theo `--learner-nav` và `data-controls` khi có thanh điều khiển bài học) và thanh hành động đáy (`bottom-[var(--learner-nav,0px)]`) không đè Bottom Navigation Bar, không che nút `"Bài tiếp theo"` và không chồng lên Toast. Đóng được bằng nút `X`, `Esc` và click backdrop. | `1440px`, `375px` · Employee | `PASS` | Đạt 3 điểm mở, đóng `X`/`Esc`/backdrop (+ cập nhật UI drawer ở PR #84 `a51025f` & Playwright `ai-tutor.spec.ts`) |
 | [x] | `UI-R07-09` | **P1** | **AI Tutor Drawer — Tương tác Chat, Scope & Trích dẫn:** Chuyển phạm vi `"Bài đang mở"` ↔ `"Toàn khóa học"`; bấm 1 gợi ý nhanh (`Quick Prompt`) hoặc gõ câu hỏi gửi đi → tự cuộn xuống cuối, render câu trả lời Markdown gọn đẹp, bấm thẻ trích dẫn (Citation) nhảy đúng sang bài học trích dẫn (trên `< 768px` tự đóng drawer); tab `"Lịch sử"` xem lại và xóa phiên chat (`Trash2`) mượt. | `1440px`, `375px` · Employee | `PASS` | Đợt 1 — Đạt (+ kiểm chứng tự động qua `ai-tutor.spec.ts`) |
-| [x] | `UI-R07-10` | **P1** | **Staff Preview:** `ADMIN` hoặc `TRAINER` chủ khóa thấy badge `Đã xuất bản`/`Bản nháp` và nút `"Mở Studio biên soạn"`; `HR` hoặc `TRAINER` khác không thấy nút `"Mở Studio biên soạn"` và không thấy nút `"Đánh dấu hoàn thành"`. | `1440px` · Staff | `PASS` | Đợt 1 — Đạt |
+| [x] | `UI-R07-10` | **P1** | **Staff Preview:** `ADMIN` hoặc `TRAINER` chủ khóa thấy badge `Đã xuất bản`/`Bản nháp` và nút `"Biên soạn khóa học"`; `HR` hoặc `TRAINER` khác không thấy nút `"Biên soạn khóa học"` và không thấy nút `"Đánh dấu hoàn thành"`. | `1440px` · Staff | `PASS` | Đợt 1 — Đạt (đồng bộ nhãn nút theo PR #106) |
+| [ ] | `UI-R07-11` | **P1** | **Trạng thái `"Hết giờ"` (`EXPIRED`) & Badge phiên bản đề thi (PR #101–#106):** Bảng lịch sử làm bài hiển thị nhãn `"Hết giờ"` cho lượt quá hạn thời gian và badge `"Đề xxxxxxxx"` đúng phiên bản đề học viên đã thực hiện. | `1440px`, `375px` · Employee/Staff | | *(Bổ sung sau PR #101–#106; đã có phủ tự động nộp theo phiên bản `attemptId` tại `session.spec.ts` — chờ verify UI thủ công)* |
 
 ---
 
@@ -211,14 +214,14 @@ Chuẩn hóa bộ kiểm tra **UI (Giao diện)** và **UX (Trải nghiệm ngư
 
 ---
 
-#### Route 10: `/notifications` — Trung tâm Thông báo (`app/(portal)/notifications/page.tsx`)
-> **Role:** Tất cả (`ADMIN`/`HR` có thêm nút `"Quét nhắc hạn ngay"`) · **Ưu tiên:** P1 · **Phụ trách:** Huy · **UAT chéo:** Trọng
+#### Route 10: `/notifications` — Thông báo (`app/(portal)/notifications/page.tsx`)
+> **Role:** Tất cả (`ADMIN`/`HR` có thêm nút `"Gửi nhắc hạn"`) · **Ưu tiên:** P1 · **Phụ trách:** Huy · **UAT chéo:** Trọng
 
 | Tick | Mã | Ưu tiên | Hạng mục kiểm tra UI/UX | Viewport / Role | Kết quả | Bug ID / Ghi chú |
 | :---: | :--- | :---: | :--- | :--- | :---: | :--- |
-| [x] | `UI-R10-01` | **P1** | Tiêu đề `"Trung tâm Thông báo"` kèm badge `{n} chưa đọc`; nút `"Tất cả thông báo"` / `"Chưa đọc"` chuyển bộ lọc mượt; nút `"Đánh dấu đọc tất cả"` ẩn khi `unreadCount = 0`. | `1440px`, `375px` · All | `PASS` | Đợt 2 — Đạt, 0px tràn ngang ở `1440px` & `375px` |
+| [x] | `UI-R10-01` | **P1** | Tiêu đề `"Thông báo"` kèm badge `{n} chưa đọc`; nút `"Tất cả thông báo"` / `"Chưa đọc"` chuyển bộ lọc mượt; nút `"Đánh dấu tất cả đã đọc"` ẩn khi `unreadCount = 0`. | `1440px`, `375px` · All | `PASS` | Đợt 2 — Đạt, 0px tràn ngang ở `1440px` & `375px` (đồng bộ nhãn PR #106) |
 | [x] | `UI-R10-02` | **P1** | Phân biệt trực quan thông báo chưa đọc (chấm tròn màu accent + nền tint) vs đã đọc; Badge loại thông báo (`Chào mừng`, `Giao khóa học / lộ trình`, `Nhắc hạn hoàn thành`, `Cảnh báo quá hạn`, ...) hiển thị rõ ràng, thời gian chuẩn định dạng. | `1440px`, `375px` · All | `PASS` | Đợt 2 — Đạt (chấm tròn accent 5/5 chưa đọc, nhãn `NOTIFICATION_TYPE_LABELS` & datetime chuẩn) |
-| [x] | `UI-R10-03` | **P1** | Bấm vào thông báo đánh dấu đã đọc và mở đúng trang đích (lưu ý `TRAINER` bấm thông báo loại `path` không bị nhảy vào trang lỗi); nút `"Quét nhắc hạn ngay"` chỉ hiển thị cho `ADMIN`/`HR` và có trạng thái loading khi chạy. | `1440px` · 4 roles | `PASS` | Đợt 2 — `ADMIN`/`HR` thấy nút & chạy Toast thành công; `TRAINER`/`EMPLOYEE` ẩn nút; `TRAINER` click `path` không văng 403 |
+| [x] | `UI-R10-03` | **P1** | Bấm vào thông báo đánh dấu đã đọc và mở đúng trang đích (lưu ý `TRAINER` bấm thông báo loại `path` không bị nhảy vào trang lỗi); nút `"Gửi nhắc hạn"` chỉ hiển thị cho `ADMIN`/`HR` và có trạng thái loading khi chạy. | `1440px` · 4 roles | `PASS` | Đợt 2 — `ADMIN`/`HR` thấy nút & chạy Toast thành công; `TRAINER`/`EMPLOYEE` ẩn nút; `TRAINER` click `path` không văng 403 |
 | [x] | `UI-R10-04` | **P1** | **Kiểm chứng Phân trang khi có > 15 thông báo (Gap đã phát hiện từ code):** Tạo/seed > 15 thông báo rồi kiểm tra xem có xem được thông báo thứ 16 trở đi không. | `1440px` · All | `FIXED (Chờ Verify)` | `BUG-UI-04` (Major) — Đã sửa phân trang `notifications/page.tsx` tại PR #88 & PR #94; chờ verify lại trên Staging |
 
 ---
@@ -237,14 +240,14 @@ Chuẩn hóa bộ kiểm tra **UI (Giao diện)** và **UX (Trải nghiệm ngư
 
 ### Nhóm D — Quản lý Nội dung & Lộ trình (3 Routes)
 
-#### Route 12: `/courses` — Kho khóa học & Học liệu (`app/(portal)/courses/page.tsx`)
+#### Route 12: `/courses` — Quản lý khóa học (`app/(portal)/courses/page.tsx`)
 > **Role:** `ADMIN`, `TRAINER`, `HR` · **Ưu tiên:** P1 · **Phụ trách:** Trọng · **UAT chéo:** Trâm
 
 | Tick | Mã | Ưu tiên | Hạng mục kiểm tra UI/UX | Viewport / Role | Kết quả | Bug ID / Ghi chú |
 | :---: | :--- | :---: | :--- | :--- | :---: | :--- |
-| [x] | `UI-R12-01` | **P1** | **Phân quyền giao diện theo role:** `TRAINER` thấy tiêu đề `"Khóa học do tôi biên soạn"` + nút `"Tạo khóa học mới"`; `HR` chỉ thấy nhãn tĩnh `"Khóa học đã xuất bản (N)"`, ẩn nút tạo/biên soạn/xuất bản/xóa; `ADMIN` thấy đầy đủ tab (`Tất cả`, `Đã xuất bản`, `Bản nháp`) và toàn bộ thao tác dòng. | `1440px` · Admin/Trainer/HR | `PASS` | Đạt (ghi chú: ADMIN dùng tiêu đề `"Kho khóa học & Học liệu"`) |
+| [x] | `UI-R12-01` | **P1** | **Phân quyền giao diện theo role:** `TRAINER` thấy danh sách khóa do mình biên soạn + nút `"Tạo khóa học"`; `HR` chỉ thấy khóa đã xuất bản (`"Xem khóa học"`), ẩn nút tạo/biên soạn/xuất bản/xóa; `ADMIN` thấy đầy đủ tab (`Tất cả`, `Đã xuất bản`, `Bản nháp`) và toàn bộ thao tác dòng (`"Xem khóa học"`, `"Biên soạn khóa học"`). | `1440px` · Admin/Trainer/HR | `PASS` | Đạt (đồng bộ tiêu đề `"Quản lý khóa học"` & nhãn nút PR #106) |
 | [x] | `UI-R12-02` | **P1** | **Tìm kiếm & Bảng phân trang (12 dòng/trang):** Gõ tìm theo mã/tên khóa học cập nhật danh sách (kiểm tra gõ nhanh có bị giật do chưa debounce không); cột `Khóa học` (`min-w-[280px]`), `Quy mô`, `Trạng thái`, `Thao tác` hiển thị thẳng hàng, cuộn ngang gọn trên `375px`. | `1440px`, `375px` · Staff | `PASS` | Đợt 1 — Đạt |
-| [x] | `UI-R12-03` | **P1** | **Modal `"Tạo khóa học mới"`:** Mã khóa học tự viết hoa (`JAVA_CORE_01`); 6 chip chọn nhanh `"Kỹ năng đánh giá"` hoạt động tốt; bỏ trống Mã hoặc Tên rồi bấm `"Tạo & Mở Studio"` hiện Toast lỗi (không im lặng); tạo thành công chuyển thẳng vào `/courses/[id]/builder`. | `1440px`, `375px` · Admin/Trainer | `PASS` | Đợt 1 — Đạt |
+| [x] | `UI-R12-03` | **P1** | **Modal `"Tạo khóa học"`:** Mã khóa học tự viết hoa (`JAVA_CORE_01`); dropdown `"Nhóm kỹ năng"` cố định đúng 4 lựa chọn (`Onboarding`, `Java Backend`, `React Frontend`, `Cloud & DevOps`); bỏ trống Mã hoặc Tên rồi bấm tạo hiện Toast lỗi (không im lặng); tạo thành công chuyển thẳng vào `/courses/[id]/builder`. | `1440px`, `375px` · Admin/Trainer | `PASS` | Đợt 1 — Đạt (PR #101–#106 chuyển sang dropdown 4 nhóm kỹ năng chuẩn) |
 | [x] | `UI-R12-04` | **P1** | **Xuất bản / Ẩn nháp & Xóa khóa học:** Bấm `"Xuất bản"` / `"Ẩn nháp"` đổi trạng thái badge ngay (kiểm tra double-click có gọi lặp API không); bấm icon `Trash2` mở `ConfirmDialog` `"Xóa khóa học {code}?"` rõ ràng. | `1440px` · Admin/Trainer | `FAIL` | Xóa có `ConfirmDialog` đạt, nhưng nút Xuất bản/Ẩn nháp thiếu guard/loading nên bấm nhanh có thể tạo request lặp (`courses/page.tsx:121-137`) |
 
 ---
@@ -254,24 +257,25 @@ Chuẩn hóa bộ kiểm tra **UI (Giao diện)** và **UX (Trải nghiệm ngư
 
 | Tick | Mã | Ưu tiên | Hạng mục kiểm tra UI/UX | Viewport / Role | Kết quả | Bug ID / Ghi chú |
 | :---: | :--- | :---: | :--- | :--- | :---: | :--- |
-| [x] | `UI-R13-01` | **P1** | **Bố cục 2 khung Studio:** Thanh tiêu đề hiển thị số học phần/bài giảng/đề thi + nút `"Xem phòng học"` + `"Xuất bản khóa học"` / `"Chuyển về Bản nháp"`. Cột trái `sticky top-20` có nút `"Thu gọn cây"` / `"Mở toàn bộ cây"`, form tạo nhanh học phần bằng phím `Enter`, mũi tên đổi thứ tự học phần mượt mà. | `1440px`, `1280px`, `768px` · Trainer/Admin | `PASS` | Đạt (sticky `top-20`, thu/mở cây, Enter tạo học phần, disable nút đầu/cuối) |
-| [x] | `UI-R13-02` | **P1** | **Tab `"Thông tin chung khóa học"`:** Với `TRAINER`, ô `"Mã khóa học"` tự `disabled` khi khóa học đã có học viên ghi danh (`courseEnrollments > 0`); 6 chip kỹ năng điền nhanh đúng; lưu hiện Toast thành công. | `1440px` · Trainer/Admin | `PASS` | Đạt (`builder/page.tsx:215-229,533-534`) |
+| [x] | `UI-R13-01` | **P1** | **Bố cục 2 khung Biên soạn khóa học:** Thanh tiêu đề hiển thị số học phần/bài giảng/đề thi + nút `"Xem khóa học"` + `"Xuất bản khóa học"` / `"Chuyển về Bản nháp"`. Cột trái `sticky top-20` có nút `"Thu gọn tất cả"` / `"Mở rộng tất cả"`, form tạo nhanh học phần bằng phím `Enter`, mũi tên đổi thứ tự học phần mượt mà. | `1440px`, `1280px`, `768px` · Trainer/Admin | `PASS` | Đạt (sticky `top-20`, thu/mở cây, Enter tạo học phần, disable nút đầu/cuối; đồng bộ nhãn PR #106) |
+| [x] | `UI-R13-02` | **P1** | **Tab `"Thông tin chung khóa học"`:** Với `TRAINER`, ô `"Mã khóa học"` tự `disabled` khi khóa học đã có học viên ghi danh (`courseEnrollments > 0`); dropdown `"Nhóm kỹ năng"` chọn đúng 4 nhóm cố định (`Onboarding`, `Java Backend`, `React Frontend`, `Cloud & DevOps`); bấm `"Lưu thay đổi"` hiện Toast thành công. | `1440px` · Trainer/Admin | `PASS` | Đạt (`builder/page.tsx`; cập nhật dropdown 4 nhóm kỹ năng & nút `"Lưu thay đổi"` ở PR #101–#106) |
 | [x] | `UI-R13-03` | **P1** | **Trình soạn Bài giảng (3 loại nội dung):** Chuyển đổi giữa `Video (URL)` / `Tài liệu PDF` / `Bài đọc Markdown` mượt; loại `PDF` chặn file > 20MB và hiện badge `"Đã gắn tệp: {name} ({size})"` (kiểm tra chọn lại cùng 1 file sau khi lỗi); loại `Markdown` hiển thị 2 cột soạn thảo & `"Xem trước trực tiếp"` chuẩn GFM. | `1440px`, `768px` · Trainer/Admin | `PASS` | Đạt 3 định dạng & chặn > 20MB (ghi chú: sau lỗi upload chọn lại đúng file đó chưa reset input) |
 | [x] | `UI-R13-04` | **P1** | **Nút `"Lưu & Thêm bài tiếp"` & Xóa bài giảng:** Kiểm tra validate khi bấm `"Lưu & Thêm bài tiếp"` mà để trống URL Video hoặc nội dung Markdown (hiện nút gọi `onClick` ngoài `<form>`); xóa học phần / xóa bài giảng mở `ConfirmDialog` và khóa nút tránh bấm 2 lần. | `1440px` · Trainer/Admin | `FAIL` | Xóa có `ConfirmDialog` nhưng chưa truyền trạng thái `loading`/guard chống bấm lặp (`builder/page.tsx:329-350`) |
 | [x] | `UI-R13-05` | **P0** | **`QuizManagerPanel` — Tạo & Cấu hình đề thi:** Tạo đề mới khi học phần chưa có quiz (kiểm tra thông số thời gian mặc định `20 phút` vì form khởi tạo đang ẩn ô thời gian); sửa inline tên đề, điểm chuẩn (`70–100%`), thời gian, số lượt thi (`1–20`) rồi bấm icon Lưu; kiểm tra nhập giá trị ngoài ngưỡng (`50%`, `0 lượt`) xem UI báo lỗi thế nào. | `1440px` · Trainer/Admin | `PASS` | Trâm — Tạo đề mặc định 20 phút; sửa điểm chuẩn 50 báo lỗi `< 70`; số lượt `0` tự về 3, `> 20` báo lỗi `1–20` |
 | [x] | `UI-R13-06` | **P0** | **`QuizManagerPanel` — Drawer Thêm/Sửa câu hỏi:** Thêm/xóa lựa chọn linh hoạt từ 2 đến 6 đáp án (`A–F`), tự đánh lại chữ cái khi xóa đáp án giữa; chọn radio đáp án đúng + checkbox `"Hiển thị câu hỏi này..."`; trên thẻ danh sách kiểm tra đáp án dài bị `truncate` có gây khó đối chiếu không. | `1440px`, `375px` · Trainer/Admin | `FAIL` | `BUG-UI-10` (Minor) — Thêm/xóa 2–6 đáp án & tự đánh chữ cái đạt, nhưng đáp án dài > 200 ký tự bị cắt 1 dòng dấu `…` khó đối chiếu (Trâm) |
 | [x] | `UI-R13-07` | **P1** | **`QuizManagerPanel` — Modal Nhập Excel (`.xlsx`):** Bấm `"Tải file mẫu (.xlsx)"` tải đúng file; chọn chế độ `Cộng thêm` / `Thay thế toàn bộ`; nút `"Nhập bộ câu hỏi"` bị khóa khi chưa chọn file; nhập file có dòng lỗi hiển thị hộp lỗi đỏ cuộn được (`max-h-44`) rõ ràng. Kiểm tra tải file > 5MB (chưa có check phía client). | `1440px` · Trainer/Admin | `PASS` | Trâm — Đạt (khóa nút khi chưa chọn file, báo lỗi dòng sai & báo lỗi file > 5MB) |
 | [ ] | `UI-R13-08` | **P1** | **Bảo vệ quyền sở hữu:** `TRAINER` mở URL `/courses/[id-của-người-khác]/builder` → hiện Toast `"Không có quyền biên soạn"` và tự chuyển về `/courses/[id]`. | `1440px` · Trainer | | *(Chờ điền kết quả xác minh thực tế)* |
+| [ ] | `UI-R13-09` | **P1** | **`QuizManagerPanel` — Modal `"Phiên bản"` (`QuizHistory`) & Chặn `"Xóa đề"` khi đã có lượt thi (PR #101–#106):** Nút `"Phiên bản"` mở modal `QuizHistory` xem các phiên bản đề đã đóng băng; với đề đã có kết quả nộp bài, nút `"Xóa đề"` ở trạng thái `disabled` kèm thông báo `"Đề đã có kết quả. Hãy hủy xuất bản để giữ lịch sử."`. | `1440px`, `375px` · Trainer/Admin | | *(Bổ sung sau PR #101–#106 — chờ verify UI thủ công)* |
 
 ---
 
-#### Route 14: `/learning-paths` — Quản lý Lộ trình 5 cấp bậc (`app/(portal)/learning-paths/page.tsx`)
+#### Route 14: `/learning-paths` — Quản lý lộ trình (`app/(portal)/learning-paths/page.tsx`)
 > **Role:** `HR`, `ADMIN` (quản lý); `TRAINER` (chỉ xem) · **Ưu tiên:** P1 · **Phụ trách:** Trọng · **UAT chéo:** Trâm
 
 | Tick | Mã | Ưu tiên | Hạng mục kiểm tra UI/UX | Viewport / Role | Kết quả | Bug ID / Ghi chú |
 | :---: | :--- | :---: | :--- | :--- | :---: | :--- |
-| [x] | `UI-R14-01` | **P1** | 6 tab lọc cấp bậc (`Tất cả`, `Intern`, `Fresher`, `Junior`, `Senior`, `Tech Lead / Quản lý`) + ô tìm kiếm lọc danh sách đúng; mỗi dòng hiển thị rõ chỉ số `01..`, quy mô khóa/học phần/ngày và trạng thái `"Sẵn sàng"` (xanh) vs `"Thiếu Quiz cuối"` (vàng). | `1440px`, `375px` · HR/Admin/Trainer | `PASS` | Đạt (đủ 6 tab lọc cấp bậc) |
-| [x] | `UI-R14-02` | **P1** | Phân quyền nút hành động: `HR`/`ADMIN` thấy `"Tạo lộ trình mới"`, sửa (`Pencil`), lưu trữ (`Archive`) và nút `"Cấu hình"`; `TRAINER` chỉ thấy nút `"Chi tiết"`. | `1440px` · HR vs Trainer | `PASS` | Đạt (`learning-paths/page.tsx:287-315`) |
+| [x] | `UI-R14-01` | **P1** | 6 tab lọc cấp bậc (`Tất cả`, `Intern`, `Fresher`, `Junior`, `Senior`, `Tech Lead / Quản lý`) + ô tìm kiếm lọc danh sách đúng; mỗi dòng hiển thị rõ chỉ số `01..`, quy mô khóa/học phần/ngày và trạng thái `"Đủ điều kiện ghi danh"` (xanh) vs `"Chưa đủ điều kiện ghi danh"` (vàng). | `1440px`, `375px` · HR/Admin/Trainer | `PASS` | Đạt (đủ 6 tab lọc cấp bậc; đồng bộ nhãn PR #106) |
+| [x] | `UI-R14-02` | **P1** | Phân quyền nút hành động: `HR`/`ADMIN` thấy `"Tạo lộ trình"`, sửa (`Pencil`), lưu trữ (`Archive`) và nút `"Cấu hình lộ trình"`; `TRAINER` chỉ thấy nút `"Xem chi tiết"`. | `1440px` · HR vs Trainer | `PASS` | Đạt (`learning-paths/page.tsx`; đồng bộ nhãn PR #106) |
 | [x] | `UI-R14-03` | **P1** | **Modal Tạo/Sửa Lộ trình & Validation (Điểm rủi ro đã phát hiện):** Bỏ trống `"Tên lộ trình *"` rồi bấm `"Tạo & Cấu hình"` hoặc `"Lưu cập nhật"` → kiểm tra xem UI có báo lỗi không. Tạo mới hợp lệ tự chuyển tới `/learning-paths/[id]`. | `1440px` · HR/Admin | `PASS` | Đã đóng `UI-RISK-03` tại PR #94 (`1261fe3`): hiển thị lỗi inline `titleError`, Toast lỗi và focus lại ô tên |
 | [x] | `UI-R14-04` | **P1** | Bấm `Archive` mở `ConfirmDialog` `"Lưu trữ lộ trình này?"`; trạng thái rỗng hiện `EmptyState` `"Chưa có lộ trình nào phù hợp"`. | `1440px` · HR/Admin | `PASS` | Đạt |
 
@@ -279,7 +283,7 @@ Chuẩn hóa bộ kiểm tra **UI (Giao diện)** và **UX (Trải nghiệm ngư
 
 ### Nhóm E — Vận hành Đào tạo, Báo cáo & Quản trị (6 Routes)
 
-#### Route 15: `/enrollments` — Giao bài & Quản lý Ghi danh (`app/(portal)/enrollments/page.tsx`)
+#### Route 15: `/enrollments` — Quản lý ghi danh (`app/(portal)/enrollments/page.tsx`)
 > **Role:** `HR`, `ADMIN`, `TRAINER` · **Ưu tiên:** P1 · **Phụ trách:** Trọng · **UAT chéo:** Trâm
 
 | Tick | Mã | Ưu tiên | Hạng mục kiểm tra UI/UX | Viewport / Role | Kết quả | Bug ID / Ghi chú |
@@ -288,7 +292,8 @@ Chuẩn hóa bộ kiểm tra **UI (Giao diện)** và **UX (Trải nghiệm ngư
 | [x] | `UI-R15-02` | **P1** | **Kiểm chứng ô Tìm kiếm cục bộ (Gap đã phát hiện):** Khi có > 15 bản ghi (nhiều hơn 1 trang), nhập từ khóa tìm tên/email ở trang 1 → kiểm tra người dùng có bị nhầm lẫn do chỉ lọc 15 dòng trang hiện tại trong khi phân trang vẫn báo tổng số của server không. | `1440px` · HR/Admin | `FAIL` | `UI-RISK-07` — Tìm kiếm chỉ lọc trang hiện tại trong khi phân trang theo tổng server |
 | [x] | `UI-R15-03` | **P0** | **Wizard `"Phân công chương trình đào tạo"` — 3 chế độ chọn người nhận:** (1) `Chọn nhân viên`: tìm kiếm có debounce 220ms, lọc phòng ban/cấp bậc, dán nhiều email/mã NV cách nhau bởi dấu phẩy/xuống dòng → hiện banner `"Phát hiện {n} mã/email vừa dán · Khớp {m} nhân viên."` + nút `"Chọn cả {m} người"`, khay chip đã chọn + `"Bỏ chọn tất cả"`; (2) `Cả Phòng ban`; (3) `Theo Cấp bậc`. Nút `"Xác nhận giao bài (N học viên)"` hiện đúng số lượng và loading khi gửi. | `1440px`, `768px` · HR/Admin | `PASS` | Đạt 3 chế độ, debounce 220ms, parse email/mã NV & loading (+ test tự động ghi danh theo chương trình ở `ui-ux-smoke.spec.ts`) |
 | [x] | `UI-R15-04` | **P1** | **Phân quyền Wizard & Thao tác dòng của `TRAINER`:** `TRAINER` chỉ thấy chế độ giao Khóa học lẻ (do mình tạo & đã xuất bản), không thấy tab `"Giao Lộ trình"` và không thấy nút `Trash2` (`"Hủy ghi danh"`). | `1440px` · Trainer | `FAIL` | Ẩn tab giao lộ trình & nút hủy ghi danh đạt, nhưng chưa loại trừ khóa đã thuộc lộ trình theo ghi chú rà soát của Trọng |
-| [x] | `UI-R15-05` | **P1** | **Modal `"Gia hạn hoàn thành"` & Hủy ghi danh:** 4 nút preset `+7 ngày`, `+14 ngày`, `+30 ngày`, `+60 ngày` cập nhật ô ngày đúng; kiểm tra việc chọn ngày quá khứ, xóa trống ô ngày rồi bấm `"Lưu hạn mới"`, và kiểm tra nút `"Gia hạn"` trên bản ghi `Đã hoàn thành`. Bấm `Trash2` mở `ConfirmDialog` `"Hủy ghi danh chương trình này?"`. | `1440px`, `375px` · HR/Admin | `PASS` | Đạt đủ 4 preset & `ConfirmDialog` |
+| [x] | `UI-R15-05` | **P1** | **Modal `"Gia hạn"` (`ExtensionDialog`) & Hủy ghi danh:** 4 nút preset `+7 ngày`, `+14 ngày`, `+30 ngày`, `+60 ngày` cập nhật ô ngày đúng; kiểm tra việc chọn ngày quá khứ, xóa trống ô ngày rồi bấm lưu hạn mới, và kiểm tra nút `"Gia hạn"` trên bản ghi `Đã hoàn thành`. Bấm `Trash2` mở `ConfirmDialog` `"Hủy ghi danh chương trình này?"`. | `1440px`, `375px` · HR/Admin | `PASS` | Đạt đủ 4 preset & `ConfirmDialog` |
+| [ ] | `UI-R15-06` | **P1** | **`ExtensionDialog` — `"Gia hạn hàng loạt"` theo chương trình & đa khóa học (PR #101–#106):** Nút `"Gia hạn"` / `"Gia hạn hàng loạt"` hỗ trợ gia hạn đơn lẻ, theo một chương trình, hoặc chọn đa trang nhiều học viên/nhiều khóa học; bộ lọc trạng thái/phòng ban, tóm tắt tác động trực tiếp (live impact summary), xác nhận 2 bước `ConfirmDialog` và hiển thị chip ngày deep-link từ `/dashboard`. | `1440px`, `768px`, `375px` · HR/Admin/Trainer | | *(Bổ sung sau PR #101–#106; đã phủ tự động tại `ui-ux-smoke.spec.ts` — chờ verify UI thủ công)* |
 
 ---
 
@@ -298,8 +303,8 @@ Chuẩn hóa bộ kiểm tra **UI (Giao diện)** và **UX (Trải nghiệm ngư
 | Tick | Mã | Ưu tiên | Hạng mục kiểm tra UI/UX | Viewport / Role | Kết quả | Bug ID / Ghi chú |
 | :---: | :--- | :---: | :--- | :--- | :---: | :--- |
 | [x] | `UI-R16-01` | **P1** | **Dải 5 thẻ Chuẩn cấp bậc (`lg:grid-cols-5`):** Hiển thị đúng điểm chuẩn (`Chuẩn >=...`), điểm TB, tỷ lệ đạt & số thiếu hụt; click 1 thẻ bật/tắt lọc theo cấp bậc đó (highlight viền active) đồng bộ với dropdown `"Tất cả cấp bậc"`. | `1440px`, `768px`, `375px` · Staff | `FAIL` | `BUG-UI-08` (Major) — Click thẻ bật/tắt lọc đạt, nhưng thông số thống kê của các cấp bậc còn lại bị reset về 0 (Trâm) |
-| [x] | `UI-R16-02` | **P1** | **Bảng Heatmap & Cột cố định (`sticky left-0`):** Khi có nhiều cột kỹ năng, cuộn ngang giữ cột `"Nhân sự"` cố định không bị trong suốt/đè chữ; màu ô phân biệt rõ `—` (chưa đánh giá), xanh (Đạt chuẩn), đỏ `{điểm} ({chênh lệch})` (Thiếu hụt); hover hiện tooltip `"Chuẩn yêu cầu: ..."`. | `1440px`, `1280px`, `375px` · Staff | `PASS` | Trâm — Đạt đầy đủ sticky, màu ô & tooltip |
-| [x] | `UI-R16-03` | **P1** | **Bộ lọc, Đồng bộ điểm & Xuất Excel:** Lọc trạng thái (`Đạt chuẩn / Thiếu hụt / Chưa đánh giá`, PR #91) và tìm tên hoạt động đúng kèm bộ đếm `"{n} nhân sự"`; nút `"Đồng bộ điểm"` chỉ hiện với `ADMIN`/`HR` (ẩn với `TRAINER`); nút `"Xuất Excel (.xlsx)"` hiện loading và tải đúng file khớp đủ 5 bộ lọc đang bật. | `1440px` · HR/Admin/Trainer | `PASS` | Đã sửa `BUG-UI-09` theo Phương án A tại PR #91 (`b40870e`, `6835f87`); Tân xác minh PASS trên Azure Staging (`24/12`, `MT-037`, khớp 5 bộ lọc + sheet `Position Summary`) — chờ Trâm UAT đóng |
+| [x] | `UI-R16-02` | **P1** | **Bảng Heatmap & Cột cố định (`sticky left-0`):** Hiển thị cố định 4 cột kỹ năng chuẩn (`Onboarding`, `Java Backend`, `React Frontend`, `Cloud & DevOps`); cuộn ngang giữ cột `"Nhân sự"` cố định không bị trong suốt/đè chữ; màu ô phân biệt rõ `—` (nhân sự chưa có điểm), xanh (Đạt chuẩn), đỏ `{điểm} ({chênh lệch})` (Thiếu hụt); hover hiện tooltip `"Chuẩn yêu cầu: ..."`. | `1440px`, `1280px`, `375px` · Staff | `PASS` | Trâm — Đạt đầy đủ sticky, màu ô & tooltip (cập nhật 4 cột kỹ năng cố định PR #101–#106) |
+| [x] | `UI-R16-03` | **P1** | **Bộ lọc, `"Tính lại điểm"` & `"Xuất Excel"`:** Lọc trạng thái (`Đạt chuẩn / Thiếu hụt / Chưa đánh giá`, PR #91) và tìm tên hoạt động đúng kèm bộ đếm `"{n} nhân sự"`; nút `"Tính lại điểm"` chỉ hiện với `ADMIN`/`HR` (ẩn với `TRAINER`); nút `"Xuất Excel"` hiện loading và tải đúng file khớp đủ 5 bộ lọc đang bật. | `1440px` · HR/Admin/Trainer | `PASS` | Đã sửa `BUG-UI-09` theo Phương án A tại PR #91 (`b40870e`, `6835f87`); Tân xác minh PASS trên Azure Staging (`24/12`, `MT-037`, khớp 5 bộ lọc + sheet `Position Summary`) — đồng bộ nhãn nút PR #106, chờ Trâm UAT đóng |
 | [x] | `UI-R16-04` | **P1** | Khi lọc ra 0 kết quả hiển thị `EmptyState` `"Không có nhân sự phù hợp bộ lọc"`; khi đang tải hiển thị 3 dòng Skeleton. | `1440px` · Staff | `PASS` | Trâm — Đạt |
 
 ---
@@ -309,13 +314,13 @@ Chuẩn hóa bộ kiểm tra **UI (Giao diện)** và **UX (Trải nghiệm ngư
 
 | Tick | Mã | Ưu tiên | Hạng mục kiểm tra UI/UX | Viewport / Role | Kết quả | Bug ID / Ghi chú |
 | :---: | :--- | :---: | :--- | :--- | :---: | :--- |
-| [x] | `UI-R17-01` | **P1** | **Tab `"Tiến độ hoàn thành"`:** 4 thẻ KPI (`Tổng lượt ghi danh`, `Đã hoàn thành`, `Đang quá hạn`, `Tỷ lệ hoàn tất chung`) thẳng hàng, dùng `.tabular-nums`; biểu đồ thanh `"Tỷ lệ hoàn thành theo Phòng ban"` bấm vào 1 phòng ban để lọc và hiện chip `"Đang lọc: {Phòng ban}"` kèm nút `X` bỏ lọc. | `1440px`, `768px`, `375px` · Staff | `PASS` | Đợt 2 — Đạt đủ 4 KPI, lọc phòng ban + chip `X` hoạt động đúng, 0px tràn ngang |
-| [x] | `UI-R17-02` | **P1** | **Tab `"Kết quả đề kiểm tra"`:** Chuyển tab tự xóa từ khóa tìm kiếm cũ; hiển thị 3 thẻ KPI (`Số đề kiểm tra`, `Tổng lượt nộp bài`, `Điểm trung bình toàn hệ thống`) + bảng 5 cột có thanh mini tỷ lệ đạt (`>= 70%` xanh, `< 70%` vàng). | `1440px`, `375px` · Staff | `PASS` | Đợt 2 — Đạt (tự xóa keyword khi đổi tab, 3 KPI + 5 cột, 0px tràn ngang) |
+| [x] | `UI-R17-01` | **P1** | **Tab `"Tiến độ hoàn thành"`:** 4 thẻ KPI (chuẩn hóa thuật ngữ `"ghi danh / hoàn thành"`) thẳng hàng, dùng `.tabular-nums`; biểu đồ thanh `"Tỷ lệ hoàn thành theo Phòng ban"` bấm vào 1 phòng ban để lọc và hiện chip `"Đang lọc: {Phòng ban}"` kèm nút `X` bỏ lọc. | `1440px`, `768px`, `375px` · Staff | `PASS` | Đợt 2 — Đạt đủ 4 KPI, lọc phòng ban + chip `X` hoạt động đúng, 0px tràn ngang |
+| [x] | `UI-R17-02` | **P1** | **Tab `"Kết quả kiểm tra"`:** Chuyển tab tự xóa từ khóa tìm kiếm cũ; hiển thị 3 thẻ KPI (`Số đề kiểm tra`, `Tổng lượt nộp bài`, `Điểm trung bình toàn hệ thống`) + bảng 5 cột có thanh mini tỷ lệ đạt (`>= 70%` xanh, `< 70%` vàng). | `1440px`, `375px` · Staff | `PASS` | Đợt 2 — Đạt (tự xóa keyword khi đổi tab, 3 KPI + 5 cột, 0px tràn ngang; đồng bộ nhãn tab PR #106) |
 | [x] | `UI-R17-03` | **P1** | **Bộ lọc phạm vi theo role & Trạng thái tải:** Với `TRAINER`, dropdown khóa học chỉ liệt kê khóa thuộc phạm vi; khi thay đổi bộ lọc phòng ban/khóa học/năm/quý kiểm tra dải KPI hiển thị Skeleton đồng bộ với bảng. | `1440px` · Trainer/HR | `PASS` | Đã đóng `BUG-UI-05` tại PR #94 (`1261fe3`): bọc `Skeleton` cho 4 thẻ KPI khi đang tải |
 
 ---
 
-#### Route 18: `/users` — Quản trị Người dùng & Phân quyền (`app/(portal)/users/page.tsx`)
+#### Route 18: `/users` — Quản lý người dùng (`app/(portal)/users/page.tsx`)
 > **Role:** `ADMIN` only · **Ưu tiên:** P1 · **Phụ trách:** Tân · **UAT chéo:** Huy
 
 | Tick | Mã | Ưu tiên | Hạng mục kiểm tra UI/UX | Viewport / Role | Kết quả | Bug ID / Ghi chú |
@@ -325,29 +330,33 @@ Chuẩn hóa bộ kiểm tra **UI (Giao diện)** và **UX (Trải nghiệm ngư
 | [x] | `UI-R18-03` | **P1** | **Modal Tạo / Sửa người dùng & Validation:** Bấm `"Tạo người dùng mới"` mở modal đủ trường (lưu ý validate khi bỏ trống tên hoặc nhập sai định dạng email vì nút submit đặt ngoài `<form>`); tạo xong mở Modal `"Mật khẩu tạm thời đã được khởi tạo"`. | `1440px`, `375px` · Admin | `PASS` | Đợt 2 — Đạt |
 | [x] | `UI-R18-04` | **P1** | **Kiểm chứng nút sao chép trên Modal mật khẩu tạm:** Bấm nút sao chép rồi dán (Ctrl+V / Cmd+V) ra ngoài để kiểm tra ghi đúng mật khẩu tạm vào clipboard và có phản hồi xác nhận. | `1440px` · Admin | `PASS` | Đã đóng `BUG-UI-01` tại PR #94 (`1261fe3`): bổ sung `handleCopyTemporaryPassword` (`navigator.clipboard.writeText` + fallback) kèm Toast `"Đã sao chép"` |
 | [x] | `UI-R18-05` | **P1** | **Đổi Role inline, Khóa/Mở khóa & Xóa mềm:** Đổi role ở dropdown trên bảng hoặc bấm icon `Lock`/`Unlock` phản hồi Toast ngay (đánh giá UX khi không có bước xác nhận tránh bấm nhầm); bấm `Trash2` mở `ConfirmDialog` `"Xóa mềm tài khoản {fullName}?"`. | `1440px` · Admin | `PASS` | Đợt 2 — Đạt |
+| [ ] | `UI-R18-06` | **P1** | **`DepartmentManager` modal (`"Quản lý phòng ban"`, PR #101–#106):** Nút phụ `"Quản lý phòng ban"` mở modal cho phép tạo mới, đổi tên và xóa phòng ban; nút xóa tự `disabled` khi `userCount > 0`; form tạo/sửa người dùng hiển thị `<Select>` danh mục phòng ban đồng bộ. | `1440px`, `375px` · Admin | | *(Bổ sung sau PR #101–#106; đã phủ tự động tại `admin-users.spec.ts` — chờ verify UI thủ công)* |
+| [ ] | `UI-R18-07` | **P1** | **`DepartmentTransfer` modal (`"Chuyển"`, PR #101–#106):** Mở từ nút `"Chuyển"` trên dòng phòng ban, hỗ trợ chế độ `"Tất cả"` hoặc `"Chọn nhân viên"` đa trang, xác nhận qua `ConfirmDialog`, kiểm soát `expectedCount` khi chuyển nhân sự trước khi xóa phòng ban. | `1440px`, `375px` · Admin | | *(Bổ sung sau PR #101–#106; đã phủ tự động tại `admin-users.spec.ts` — chờ verify UI thủ công)* |
 
 ---
 
-#### Route 19: `/hrm` — Đồng bộ nhân sự HRM (`app/(portal)/hrm/page.tsx`)
+#### Route 19: `/hrm` — Đồng bộ nhân sự (`app/(portal)/hrm/page.tsx`)
 > **Role:** `HR`, `ADMIN` · **Ưu tiên:** P1 · **Phụ trách:** Tân · **UAT chéo:** Huy
 
 | Tick | Mã | Ưu tiên | Hạng mục kiểm tra UI/UX | Viewport / Role | Kết quả | Bug ID / Ghi chú |
 | :---: | :--- | :---: | :--- | :--- | :---: | :--- |
-| [x] | `UI-R19-01` | **P1** | **Tab 1 — `"Nguồn nhân sự HRM"`:** Nút CTA trên header đổi nhãn linh hoạt (`"Đồng bộ {n} người đã chọn"` vs `"Đồng bộ danh sách ({m})"`), tự disable khi 0 dòng; click dòng bật/tắt checkbox mượt; nút chân bảng `"Chọn tất cả..."` / `"Bỏ chọn toàn bộ..."` hoạt động chính xác. | `1440px`, `375px` · HR/Admin | `PASS` | Đợt 2 — Đạt |
+| [x] | `UI-R19-01` | **P1** | **Tab 1 — `"Nhân sự từ HRM"`:** Nút CTA trên header đổi nhãn linh hoạt (`"Đồng bộ {n} người đã chọn"` vs `"Đồng bộ danh sách ({m})"`), tự disable khi 0 dòng; click dòng bật/tắt checkbox mượt; nút chân bảng `"Chọn tất cả..."` / `"Bỏ chọn toàn bộ..."` hoạt động chính xác. | `1440px`, `375px` · HR/Admin | `PASS` | Đợt 2 — Đạt (đồng bộ nhãn tab PR #106) |
 | [x] | `UI-R19-02` | **P1** | **Dải kết quả đồng bộ & Edge case chọn ẩn:** Sau khi đồng bộ, dải xanh `"Kết quả đồng bộ gần nhất"` hiện đủ 5 chỉ số và đóng được bằng `X`; bấm đồng bộ mở `ConfirmDialog` hiển thị đúng số lượng thực tế sẽ đồng bộ (lọc lại theo danh sách mới khi đổi bộ lọc Phòng ban/Trạng thái). | `1440px` · HR/Admin | `FIXED (Chờ Verify)` | `BUG-UI-02` — Đã bổ sung `ConfirmDialog` & tính `syncTargets` theo danh sách hiện hành ở PR #90 (`3b38bba`) & PR #94 (`1261fe3`, có test `ui-ux-smoke.spec.ts`); chờ verify thủ công trên Staging |
 | [x] | `UI-R19-03` | **P1** | **Tab 2 — `"Nhật ký đồng bộ"` & Drawer JSON:** 4 pill trạng thái (`Tất cả`, `Đã đồng bộ`, `Bỏ qua`, `Lỗi`) + tìm mã NV/email + phân trang `15 dòng/trang`; click dòng hoặc `"Xem"` mở `Drawer` hiển thị metadata và khối `<pre>` JSON Payload gọn gàng (JSON dài có cuộn ngang, không vỡ Drawer trên `375px`). | `1440px`, `375px` · HR/Admin | `PASS` | Đợt 2 — Đạt |
 | [x] | `UI-R19-04` | **P1** | **Tab 3 — `"Đối soát kết quả đào tạo"`:** Thanh tiến độ tổng hợp (`ProgressBar`), điểm năng lực TB và badge trạng thái đào tạo hiển thị rõ; kiểm tra ô tìm kiếm từ khóa cục bộ khi bảng có nhiều hơn 1 trang (`15 dòng/trang`). | `1440px`, `375px` · HR/Admin | `FAIL` | `BUG-UI-03` (Major) — `frontend/src/app/(portal)/hrm/page.tsx:213-223` |
+| [ ] | `UI-R19-05` | **P1** | **Cảnh báo lỗi đồng bộ & Bảo vệ tài khoản đã khóa (PR #101–#106):** Khi đợt đồng bộ có `failedCount > 0`, hiển thị badge/toast lỗi rõ ràng; quá trình đồng bộ HRM giữ nguyên trạng thái khóa đối với tài khoản đã bị Admin khóa trước đó. | `1440px` · HR/Admin | | *(Bổ sung sau PR #101–#106 — chờ verify UI thủ công)* |
 
 ---
 
-#### Route 20: `/audit-logs` — Nhật ký quản trị tài khoản (`app/(portal)/audit-logs/page.tsx`, bổ sung từ PR #87)
+#### Route 20: `/audit-logs` — Nhật ký quản trị (`app/(portal)/audit-logs/page.tsx`, mở rộng 35 hành động ở PR #101–#106)
 > **Role:** `ADMIN` only · **Ưu tiên:** P1 · **Phụ trách:** Tân · **UAT chéo:** Huy
 
 | Tick | Mã | Ưu tiên | Hạng mục kiểm tra UI/UX | Viewport / Role | Kết quả | Bug ID / Ghi chú |
 | :---: | :--- | :---: | :--- | :--- | :---: | :--- |
-| [x] | `UI-R20-01` | **P1** | **Danh sách, Bộ lọc & Phân trang (`25 dòng/trang`):** Mở từ Sidebar `"Nhật ký quản trị"`; hiển thị đúng badge 6 loại hành động (`CREATE`, `PROFILE_UPDATE`, `ROLE_CHANGE`, `LOCK`, `UNLOCK`, `DELETE`), thời gian giờ Việt Nam, người thực hiện & đối tượng; lọc từ khóa, loại hành động và khoảng ngày `from`–`to` hoạt động chuẩn ở `1440px` & `375px`. | `1440px`, `375px` · Admin | `PASS (Chờ UAT chéo)` | Tân verify PASS trên Azure Staging (`24/12`, PR #100) + Playwright `audit-logs.spec.ts`; chờ Huy UAT chéo |
+| [x] | `UI-R20-01` | **P1** | **Danh sách, Bộ lọc & Phân trang (`25 dòng/trang`):** Mở từ Sidebar nhóm `Quản trị hệ thống` → `"Nhật ký quản trị"`; hiển thị thời gian giờ Việt Nam, người thực hiện, cột `"Đối tượng liên quan"` và badge hành động; lọc từ khóa, loại hành động và khoảng ngày `from`–`to` hoạt động chuẩn ở `1440px` & `375px`. | `1440px`, `375px` · Admin | `PASS (Chờ UAT chéo)` | Tân verify PASS trên Azure Staging (`24/12`, PR #100) + Playwright `audit-logs.spec.ts`; chờ Huy UAT chéo |
 | [x] | `UI-R20-02` | **P1** | **Xử lý lỗi tải & Nút Thử lại:** Khi API `/users/audit-logs` lỗi mạng/500 hiển thị trạng thái lỗi rõ ràng kèm nút `"Thử lại"` tải lại dữ liệu thành công. | `1440px` · Admin | `PASS (Chờ UAT chéo)` | Tân verify PASS trên Azure Staging (`24/12`, PR #100) + Playwright `audit-logs.spec.ts`; chờ Huy UAT chéo |
 | [x] | `UI-R20-03` | **P0** | **Bảo vệ RBAC (`403` UI):** `HR`, `TRAINER`, `EMPLOYEE` truy cập trực tiếp `/audit-logs` bị chặn bằng màn hình từ chối quyền và không gọi lộ dữ liệu nhật ký. | `1440px` · Non-Admin | `PASS (Chờ UAT chéo)` | Tân verify PASS trên Azure Staging (`24/12`, PR #100) + Playwright `audit-logs.spec.ts`; chờ Huy UAT chéo |
+| [ ] | `UI-R20-04` | **P1** | **Bộ lọc 6 nhóm (`<optgroup>`) / 35 hành động & Đối tượng phi người dùng (PR #101–#106):** Dropdown hành động phân nhóm 6 `<optgroup>` (35 hành động); cột `"Đối tượng liên quan"` hiển thị đúng cả người dùng và đối tượng khóa học, đề thi, phòng ban, lộ trình, ghi danh; chi tiết hiển thị rõ giá trị trước/sau (`before/after`). | `1440px`, `375px` · Admin | | *(Bổ sung sau PR #101–#106; đã phủ tự động tại `audit-logs.spec.ts` cho snapshot hủy ghi danh & sửa đề thi — chờ verify UI thủ công)* |
 
 ---
 
@@ -399,33 +408,41 @@ Bảng dưới đây tổng hợp các điểm nhạy cảm phát hiện trực 
 | 1 | `/` (`UI-R01`) | Huy | Trọng | 3 | 3 | 0 | 0 | `Done (3/3 PASS)` |
 | 2 | `/login` (`UI-R02`) | Huy | Trọng | 5 | 5 | 0 | 0 | `Done (5/5 PASS)` |
 | 3 | `/change-password` (`UI-R03`) | Huy | Trọng | 5 | 5 | 0 | 0 | `Done (5/5 PASS)` |
-| 4 | `/dashboard` (`UI-R04`) | Huy / Trọng | Trọng / Huy | 6 | 2 | 4 | 0 | `Done (2 PASS · 4 FAIL)` |
+| 4 | `/dashboard` (`UI-R04`) | Huy / Trọng | Trọng / Huy | 8 | 2 | 4 | 0 | `In Progress (6/8 — 2 PASS · 4 FAIL · 2 mới PR #101–#106)` |
 | 5 | `/my-learning` (`UI-R05`) | Trọng | Trâm | 4 | 4 | 0 | 0 | `Done (4/4 PASS)` |
 | 6 | `/learning-paths/[id]` (`UI-R06`) | Trọng | Trâm | 6 | 5 | 1 | 0 | `Done (5 PASS · 1 FAIL)` |
-| 7 | `/courses/[id]` + AI Tutor (`UI-R07`) | Trọng | Trâm | 10 | 9 | 1 | 0 | `Done (9 PASS · 1 FAIL)` |
+| 7 | `/courses/[id]` + AI Tutor (`UI-R07`) | Trọng | Trâm | 11 | 9 | 1 | 0 | `In Progress (10/11 — 9 PASS · 1 FAIL · 1 mới PR #101–#106)` |
 | 8 | `/quizzes/[id]` (`UI-R08`) | Trâm | Tân | 7 | 5 | 2 | 0 | `Done (5 PASS · 2 FAIL)` |
 | 9 | `/progress` (`UI-R09`) | Trọng | Trâm | 4 | 3 | 1 | 0 | `Done (3 PASS · 1 FAIL)` |
 | 10 | `/notifications` (`UI-R10`) | Huy | Trọng | 4 | 3 | 1 | 0 | `Done (3 PASS · 1 Fixed chờ verify — PR #88/#94)` |
-| 11 | `/profile` (`UI-R11`) | Tân | Huy (22/12 ✅) | 4 | 4 | 0 | 0 | `Done (4/4 PASS · UAT chéo xong)` |
+| 11 | `/profile` (`UI-R11`) | Tân | Huy (22/12 — Xong) | 4 | 4 | 0 | 0 | `Done (4/4 PASS · UAT chéo xong)` |
 | 12 | `/courses` (`UI-R12`) | Trọng | Trâm | 4 | 3 | 1 | 0 | `Done (3 PASS · 1 FAIL)` |
-| 13 | `/courses/[id]/builder` + Quiz Panel (`UI-R13`) | Trọng / Trâm | Trâm / Tân | 8 | 5 | 2 | 0 | `In Progress (7/8 — còn UI-R13-08)` |
+| 13 | `/courses/[id]/builder` + Quiz Panel (`UI-R13`) | Trọng / Trâm | Trâm / Tân | 9 | 5 | 2 | 0 | `In Progress (7/9 — còn UI-R13-08 & UI-R13-09)` |
 | 14 | `/learning-paths` (`UI-R14`) | Trọng | Trâm | 4 | 4 | 0 | 0 | `Done (4/4 PASS — đóng UI-RISK-03 ở PR #94)` |
-| 15 | `/enrollments` (`UI-R15`) | Trọng | Trâm | 5 | 3 | 2 | 0 | `Done (3 PASS · 2 FAIL)` |
+| 15 | `/enrollments` (`UI-R15`) | Trọng | Trâm | 6 | 3 | 2 | 0 | `In Progress (5/6 — 3 PASS · 2 FAIL · 1 mới PR #101–#106)` |
 | 16 | `/competency` (`UI-R16`) | Trâm | Tân | 4 | 3 | 1 | 0 | `Done (3 PASS · 1 FAIL — đóng BUG-UI-09 ở PR #91)` |
 | 17 | `/reports` (`UI-R17`) | Huy | Trọng | 3 | 3 | 0 | 0 | `Done (3/3 PASS — đóng BUG-UI-05 ở PR #94)` |
-| 18 | `/users` (`UI-R18`) | Tân | Huy (22/12 ✅) | 5 | 5 | 0 | 0 | `Done (5/5 PASS — đóng BUG-UI-01 ở PR #94)` |
-| 19 | `/hrm` (`UI-R19`) | Tân | Huy (22/12 ✅) | 4 | 2 | 2 | 0 | `Done (2 PASS · 1 Fixed chờ verify · 1 FAIL)` |
-| 20 | `/audit-logs` (`UI-R20`, PR #87) | Tân | Huy | 3 | 3 | 0 | 0 | `3/3 PASS (Tân 24/12 · Chờ Huy UAT chéo)` |
-| — | **TỔNG CỘNG** | **4 thành viên** | **100% chéo** | **113** | **94** | **18** | **0** | **99.1% (112/113 — còn `UI-R13-08`; gồm 16 FAIL & 2 Fixed chờ verify là `UI-R10-04`, `UI-R19-02`)** |
+| 18 | `/users` (`UI-R18`) | Tân | Huy (22/12 — Xong) | 7 | 5 | 0 | 0 | `In Progress (5/7 — 5 PASS · 2 mới PR #101–#106)` |
+| 19 | `/hrm` (`UI-R19`) | Tân | Huy (22/12 — Xong) | 5 | 2 | 2 | 0 | `In Progress (4/5 — 2 PASS · 1 Fixed · 1 FAIL · 1 mới PR #101–#106)` |
+| 20 | `/audit-logs` (`UI-R20`) | Tân | Huy | 4 | 3 | 0 | 0 | `In Progress (3/4 PASS — chờ Huy UAT chéo & 1 mới PR #101–#106)` |
+| — | **TỔNG CỘNG** | **4 thành viên** | **100% chéo** | **122** | **94** | **18** | **0** | **112/122 đã kiểm thủ công (94 PASS · 16 FAIL · 2 Fixed chờ verify `UI-R10-04`, `UI-R19-02` · 10 chưa chạy thủ công gồm `UI-R13-08` & 9 mục mới PR #101–#106)** |
 
-> **Cập nhật Automation UI E2E (`e2e/ui-tests/` — 26/12/2026, sau PR #90–#100):**
-> - Bộ kiểm thử giao diện tự động (`npm --prefix e2e run test:ui-smoke`) đạt **19/19 PASS trên Azure Staging** (`1.6m`, `0` lỗi Console/Hydration, `0px` tràn ngang `1440×900` & `375×812`) trên **5 file spec**: `ui-ux-smoke.spec.ts` (đã phủ ConfirmDialog HRM/lộ trình, bộ lọc báo cáo/năng lực, mock `/reports/course-options` cho PR #97 và 5 ca smoke), `admin-users.spec.ts`, `audit-logs.spec.ts`, `ai-tutor.spec.ts` và `session.spec.ts`.
+> **Cập nhật Automation & CI (`develop` @ `0fade77` — 28/12/2026, sau PR #101–#106):**
+> - **Backend Unit Tests (Jest):** **17 suites / 258/258 runtime tests** (246 khai báo tĩnh).
+> - **Playwright API E2E (`e2e/tests/`):** **5 files / 19 tests**.
+> - **Playwright UI Smoke E2E (`e2e/ui-tests/`):** **5 files / 26 runtime tests** (23 khai báo tĩnh; tăng +7 kịch bản sau PR #100):
+>   - `admin-users.spec.ts` (4 tests): bổ sung CRUD phòng ban, chuyển nhân sự đa trang và chuyển trước khi xóa.
+>   - `ai-tutor.spec.ts` (2 runtime tests: `1440px` & `375px`).
+>   - `audit-logs.spec.ts` (5 tests): bổ sung snapshot hủy ghi danh và lọc thay đổi đề thi kèm giá trị trước/sau.
+>   - `session.spec.ts` (2 tests): bổ sung luồng làm bài trên phiên bản đề đã mở và nộp bài bằng `attemptId` phiên.
+>   - `ui-ux-smoke.spec.ts` (13 runtime tests): bổ sung gia hạn hàng loạt đa trang theo học viên, drill-down quá hạn từ Dashboard theo kỳ/phạm vi sang danh sách quá hạn & gia hạn, cùng bản vá hover sidebar trên Linux CI (`4de609a`).
+> - **Cổng CI (`.github/workflows/ci.yml`, PR #105 `8faf93a`):** siết chặt Frontend ESLint (`npm run lint`, gỡ `|| true`) và tự động chạy `npm run test:ui-smoke` (tự khởi chạy BE + FE qua `playwright.ui.config.ts`) trên mọi push/PR vào `main`/`develop`, tải lên artifact `playwright-ui-smoke-report`.
 >
-> **Cập nhật UAT Tuần 9 (tính tới 26/12/2026):**
-> - **Đức Huy:** Hoàn tất UAT chéo `/profile` (`4/4 PASS`), `/users`, `/hrm` ([WEEK9-CROSS-UAT-DUC-HUY.md](./WEEK9-CROSS-UAT-DUC-HUY.md)); còn UAT chéo `/audit-logs` (`UI-R20-01..03`) và verify lại `BUG-UI-02`, `BUG-UI-04`.
-> - **Minh Tân:** Hoàn tất verify `/audit-logs` (`3/3 PASS`, 24/12), verify `BUG-UI-09` xuất Excel 5 bộ lọc (`MT-037` PASS, 24/12) và chốt `19/19` Playwright UI Smoke PASS (PR #100, 26/12).
+> **Cập nhật UAT & Defect mở (tính tới 28/12/2026):**
+> - **Đức Huy:** Hoàn tất UAT chéo `/profile` (`4/4 PASS`), `/users`, `/hrm` ([WEEK9-CROSS-UAT-DUC-HUY.md](./WEEK9-CROSS-UAT-DUC-HUY.md)); còn UAT chéo `/audit-logs` (`UI-R20-01..04`) và verify lại `BUG-UI-02`, `BUG-UI-04`.
+> - **Minh Tân:** Hoàn tất verify `/audit-logs` (`3/3 PASS`, 24/12), verify `BUG-UI-09` xuất Excel 5 bộ lọc (`MT-037` PASS, 24/12); bộ tự động hóa sau PR #101–#106 nâng lên `26` UI Smoke + `19` API E2E + `258/258` Unit Tests.
 > - **Ngọc Trâm:** Hoàn tất kiểm tra `/quizzes/[id]` (`BUG-UI-06`, `BUG-UI-07`; PASS `MT-031`), `/competency` (`BUG-UI-08`, `BUG-UI-09`) và `QuizManagerPanel` (`BUG-UI-10`).
-> - **Thanh Trọng & Quang Hưng:** Đã sửa code `BUG-UI-01`, `BUG-UI-02`, `BUG-UI-04`, `BUG-UI-05`, `BUG-UI-09`, `UI-RISK-03`, `UI-RISK-06` (PR #88, #90, #91, #94); còn **5 lỗi UI mở trong code** cần xử lý: `BUG-UI-03`, `BUG-UI-06`, `BUG-UI-07`, `BUG-UI-08`, `BUG-UI-10`.
+> - **Thanh Trọng & Quang Hưng:** Đã sửa code `BUG-UI-01`, `BUG-UI-02`, `BUG-UI-04`, `BUG-UI-05`, `BUG-UI-09`, `UI-RISK-03`, `UI-RISK-06` (PR #88, #90, #91, #94); **5 lỗi UI mở trong code** vẫn cần theo dõi và xử lý: `BUG-UI-03`, `BUG-UI-06`, `BUG-UI-07`, `BUG-UI-08`, `BUG-UI-10`.
 
 ### 7.3 Biểu mẫu ghi nhận Defect UI/UX (`BUG-UI-##`)
 
