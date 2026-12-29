@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kiến trúc tổng thể · Corporate LMS</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f7f8f5;
+      --color-ink:     #15221c;
+      --color-muted:   #475b6e;
+      --color-soft:    #51615a;
+      --color-accent:  #176552;
+      --color-link:    #1b6ca8;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+
+    .frame { max-width: 1120px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+
+    svg { width: 100%; min-width: 960px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">ARCHITECTURE · 3A1252C + LOCAL CHANGES · CORPORATE LMS</p>
+    <h1>Kiến trúc tổng thể hệ thống Corporate LMS</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="lms-arch-overview-title lms-arch-overview-desc">
+        <title id="lms-arch-overview-title">Kiến trúc tổng thể hệ thống Corporate LMS</title>
+        <desc id="lms-arch-overview-desc">Sơ đồ kiến trúc 4 tầng của Corporate LMS NovaTech từ bốn vai trò người dùng qua Nginx và Next.js 16 tới NestJS 12 API, PostgreSQL pgvector, Redis, lưu trữ PDF và dịch vụ AI/SMTP.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475b6e"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#176552"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#1b6ca8"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f7f8f5"/>
+
+        <!-- Zones (drawn first) -->
+        <rect x="424" y="64" width="208" height="340" rx="8"
+              fill="rgba(21,34,28,0.02)" stroke="rgba(21,34,28,0.12)" stroke-width="0.8"/>
+        <rect x="440" y="68" width="96" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="488" y="77" fill="#51615a" font-size="7" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.14em">APPLICATION</text>
+
+        <rect x="720" y="64" width="200" height="428" rx="8"
+              fill="rgba(21,34,28,0.02)" stroke="rgba(21,34,28,0.12)" stroke-width="0.8"/>
+        <rect x="736" y="68" width="124" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="798" y="77" fill="#51615a" font-size="7" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.14em">DATA &amp; EXTERNAL</text>
+
+        <!-- Arrows (drawn before nodes, all orthogonal r=8) -->
+        <!-- Users -> Nginx -->
+        <line x1="176" y1="244" x2="232" y2="244" stroke="#1b6ca8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+
+        <!-- Nginx -> Next.js (upper port y=228) -->
+        <path d="M 360,228 H 388 Q 396,228 396,220 V 148 Q 396,140 404,140 H 440"
+              fill="none" stroke="#1b6ca8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+
+        <!-- Nginx -> NestJS API (lower port y=260) -->
+        <path d="M 360,260 H 388 Q 396,260 396,268 V 332 Q 396,340 404,340 H 440"
+              fill="none" stroke="#1b6ca8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+
+        <!-- Next.js -> NestJS API (primary accent flow) -->
+        <line x1="528" y1="176" x2="528" y2="300" stroke="#176552" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+        <!-- NestJS API -> 4 right targets via fanned ports y=312, 328, 344, 360 (16px spacing) -->
+        <!-- Port 1 -> PostgreSQL -->
+        <path d="M 616,312 H 644 Q 652,312 652,304 V 144 Q 652,136 660,136 H 736"
+              fill="none" stroke="#475b6e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- Port 2 -> Redis -->
+        <path d="M 616,328 H 660 Q 668,328 668,320 V 240 Q 668,232 676,232 H 736"
+              fill="none" stroke="#475b6e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- Port 3 -> Uploads -->
+        <path d="M 616,344 H 676 Q 684,344 684,336 V 336 Q 684,328 692,328 H 736"
+              fill="none" stroke="#475b6e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- Port 4 -> Gemini AI & SMTP (dashed external) -->
+        <path d="M 616,360 H 660 Q 668,360 668,368 V 420 Q 668,428 676,428 H 736"
+              fill="none" stroke="#1b6ca8" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow-link)"/>
+
+        <!-- Arrow labels (opaque paper masks, 6-10px gap from stroke, clear of all boxes) -->
+        <rect x="180" y="224" width="48" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="204" y="233" fill="#1b6ca8" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">HTTPS</text>
+
+        <rect x="392" y="120" width="40" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="412" y="129" fill="#1b6ca8" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">WEB /</text>
+
+        <rect x="384" y="348" width="48" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="408" y="357" fill="#1b6ca8" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">/API/V1</text>
+
+        <rect x="536" y="232" width="68" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="570" y="241" fill="#176552" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">REST · JWT</text>
+
+        <rect x="664" y="116" width="56" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="692" y="125" fill="#51615a" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">PRISMA</text>
+
+        <rect x="676" y="212" width="44" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="698" y="221" fill="#51615a" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">REDIS</text>
+
+        <rect x="688" y="308" width="32" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="704" y="317" fill="#51615a" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">PDF</text>
+
+        <rect x="676" y="436" width="44" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="698" y="445" fill="#1b6ca8" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">HTTPS</text>
+
+        <!-- Node 1: Users (Input) -->
+        <rect x="40" y="208" width="136" height="72" rx="6" fill="#f7f8f5"/>
+        <rect x="40" y="208" width="136" height="72" rx="6" fill="rgba(71,91,110,0.10)" stroke="#51615a" stroke-width="1"/>
+        <rect x="48" y="216" width="36" height="12" rx="2" fill="transparent" stroke="rgba(81,97,90,0.45)" stroke-width="0.8"/>
+        <text x="66" y="225" fill="#51615a" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">USER</text>
+        <text x="108" y="246" fill="#15221c" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">4 Vai trò RBAC</text>
+        <text x="108" y="264" fill="#475b6e" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">EMP·TRN·HR·ADM</text>
+
+        <!-- Node 2: Nginx Proxy (Edge) -->
+        <rect x="232" y="208" width="128" height="72" rx="6" fill="#f7f8f5"/>
+        <rect x="232" y="208" width="128" height="72" rx="6" fill="rgba(21,34,28,0.03)" stroke="rgba(21,34,28,0.30)" stroke-width="1"/>
+        <rect x="240" y="216" width="36" height="12" rx="2" fill="transparent" stroke="rgba(21,34,28,0.22)" stroke-width="0.8"/>
+        <text x="258" y="225" fill="#51615a" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">EDGE</text>
+        <text x="296" y="246" fill="#15221c" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Nginx Proxy</text>
+        <text x="296" y="264" fill="#475b6e" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">:8080 -&gt; :80/443</text>
+
+        <!-- Node 3: Next.js Web App -->
+        <rect x="440" y="104" width="176" height="72" rx="6" fill="#f7f8f5"/>
+        <rect x="440" y="104" width="176" height="72" rx="6" fill="#ffffff" stroke="#15221c" stroke-width="1"/>
+        <rect x="448" y="112" width="32" height="12" rx="2" fill="transparent" stroke="rgba(21,34,28,0.40)" stroke-width="0.8"/>
+        <text x="464" y="121" fill="#15221c" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">WEB</text>
+        <text x="528" y="142" fill="#15221c" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Next.js 16 Portal</text>
+        <text x="528" y="160" fill="#475b6e" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">:3001 · 20 trang</text>
+
+        <!-- Node 4: NestJS API Core (FOCAL) -->
+        <rect x="440" y="300" width="176" height="80" rx="6" fill="#f7f8f5"/>
+        <rect x="440" y="300" width="176" height="80" rx="6" fill="rgba(23,101,82,0.08)" stroke="#176552" stroke-width="1.2"/>
+        <rect x="448" y="308" width="32" height="12" rx="2" fill="transparent" stroke="rgba(23,101,82,0.50)" stroke-width="0.8"/>
+        <text x="464" y="317" fill="#176552" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">API</text>
+        <text x="528" y="342" fill="#15221c" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">NestJS 12 API</text>
+        <text x="528" y="362" fill="#475b6e" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">:3000 · 16 mod · 91 API</text>
+
+        <!-- Node 5: PostgreSQL -->
+        <rect x="736" y="100" width="168" height="72" rx="6" fill="#f7f8f5"/>
+        <rect x="736" y="100" width="168" height="72" rx="6" fill="rgba(21,34,28,0.05)" stroke="#475b6e" stroke-width="1"/>
+        <rect x="744" y="108" width="28" height="12" rx="2" fill="transparent" stroke="rgba(71,91,110,0.50)" stroke-width="0.8"/>
+        <text x="758" y="117" fill="#475b6e" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">DB</text>
+        <text x="820" y="138" fill="#15221c" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">PostgreSQL 16</text>
+        <text x="820" y="156" fill="#475b6e" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">24 bảng · pgvector</text>
+
+        <!-- Node 6: Redis -->
+        <rect x="736" y="196" width="168" height="72" rx="6" fill="#f7f8f5"/>
+        <rect x="736" y="196" width="168" height="72" rx="6" fill="rgba(21,34,28,0.05)" stroke="#475b6e" stroke-width="1"/>
+        <rect x="744" y="204" width="44" height="12" rx="2" fill="transparent" stroke="rgba(71,91,110,0.50)" stroke-width="0.8"/>
+        <text x="766" y="213" fill="#475b6e" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CACHE</text>
+        <text x="820" y="234" fill="#15221c" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Redis 7</text>
+        <text x="820" y="252" fill="#475b6e" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">cache v6 · AI limit</text>
+
+        <!-- Node 7: PDF Uploads -->
+        <rect x="736" y="292" width="168" height="72" rx="6" fill="#f7f8f5"/>
+        <rect x="736" y="292" width="168" height="72" rx="6" fill="rgba(21,34,28,0.05)" stroke="#475b6e" stroke-width="1"/>
+        <rect x="744" y="300" width="36" height="12" rx="2" fill="transparent" stroke="rgba(71,91,110,0.50)" stroke-width="0.8"/>
+        <text x="762" y="309" fill="#475b6e" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">FILE</text>
+        <text x="820" y="330" fill="#15221c" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Uploads Volume</text>
+        <text x="820" y="348" fill="#475b6e" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">/app/uploads · PDF</text>
+
+        <!-- Node 8: Gemini AI & SMTP (Optional external) -->
+        <rect x="736" y="392" width="168" height="72" rx="6" fill="#f7f8f5"/>
+        <rect x="736" y="392" width="168" height="72" rx="6" fill="rgba(21,34,28,0.02)" stroke="rgba(21,34,28,0.28)" stroke-width="1" stroke-dasharray="4,3"/>
+        <rect x="744" y="400" width="32" height="12" rx="2" fill="transparent" stroke="rgba(81,97,90,0.40)" stroke-width="0.8"/>
+        <text x="760" y="409" fill="#51615a" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">EXT</text>
+        <text x="820" y="430" fill="#15221c" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Gemini AI &amp; SMTP</text>
+        <text x="820" y="448" fill="#475b6e" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">RAG · email (tùy chọn)</text>
+
+        <!-- Legend strip -->
+        <line x1="40" y1="524" x2="920" y2="524" stroke="rgba(21,34,28,0.12)" stroke-width="0.8"/>
+        <text x="40" y="540" fill="#475b6e" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">LEGEND</text>
+
+        <rect x="40" y="556" width="14" height="10" rx="2" fill="rgba(23,101,82,0.08)" stroke="#176552" stroke-width="1"/>
+        <text x="60" y="564" fill="#475b6e" font-size="9" font-family="'Geist', system-ui, sans-serif">Lõi API trọng tâm</text>
+
+        <rect x="192" y="556" width="14" height="10" rx="2" fill="#ffffff" stroke="#15221c" stroke-width="1"/>
+        <text x="212" y="564" fill="#475b6e" font-size="9" font-family="'Geist', system-ui, sans-serif">Ứng dụng Web</text>
+
+        <rect x="332" y="556" width="14" height="10" rx="2" fill="rgba(21,34,28,0.05)" stroke="#475b6e" stroke-width="1"/>
+        <text x="352" y="564" fill="#475b6e" font-size="9" font-family="'Geist', system-ui, sans-serif">Lưu trữ / Cache</text>
+
+        <rect x="480" y="556" width="14" height="10" rx="2" fill="rgba(21,34,28,0.02)" stroke="rgba(21,34,28,0.28)" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="500" y="564" fill="#475b6e" font-size="9" font-family="'Geist', system-ui, sans-serif">Ngoài / Tùy chọn</text>
+
+        <line x1="636" y1="561" x2="664" y2="561" stroke="#1b6ca8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="672" y="564" fill="#475b6e" font-size="9" font-family="'Geist', system-ui, sans-serif">HTTP / HTTPS</text>
+
+        <line x1="784" y1="561" x2="812" y2="561" stroke="#176552" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <text x="820" y="564" fill="#475b6e" font-size="9" font-family="'Geist', system-ui, sans-serif">Luồng chính</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>
