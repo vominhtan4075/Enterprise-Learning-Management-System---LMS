@@ -906,6 +906,7 @@ function EnrollmentDirectory({
           status: statusFilter || undefined,
           department: deptFilter.trim() || undefined,
           overdue: statusFilter === 'OVERDUE' ? true : undefined,
+          search: localKeyword.trim() || undefined,
         });
         if (!active) return;
         if (page > Math.max(1, res.totalPages))
@@ -1605,7 +1606,10 @@ function EnrollmentDirectory({
                 : 'Tìm tên, email, chương trình trong trang'
             }
             search={localKeyword}
-            onSearch={setLocalKeyword}
+            onSearch={(v) => {
+              setPage(1);
+              setLocalKeyword(v);
+            }}
             active={
               [statusFilter, typeFilter, deptFilter, period].filter(Boolean)
                 .length

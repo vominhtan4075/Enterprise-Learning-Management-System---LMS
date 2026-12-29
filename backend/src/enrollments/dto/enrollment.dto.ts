@@ -139,6 +139,11 @@ export class AssignPathDto {
 }
 
 export class QueryEnrollmentsDto {
+  @ApiPropertyOptional({ description: 'Tìm kiếm theo tên, email học viên hoặc tên/mã khóa học, lộ trình' })
+  @IsOptional()
+  @IsString()
+  search?: string;
+
   @ApiPropertyOptional({ description: 'Ngày giao từ (YYYY-MM-DD, giờ Việt Nam)' })
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)

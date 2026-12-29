@@ -310,6 +310,34 @@ export default function NotificationsCenterPage() {
                   </span>
                 </button>
               ))}
+              {list.totalPages > 1 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 bg-[var(--bg-subtle)]/40 text-xs text-[var(--text-secondary)]">
+                  <span className="tabular-nums">
+                    Trang {list.page} / {list.totalPages} · Tổng {list.total}{' '}
+                    thông báo
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={list.page <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    >
+                      Trang trước
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={list.page >= list.totalPages}
+                      onClick={() =>
+                        setPage((p) => Math.min(list.totalPages, p + 1))
+                      }
+                    >
+                      Trang sau
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </>

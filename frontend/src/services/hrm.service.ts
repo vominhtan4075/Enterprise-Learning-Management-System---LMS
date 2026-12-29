@@ -42,6 +42,7 @@ export const hrmService = {
   getTrainingStatus(params?: {
     page?: number;
     limit?: number;
+    search?: string;
     employeeCode?: string;
     email?: string;
     department?: string;

@@ -140,6 +140,7 @@ export default function HrmIntegrationPortalPage() {
         const res = await hrmService.getTrainingStatus({
           page: statusPage,
           limit: statusSize,
+          search: statusKeyword.trim() || undefined,
           department: statusDept || undefined,
         });
         if (signal.aborted) return;
@@ -159,7 +160,14 @@ export default function HrmIntegrationPortalPage() {
         if (!signal.aborted) setLoadingStatus(false);
       }
     },
-    [statusSize, statusPage, statusDept, showError, updateTrainingDepartments],
+    [
+      statusSize,
+      statusPage,
+      statusKeyword,
+      statusDept,
+      showError,
+      updateTrainingDepartments,
+    ],
   );
 
   useEffect(() => {
@@ -186,6 +194,14 @@ export default function HrmIntegrationPortalPage() {
         e.employeeCode.toLowerCase().includes(q),
     );
   }, [mockEmployees, empKeyword]);
+
+  useEffect(() => {
+    const visibleSet = new Set(visibleMockEmployees.map((e) => e.employeeCode));
+    setSelectedCodes((prev) => {
+      const next = prev.filter((code) => visibleSet.has(code));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [visibleMockEmployees]);
 
   const allVisibleSelected =
     visibleMockEmployees.length > 0 &&
@@ -267,17 +283,7 @@ export default function HrmIntegrationPortalPage() {
     }
   };
 
-  const visibleTrainingRows = useMemo(() => {
-    const rows = trainingStatus?.data ?? [];
-    const q = statusKeyword.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter(
-      (r) =>
-        r.fullName.toLowerCase().includes(q) ||
-        r.email.toLowerCase().includes(q) ||
-        (r.employeeCode ?? '').toLowerCase().includes(q),
-    );
-  }, [trainingStatus?.data, statusKeyword]);
+  const visibleTrainingRows = trainingStatus?.data ?? [];
 
   return (
     <div className="staff-directory">
@@ -647,7 +653,10 @@ export default function HrmIntegrationPortalPage() {
           <FilterBar
             placeholder="Tìm tên, mã NV, email trong trang"
             search={statusKeyword}
-            onSearch={setStatusKeyword}
+            onSearch={(v) => {
+              setStatusPage(1);
+              setStatusKeyword(v);
+            }}
             active={Number(!!statusDept)}
             onReset={() => {
               setStatusPage(1);

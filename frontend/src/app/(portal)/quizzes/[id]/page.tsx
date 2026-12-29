@@ -406,6 +406,24 @@ function QuizExamInner() {
         badge={<Badge tone="accent">Bài kiểm tra</Badge>}
       />
 
+      {secondsLeft !== null && (
+        <div className="lg:hidden sticky top-16 z-20 flex items-center justify-between rounded-lg border border-[var(--border-default)] bg-white/95 px-4 py-2.5 shadow-sm backdrop-blur">
+          <span className="text-xs font-medium text-[var(--text-secondary)]">
+            Thời gian còn lại
+          </span>
+          <div
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold tabular-nums ${
+              secondsLeft <= 120
+                ? 'border-rose-300 bg-rose-50 text-rose-800'
+                : 'border-[var(--border-default)] bg-[var(--bg-subtle)] text-[var(--text-primary)]'
+            }`}
+          >
+            <Clock className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <span>{formatTimer(secondsLeft)}</span>
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Questions List */}
         <div className="space-y-4 lg:col-span-8">
@@ -416,7 +434,7 @@ function QuizExamInner() {
               <div
                 key={q.id}
                 id={`q-${q.id}`}
-                className={`rounded-lg border bg-white p-5 space-y-4 ${
+                className={`scroll-mt-24 rounded-lg border bg-white p-5 space-y-4 ${
                   isFlagged
                     ? 'border-amber-300'
                     : 'border-[var(--border-default)]'
