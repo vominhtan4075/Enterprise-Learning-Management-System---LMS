@@ -19,7 +19,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { PositionLevel, RoleCode } from '../../generated/prisma/client.js';
-import { PaginationQueryDto } from '../../common/utils/pagination.util.js';
+import { SearchPaginationQueryDto } from '../../common/utils/pagination.util.js';
 
 export class DepartmentDto {
   @ApiProperty({ example: 'Phát triển phần mềm', maxLength: 120 })
@@ -140,7 +140,21 @@ export class CreateUserDto {
   jobTitle?: string;
 }
 
-export class QueryUsersDto extends PaginationQueryDto {
+// Treat wildcard characters in employee codes and emails as literal text.
+export function userSearch(search?: string) {
+  const keyword = search?.trim();
+  if (!keyword) return;
+  const match = {
+    contains: keyword.replace(/[\\%_]/g, (c) => '\\' + c),
+    mode: 'insensitive' as const,
+  };
+  return {
+    match,
+    employee: { OR: [{ fullName: match }, { email: match }, { employeeCode: match }] },
+  };
+}
+
+export class QueryUsersDto extends SearchPaginationQueryDto {
   @ApiPropertyOptional({
     enum: RoleCode,
     description: 'Lọc theo mã vai trò (EMPLOYEE | TRAINER | HR | ADMIN)',
@@ -163,13 +177,6 @@ export class QueryUsersDto extends PaginationQueryDto {
   @IsOptional()
   @IsEnum(PositionLevel)
   position?: PositionLevel;
-
-  @ApiPropertyOptional({
-    description: 'Tìm kiếm theo họ tên, email hoặc mã nhân viên (ILIKE)',
-  })
-  @IsOptional()
-  @IsString()
-  search?: string;
 
   @ApiPropertyOptional({
     description: 'Lọc theo trạng thái kích hoạt (true / false)',

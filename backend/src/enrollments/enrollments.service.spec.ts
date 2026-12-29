@@ -2,7 +2,8 @@ import { jest, describe, beforeEach, it, expect } from '@jest/globals';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { EnrollmentsService } from './enrollments.service.js';
-import { ExtendProgramDto } from './dto/enrollment.dto.js';
+import { QueryHrmTrainingStatusDto } from '../hrm/dto/query-hrm.dto.js';
+import { ExtendProgramDto, QueryEnrollmentsDto } from './dto/enrollment.dto.js';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import {
@@ -365,6 +366,44 @@ describe('WP7 – EnrollmentsService & Helpers', () => {
         errorCode: 'AUTH_FORBIDDEN',
         status: 403,
       });
+    });
+
+    it('cho phép search và phân trang nhưng vẫn chặn tham số lạ', async () => {
+      for (const dto of [QueryEnrollmentsDto, QueryHrmTrainingStatusDto]) {
+        const params = plainToInstance(dto, { search: 'NV01', page: '2', limit: '15' });
+        const options = { whitelist: true, forbidNonWhitelisted: true };
+        expect(await validate(params, options)).toHaveLength(0);
+        expect(params.page).toBe(2);
+        expect(await validate(Object.assign(params, { other: 'x' }), options)).toHaveLength(1);
+      }
+    });
+
+    it('giữ phạm vi Trainer khi tìm theo học viên hoặc khóa học', async () => {
+      await service.findAll(trainerB, { search: ' Java ' });
+      const match = { contains: 'Java', mode: 'insensitive' };
+      expect(prismaMock.courseEnrollment.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({
+          OR: [{ assignedById: trainerB.id }, { course: { createdById: trainerB.id } }],
+          AND: { OR: [
+            { user: { OR: [{ fullName: match }, { email: match }, { employeeCode: match }] } },
+            { course: { OR: [{ title: match }, { code: match }] } },
+          ] },
+        }),
+      }));
+      expect(prismaMock.pathEnrollment.findMany).not.toHaveBeenCalled();
+    });
+
+    it('tìm theo lộ trình, nhưng trong một lộ trình chỉ tìm học viên', async () => {
+      await service.findAll(hrUser, { search: 'lp-int' });
+      expect(prismaMock.pathEnrollment.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ AND: { OR: expect.arrayContaining([
+          expect.objectContaining({ learningPath: expect.any(Object) }),
+        ]) } }),
+      }));
+      await service.findAll(hrUser, { pathId: 'p1', search: 'Minh' });
+      expect(prismaMock.pathEnrollment.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ pathId: 'p1', user: expect.objectContaining({ OR: expect.any(Array) }) }),
+      }));
     });
 
     it('lọc ngày giao theo giờ Việt Nam cho cả khóa học và lộ trình', async () => {

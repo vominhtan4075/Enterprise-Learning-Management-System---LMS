@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { SearchPaginationQueryDto } from '../../common/utils/pagination.util.js';
 import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
@@ -10,13 +11,10 @@ import {
   IsBoolean,
   IsEnum,
   IsIn,
-  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   Matches,
-  Max,
-  Min,
 } from 'class-validator';
 import {
   EnrollmentStatus,
@@ -138,7 +136,10 @@ export class AssignPathDto {
   allowIncomplete?: boolean;
 }
 
-export class QueryEnrollmentsDto {
+export class QueryEnrollmentsDto extends SearchPaginationQueryDto {
+  @ApiPropertyOptional({ description: 'Tìm học viên hoặc mã, tên khóa học và lộ trình. Khi đã chọn chương trình, chỉ tìm học viên.' })
+  declare search?: string;
+
   @ApiPropertyOptional({ description: 'Ngày giao từ (YYYY-MM-DD, giờ Việt Nam)' })
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
@@ -150,21 +151,6 @@ export class QueryEnrollmentsDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   @IsISO8601({ strict: true })
   to?: string;
-
-  @ApiPropertyOptional({ default: 1, minimum: 1 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  page?: number = 1;
-
-  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(100)
-  limit?: number = 20;
 
   @ApiPropertyOptional({
     enum: ['COURSE', 'PATH'],

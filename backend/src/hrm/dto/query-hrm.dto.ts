@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsEnum, IsOptional, IsString } from 'class-validator';
-import { PaginationQueryDto } from '../../common/utils/pagination.util.js';
+import { PaginationQueryDto, SearchPaginationQueryDto } from '../../common/utils/pagination.util.js';
 import { HrmSyncStatus } from '../../generated/prisma/enums.js';
 
 export class QueryHrmSyncLogsDto extends PaginationQueryDto {
@@ -26,7 +26,7 @@ export class QueryHrmSyncLogsDto extends PaginationQueryDto {
   search?: string;
 }
 
-export class QueryHrmTrainingStatusDto extends PaginationQueryDto {
+export class QueryHrmTrainingStatusDto extends SearchPaginationQueryDto {
   @ApiPropertyOptional({
     example: 'NV-2026-089',
     description: 'Lọc theo mã nhân viên HRM (employeeCode)',
