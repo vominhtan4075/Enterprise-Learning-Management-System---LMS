@@ -27,6 +27,7 @@ export const enrollmentsService = {
     department?: string;
     status?: EnrollmentStatus | '';
     overdue?: boolean | '';
+    search?: string;
   }): Promise<PaginatedResponse<EnrollmentItem>> {
     return apiGet<PaginatedResponse<EnrollmentItem>>('/enrollments', params);
   },
