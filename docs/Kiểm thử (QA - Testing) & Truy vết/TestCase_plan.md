@@ -131,7 +131,8 @@ Mỗi thành viên phụ trách một mảng test; phần sửa lỗi do nhóm p
 - **Manual Functional UAT (`MT-001`–`MT-044`):** **44/44 PASS** (Tuần 9, xem [full-44-manual-test-results.md](./full-44-manual-test-results.md)).
 - **AI Tutor (RAG):** đã tích hợp đầy đủ Backend (7 API `/api/v1/ai/*`, 32 unit tests) và Frontend (2 UI E2E tests tại 1440px & 375px), đã verify PASS trên Staging với `GEMINI_API_KEY` thật (PR #100); giữ ngoài 44 ca UAT chức năng MVP đợt này (`N/A`).
 - **Content Bank (`backend/prisma/content-bank/`):** **12/20 khóa `READY_TEST`**, còn **8 thư mục skeleton Java/React** cần hoàn thiện nội dung và kiểm định.
-- **Các hạng mục còn xử lý trước bàn giao:** đóng **5 lỗi UI mở** (`BUG-UI-03`, `06`, `07`, `08`, `10` theo dõi tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md)), hoàn tất UAT chéo `/audit-logs`, hoàn thiện 8 khóa Content Bank còn lại và bổ sung API E2E cho ma trận RBAC 91 endpoints / reminder integration / production NFR khi có ngưỡng duyệt.
+- **UAT chéo `/audit-logs` (29/12/2026):** Đức Huy đã hoàn tất kiểm thử chéo Route 20 `/audit-logs` (`UI-R20-01`–`UI-R20-04`: **4/4 PASS** trên Azure Staging kết hợp `audit-logs.spec.ts` 5/5 PASS; xem [WEEK9-CROSS-UAT-DUC-HUY.md](./WEEK9-CROSS-UAT-DUC-HUY.md)).
+- **Các hạng mục còn xử lý trước bàn giao:** đóng **5 lỗi UI mở** (`BUG-UI-03`, `06`, `07`, `08`, `10` theo dõi tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md)), verify lại `BUG-UI-02`/`BUG-UI-04`, hoàn thiện các khóa Content Bank còn lại và bổ sung API E2E cho ma trận RBAC 91 endpoints / reminder integration / production NFR khi có ngưỡng duyệt.
 
 # **7. Quy tắc chạy và báo cáo**
 

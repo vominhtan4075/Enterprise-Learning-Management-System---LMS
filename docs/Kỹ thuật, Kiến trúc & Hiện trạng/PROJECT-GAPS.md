@@ -46,7 +46,7 @@ Không phải mọi mục dưới đây đều là lỗi production; một số 
 
 ### Chưa thể xem là hoàn tất chỉ từ tài liệu hoặc test unit
 
-- Đóng sạch **5 lỗi UI/UX còn mở trong code** (`BUG-UI-03`, `06`, `07`, `08`, `10`), hoàn tất verify chéo trên Staging cho `BUG-UI-02/04` và UAT chéo Route 20 `/audit-logs` (`UI-R20-01..03`).
+- Đóng sạch **5 lỗi UI/UX còn mở trong code** (`BUG-UI-03`, `06`, `07`, `08`, `10`) và hoàn tất verify chéo trên Staging cho `BUG-UI-02/04` *(UAT chéo Route 20 `/audit-logs` — `UI-R20-01..04` đã hoàn tất **4/4 PASS** ngày 29/12/2026)*.
 - Hoàn thiện 8 khóa Content Bank còn lại (`4` khóa Java + `4` khóa React) và triển khai script nạp tự động vào Staging.
 - Quy tắc lộ trình (`LearningPath`) & năng lực ngoài phần Quiz được HR/PO phê duyệt cho Production.
 - Đối chiếu/đánh dấu lưu trữ các tài liệu `.docx` cũ (`doc/api-contract.docx`, `doc/CongNgheSuDung.docx`) và chốt yêu cầu mã hóa tài liệu.

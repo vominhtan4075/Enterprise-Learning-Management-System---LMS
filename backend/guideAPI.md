@@ -1,6 +1,6 @@
 # Tài Liệu API Backend – Corporate LMS NovaTech (DT02)
 
-> **Tài liệu chuẩn hóa tích hợp Frontend & Kiểm thử QA/BA.** Khớp 100% với mã nguồn Backend hiện hành (**16 Controllers / 83 REST Endpoints**, cập nhật `26/12/2026` @ `e6a5897`) và Swagger OpenAPI (`/api/docs`).
+> **Tài liệu chuẩn hóa tích hợp Frontend & Kiểm thử QA/BA.** Khớp 100% với mã nguồn Backend hiện hành (**16 Controllers / 91 REST Endpoints**, cập nhật `29/12/2026` @ `308a72b`) và Swagger OpenAPI (`/api/docs`).
 
 ---
 
@@ -27,7 +27,14 @@
 - **`RoleCode`:** `'EMPLOYEE' | 'TRAINER' | 'HR' | 'ADMIN'` (DB `roleId`: `1=EMPLOYEE`, `2=TRAINER`, `3=HR`, `4=ADMIN`).
 - **`PositionLevel`:** `'INTERN' | 'FRESHER' | 'JUNIOR' | 'SENIOR' | 'LEAD'` (Điểm chuẩn năng lực: `60 | 70 | 75 | 85 | 90`).
 - **`ContentType`:** `'VIDEO' | 'PDF' | 'MARKDOWN'` | **`QuizType`:** `'MODULE' | 'FINAL'` *(MVP v1.0 xử lý đồng nhất mọi Quiz theo cấp Học phần)*.
-- **`EnrollmentStatus`:** `'IN_PROGRESS' | 'COMPLETED' | 'OVERDUE'` | **`UnlockState`:** `'LOCKED' | 'UNLOCKED' | 'COMPLETED'` | **`UserAuditAction`:** `'CREATE' | 'PROFILE_UPDATE' | 'ROLE_CHANGE' | 'LOCK' | 'UNLOCK' | 'DELETE'`.
+- **`EnrollmentStatus`:** `'IN_PROGRESS' | 'COMPLETED' | 'OVERDUE'` | **`UnlockState`:** `'LOCKED' | 'UNLOCKED' | 'COMPLETED'` | **`COURSE_SKILLS`:** `'Onboarding' | 'Java Backend' | 'React Frontend' | 'Cloud & DevOps'`.
+- **`UserAuditAction` (35 hành động thuộc 6 nhóm):**
+  - *Tài khoản (6):* `CREATE | PROFILE_UPDATE | ROLE_CHANGE | LOCK | UNLOCK | DELETE`
+  - *Ghi danh (3):* `ENROLL | DEADLINE_CHANGE | UNENROLL`
+  - *Phòng ban (3):* `DEPARTMENT_CREATE | DEPARTMENT_RENAME | DEPARTMENT_DELETE`
+  - *Khóa học & học liệu (8):* `COURSE_CREATE | COURSE_SKILL_CHANGE | COURSE_PUBLISH | COURSE_UNPUBLISH | COURSE_DELETE | MODULE_DELETE | LESSON_DELETE | LESSON_CONTENT_CHANGE`
+  - *Đề kiểm tra (9):* `QUIZ_CREATE | QUIZ_DELETE | QUIZ_PUBLISH | QUIZ_UNPUBLISH | QUIZ_SETTINGS_CHANGE | QUESTION_CREATE | QUESTION_UPDATE | QUESTION_DELETE | QUESTIONS_IMPORT`
+  - *Lộ trình (6):* `PATH_CREATE | PATH_UPDATE | PATH_ARCHIVE | PATH_COURSE_ADD | PATH_COURSE_REMOVE | PATH_REORDER`
 
 ### 1.3. Chuẩn Phân Trang & Lỗi
 - **Phân trang chuẩn:** `{ data: T[], total: number, page: number, limit: number, totalPages: number }`.
@@ -45,7 +52,7 @@
 
 ---
 
-## 2. Bảng Tổng Hợp Toàn Bộ 83 REST Endpoints Theo Quyền (`RoleCode`)
+## 2. Bảng Tổng Hợp Toàn Bộ 91 REST Endpoints Theo Quyền (`RoleCode`)
 
 | Module | Endpoint | Quyền truy cập | Chức năng chính |
 | :--- | :--- | :--- | :--- |
@@ -54,9 +61,11 @@
 | | `POST /auth/refresh` | Public *(cookie `lms_refresh` + header `x-lms-session`)* | Xoay vòng refresh token nguyên tử (compare-and-swap) và cấp JWT mới trong khung 8 giờ |
 | | `GET /auth/me`, `PUT /auth/me` | Mọi Role | Xem hồ sơ (kể cả lúc đổi MK lần đầu) / Sửa `fullName` |
 | | `POST /auth/change-password`, `POST /auth/logout` | Mọi Role | Đổi mật khẩu (tăng `tokenVersion`, xóa toàn bộ `auth_sessions`) / Đăng xuất (xóa riêng `sid` hiện tại) |
-| **Users** | `POST /users`, `PUT /users/:id`, `DELETE /users/:id` | `ADMIN` | Tạo (mật khẩu mạnh hoặc tự sinh tạm), sửa, xóa mềm user *(ghi vết `user_audit_logs` trong transaction)* |
+| **Users** | `GET /users/departments` | `ADMIN, HR, TRAINER` | Danh mục phòng ban chuẩn hóa (`userCount` chỉ trả về cho `ADMIN`) |
+| | `POST /users/departments`, `PATCH /users/departments/:id`, `POST /users/departments/:id/transfer`, `DELETE /users/departments/:id` | `ADMIN` | CRUD phòng ban (đổi tên đồng bộ `ON UPDATE CASCADE`, xóa chặn `409` khi còn user) & chuyển nhân sự `ALL`/`SELECTED` (giao dịch `Serializable`, kiểm tra `expectedCount`) |
+| | `POST /users`, `PUT /users/:id`, `DELETE /users/:id` | `ADMIN` | Tạo (mật khẩu mạnh hoặc tự sinh tạm), sửa, xóa mềm user *(ghi vết `user_audit_logs` trong transaction)* |
 | | `PATCH /users/:id/role`, `PATCH /users/:id/status` | `ADMIN` | Phân quyền `role`, khóa/mở khóa (chặn Admin cuối cùng; ghi vết `user_audit_logs`) |
-| | `GET /users/audit-logs` | `ADMIN` | Tra cứu nhật ký quản trị tài khoản phân trang, lọc theo hành động, từ khóa và khoảng ngày (UTC+7) |
+| | `GET /users/audit-logs` | `ADMIN` | Tra cứu nhật ký quản trị toàn hệ thống phân trang (35 hành động thuộc 6 nhóm), lọc theo hành động, từ khóa và khoảng ngày (UTC+7) |
 | | `GET /users` | `ADMIN, HR, TRAINER` | Danh sách lọc & phân trang (`TRAINER` chỉ thấy `EMPLOYEE` active rút gọn) |
 | **Courses** | `GET /courses`, `GET /courses/:id` | Mọi Role *(theo scope)* | `ADMIN`: tất cả; `HR`: đã publish; `TRAINER`: chỉ khóa mình tạo; `EMPLOYEE`: khóa đã giao + `BR-02` |
 | | `POST /courses`, `PUT /courses/:id`, `PATCH /courses/:id/publish`, `DELETE /courses/:id` | `TRAINER` *(owner)*, `ADMIN` | Tạo/sửa/xuất bản (bắt buộc `>= 1` module & `>= 1` lesson cho mọi role)/xóa mềm |
@@ -71,7 +80,8 @@
 | **Enroll** | `POST /enrollments` | `HR, TRAINER, ADMIN` | Giao **Khóa học lẻ** (`TRAINER` chỉ giao khóa đã publish do mình tạo) |
 | | `POST /assignments/path` | `HR, ADMIN` | Giao **Lộ trình** (`pathId`) (kiểm tra `PATH_STRUCTURE_INVALID`) |
 | | `GET /enrollments` | Mọi Role *(theo scope)* | `HR/ADMIN`: toàn bộ; `TRAINER`: bài mình giao/khóa mình tạo; `EMPLOYEE`: của mình |
-| | `PUT /enrollments/:id` | `HR, TRAINER, ADMIN` | Gia hạn `deadline` (`TRAINER` chỉ bài mình giao hoặc thuộc khóa mình tạo) |
+| | `PUT /enrollments/:id` | `HR, TRAINER, ADMIN` | Gia hạn `deadline` đơn lẻ (`previousDeadline` khóa lạc quan; `TRAINER` chỉ bài mình giao hoặc thuộc khóa mình tạo) |
+| | `POST /enrollments/extend` | `HR, TRAINER, ADMIN` | Gia hạn `deadline` hàng loạt nguyên tử (`COURSE \| PATH \| MIXED`, `previousDeadline`, gửi `DEADLINE_REMINDER` & ghi `DEADLINE_CHANGE`; `TRAINER` giới hạn khóa mình quản lý) |
 | | `DELETE /enrollments/:id` | `HR, ADMIN` | Hủy ghi danh (giữ lịch sử học/thi) |
 | **Progress** | `GET /progress/my-progress` | Mọi Role | Tổng quan tiến độ học tập cá nhân (`nextUp`, `upcomingDeadlines`) |
 | | `POST /progress/update` | `EMPLOYEE` | Đánh dấu hoàn thành bài học (kiểm tra `BR-02`) |
@@ -80,7 +90,8 @@
 | **Quizzes** | `GET /quizzes/:id` | Mọi Role *(theo scope)* | `EMPLOYEE`: ẩn đáp án + lịch sử thi + `activeSession`; `HR`: ẩn đáp án (khóa đã publish); `TRAINER` *(owner)* / `ADMIN`: đầy đủ đáp án & cấu hình (`TRAINER` khác nhận `404`) |
 | | `POST /quizzes/:id/start`, `POST /quizzes/:id/submit` | `EMPLOYEE` | Khởi tạo/khôi phục phiên đếm ngược (chống F5) & Nộp bài chấm điểm (`BR-01`, `maxAttempts`) |
 | | `GET /quizzes/:id/retake-suggestions` | Mọi Role *(lịch sử cá nhân)* | Gợi ý bài học cần ôn tập từ lượt thi chưa đạt (`BR-03`) |
-| | `POST /modules/:moduleId/quiz`, `PUT/DELETE /quizzes/:id` | `TRAINER` *(owner)*, `ADMIN` | Tạo (`1-1` Module), cấu hình/xuất bản (cả `ADMIN` cần `>= 1` câu active), xóa đề |
+| | `POST /modules/:moduleId/quiz`, `PUT/DELETE /quizzes/:id` | `TRAINER` *(owner)*, `ADMIN` | Tạo (`1-1` Module), cấu hình/xuất bản (cả `ADMIN` cần `>= 1` câu active), xóa đề (chặn cả `ADMIN` khi đã có lượt thi/phiên thi) |
+| | `GET /quizzes/:id/versions`, `GET /quizzes/:id/versions/:versionId` | `TRAINER` *(owner)*, `ADMIN` | Danh sách các phiên bản đề đã có kết quả & xem lại `QuizSnapshot` đóng băng (câu hỏi và đáp án gốc) |
 | | `POST /quizzes/:id/questions`, `PUT/DELETE /questions/:id` | `TRAINER` *(owner)*, `ADMIN` | Thêm, sửa, xóa mềm câu hỏi trắc nghiệm MCQ (`2–6` phương án) |
 | | `GET /quizzes/questions-template`, `POST /quizzes/:id/questions/import-excel` | `TRAINER` *(owner)*, `ADMIN` | Tải file Excel mẫu & Nhập hàng loạt bộ câu hỏi từ `.xlsx` |
 | **Reports** | `GET /reports/dashboard`, `GET /reports/competency-matrix/me` | Mọi Role | Dashboard theo 4 Role & Hồ sơ năng lực cá nhân (`NOT_ASSESSED` cho môn chưa thi) |
@@ -111,7 +122,12 @@
 
 ---
 
-### MODULE 2: USERS (`/api/v1/users`)
+### MODULE 2: USERS & DEPARTMENTS (`/api/v1/users`)
+- **`GET /users/departments`** (`ADMIN, HR, TRAINER`): Danh mục phòng ban chuẩn hóa (`userCount` chỉ trả về cho `ADMIN`).
+- **`POST /users/departments`** (`ADMIN`): Body `{ "name": "Phát triển phần mềm" }` *(tên duy nhất không phân biệt hoa thường, tối đa 120 ký tự, không nhận `"unassigned"`)* → tạo phòng ban và ghi nhật ký `DEPARTMENT_CREATE`.
+- **`PATCH /users/departments/:id`** (`ADMIN`): Body `{ "name": "..." }` → đổi tên phòng ban, tự động đồng bộ sang toàn bộ tài khoản liên kết qua FK `ON UPDATE CASCADE` và ghi `DEPARTMENT_RENAME`.
+- **`POST /users/departments/:id/transfer`** (`ADMIN`, `200 OK`): Body `{ targetDepartmentId, scope: 'ALL' | 'SELECTED', expectedCount, userIds? }` → chuyển toàn bộ hoặc nhóm tài khoản chọn lọc sang phòng ban đích trong giao dịch `Serializable` (kiểm tra `expectedCount`, lệch trả `409`, ghi `PROFILE_UPDATE`).
+- **`DELETE /users/departments/:id`** (`ADMIN`): Xóa phòng ban và ghi `DEPARTMENT_DELETE`; trả `409` nếu vẫn còn tài khoản chưa xóa mềm thuộc phòng ban đó.
 - **`POST /users`** (`ADMIN`):
   - Body: `{ email, fullName, role?: RoleCode, roleId?: number, position: PositionLevel, password?, department?, employeeCode?, jobTitle? }`
   - `201`: User mới (bỏ trống `password` sẽ tự sinh mật khẩu tạm mạnh và trả kèm `temporaryPassword` + `mustChangePassword: true`).
@@ -120,7 +136,7 @@
   - `TRAINER` chỉ nhận danh sách `EMPLOYEE` đang active rút gọn: `{ id, email, fullName, position, department }`.
 - **`GET /users/audit-logs`** (`ADMIN`, `Cache-Control: private, no-store`):
   - Query: `page=1, limit=25 (tối đa 100), search?, action?: UserAuditAction, from?, to? (YYYY-MM-DD giờ Việt Nam)`.
-  - Trả nhật ký quản trị bất biến (`actor`, `target`, `action`, `previousValue`, `newValue`, `changedFields`, không lưu mật khẩu/mã băm).
+  - Trả nhật ký quản trị bất biến trên 35 hành động thuộc 6 nhóm (`actor`, `target` với `targetEmail` có thể `null` cho tài nguyên quản trị, `action`, `previousValue`, `newValue`, `changedFields`, `enrollment` JSONB; không lưu mật khẩu/mã băm).
 - **`PUT /users/:id`** (`ADMIN`): `{ fullName?, position?, jobTitle?, department?, employeeCode?, password? }`.
 - **`DELETE /users/:id`** (`ADMIN`): Xóa mềm & vô hiệu hóa phiên đăng nhập.
 - **`PATCH /users/:id/role`** (`ADMIN`): Body `{ "role": "TRAINER" }` *(chặn tự đổi quyền mình / hạ Admin cuối cùng)*.
@@ -132,7 +148,7 @@
 > **Quy tắc vận hành:** Mọi vai trò (kể cả `ADMIN`) khi **Xuất bản** khóa học đều bắt buộc có `>= 1` học phần và `>= 1` bài giảng. Với các thao tác sửa/ẩn/xóa học liệu đang có học viên `IN_PROGRESS`, hệ thống chặn `TRAINER` bằng `422` nhưng cho phép `ADMIN` thực thi quyền quản trị khẩn cấp. `TRAINER` chỉ nhìn thấy và thao tác trên các khóa học do chính mình tạo.
 
 - **Courses (`/courses`):**
-  - `POST /courses`: `{ code, title, skillName?, description?, estimatedHours? }` (`code` tự viết hoa, regex `^[A-Z0-9_-]{3,40}$`; `skillName` gắn nhãn kỹ năng cấp Khóa học cho Ma trận năng lực).
+  - `POST /courses`: `{ code, title, skillName, description?, estimatedHours? }` (`code` tự viết hoa, regex `^[A-Z0-9_-]{3,40}$`; `skillName` bắt buộc chọn trong 4 nhóm kỹ năng chuẩn `Onboarding`, `Java Backend`, `React Frontend`, `Cloud & DevOps` cho Ma trận năng lực).
   - `GET /courses`: Query `page, limit, search, isPublished, mine`. Trả phân trang kèm `_count: { modules, courseEnrollments }`.
   - `GET /courses/:id`: Trả cây `modules[] -> lessons[] + quiz`. Với `EMPLOYEE`, tự gắn `state` (`LOCKED | UNLOCKED | COMPLETED`) & `lockedReason`, đồng thời ẩn `contentUrl / contentText / fileId` trong cây (gọi `GET /lessons/:id` để lấy nội dung bài đã mở khóa).
   - `PUT /courses/:id`, `PATCH /courses/:id/publish` (`{ isPublished: boolean }`), `DELETE /courses/:id`.
@@ -230,6 +246,7 @@
   - Đo mức độ thành thạo theo **`MAX(score)` (`bestScore`)** của từng học viên trên mỗi kỹ năng (`PASSED | GAP | NOT_ASSESSED`).
 - **`GET /reports/competency-matrix/me`**: Hồ sơ năng lực cá nhân của người đang đăng nhập (tổng hợp cả Lộ trình lẫn Khóa học lẻ; kỹ năng chưa thi giữ `score: null`, `status: 'NOT_ASSESSED'`).
 - **`GET /reports/competency-matrix/export`** (`HR, ADMIN, TRAINER` — query `department?, position?, learningPathId?, status?: 'PASSED'|'GAP'|'NOT_ASSESSED', search?`): Tải tệp `.xlsx` khớp đủ 5 bộ lọc cùng sheet `Position Summary` đồng bộ; ô chưa thi hiển thị `"Chưa đánh giá"`.
+- **`GET /reports/course-options`** (`HR, ADMIN, TRAINER`): Danh sách khóa học dùng tra cứu báo cáo, bao gồm cả khóa đã xóa mềm nhưng còn lịch sử ghi danh hoặc lượt thi.
 - **`GET /reports/completion`** (`HR, ADMIN, TRAINER` — query `department?, position?, learningPathId?, courseId?, year?, quarter?`): Hỗ trợ lọc theo năm/quý giờ Việt Nam (`quarter` bắt buộc kèm `year`, thiếu `year` trả `400`); bảo toàn lịch sử các ghi danh `COMPLETED` của khóa đã xóa mềm.
 - **`GET /reports/quiz-scores`** (`HR, ADMIN, TRAINER` — query `department?, position?, courseId?, learningPathId?, year?, quarter?`):
   - Đo hiệu suất theo toàn bộ lượt thi (`Attempt-based`); `overallAvgScore` chỉ tính trung bình trên các đề đã có ít nhất 1 lượt làm bài (`totalAttempts > 0`).
