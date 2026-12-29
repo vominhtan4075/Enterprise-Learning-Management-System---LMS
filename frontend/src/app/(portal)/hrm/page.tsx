@@ -195,17 +195,20 @@ export default function HrmIntegrationPortalPage() {
     );
   }, [mockEmployees, empKeyword]);
 
-  useEffect(() => {
-    const visibleSet = new Set(visibleMockEmployees.map((e) => e.employeeCode));
-    setSelectedCodes((prev) => {
-      const next = prev.filter((code) => visibleSet.has(code));
-      return next.length === prev.length ? prev : next;
-    });
-  }, [visibleMockEmployees]);
+  const visibleCodeSet = useMemo(
+    () => new Set(visibleMockEmployees.map((e) => e.employeeCode)),
+    [visibleMockEmployees],
+  );
+  const prunedSelectedCodes = useMemo(
+    () => selectedCodes.filter((code) => visibleCodeSet.has(code)),
+    [selectedCodes, visibleCodeSet],
+  );
 
   const allVisibleSelected =
     visibleMockEmployees.length > 0 &&
-    visibleMockEmployees.every((e) => selectedCodes.includes(e.employeeCode));
+    visibleMockEmployees.every((e) =>
+      prunedSelectedCodes.includes(e.employeeCode),
+    );
 
   const toggleSelectAllVisible = () => {
     if (visibleMockEmployees.length === 0) return;

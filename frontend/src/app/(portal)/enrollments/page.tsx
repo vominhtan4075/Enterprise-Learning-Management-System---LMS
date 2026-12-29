@@ -945,6 +945,7 @@ function EnrollmentDirectory({
     typeFilter,
     statusFilter,
     deptFilter,
+    localKeyword,
     revision,
   ]);
 
