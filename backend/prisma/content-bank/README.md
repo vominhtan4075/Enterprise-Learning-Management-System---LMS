@@ -10,7 +10,7 @@ Xem đầy đủ quy chuẩn kỹ thuật, phân công 5 Role và checklist QA t
 | Mảng & Thư mục | Kỹ năng duy nhất | Thành viên phụ trách | Khóa đã sẵn sàng test (`READY_TEST`) | Khóa còn lại (`TODO`) |
 |---|---|---|---|---|
 | `01-onboarding/` | **`Onboarding`** | **Đức Huy (`SV01`)** | **5/5 khóa** (`ONB-L1-01`, `ONB-L1-02`, `ONB-L2-01`, `ONB-L3-01`, `ONB-L4-01` — 24 mục, 105 câu Quiz — 15 câu/đề) | *(Hoàn thành)* |
-| `02-java/` | **`Java Backend`** | **Ngọc Trâm (`SV04`)** | `JAV-L1-01` (`TR001`, 2 Quiz 5+5 câu) | `JAV-L2-01`, `JAV-L2-02`, `JAV-L3-01`, `JAV-L4-01` |
+| `02-java/` | **`Java Backend`** | **Ngọc Trâm (`SV04`)** | **5/5 khóa** (`JAV-L1-01` (**`TR001`**), `JAV-L2-01`, `JAV-L2-02`, `JAV-L3-01`, `JAV-L4-01` — 8 đề, 120 câu Quiz — 15 câu/đề) | *(Hoàn thành)* |
 | `03-react/` | **`React Frontend`** | **Thanh Trọng (`SV03`)** | `REA-L1-01` (`TR001`, 1 Quiz 10 câu) | `REA-L2-01`, `REA-L2-02`, `REA-L3-01`, `REA-L4-01` |
 | `04-cloud/` | **`Cloud & DevOps`** | **Minh Tân (`SV05`)** | **5/5 khóa** (`CLD-L1-01` (**`TR002`**), `CLD-L2-01`, `CLD-L2-02`, `CLD-L3-01`, `CLD-L4-01` — 22 mục, 105 câu Quiz — 15 câu/đề) | *(Hoàn thành)* |
 
