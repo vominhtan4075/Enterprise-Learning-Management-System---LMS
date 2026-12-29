@@ -8,12 +8,6 @@
 
 .video,
 .pdf {
-  /* Leave the lesson controls and floating tutor below the viewing area. */
-  --bottom-space: 6.75rem;
-  --available: calc(100dvh - var(--media-top, 16rem) - var(--learner-nav, 0px) - var(--bottom-space));
-  /* On short screens allow the title to scroll away before shrinking further. */
-  --frame-height: max(8rem, var(--available));
-
   margin-inline: auto;
   overflow: hidden;
   border: 1px solid var(--border-default);
@@ -21,13 +15,22 @@
 }
 
 .video {
+  /* Leave the lesson controls and floating tutor below the viewing area. */
+  --bottom-space: 6.75rem;
+  --available: calc(100dvh - var(--media-top, 16rem) - var(--learner-nav, 0px) - var(--bottom-space));
+  /* On short screens allow the title to scroll away before shrinking further. */
+  --frame-height: max(8rem, var(--available));
+
   width: min(100%, calc(var(--frame-height) * 16 / 9));
   aspect-ratio: 16 / 9;
   background: black;
 }
 
 .pdf {
-  height: var(--frame-height);
+  /* Size the native viewer for a portrait page and let the lesson scroll. */
+  width: 100%;
+  aspect-ratio: 210 / 297;
+  min-height: calc(100svh - var(--portal-header-height) - var(--learner-nav, 0px) - 3rem);
   background: white;
 }
 
