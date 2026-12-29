@@ -718,7 +718,7 @@ export function QuizManagerPanel({
                                   strokeWidth={1.75}
                                 />
                               )}
-                              <span className="truncate">
+                              <span className="break-words">
                                 <strong>{opt.key}.</strong> {opt.text}
                               </span>
                             </div>

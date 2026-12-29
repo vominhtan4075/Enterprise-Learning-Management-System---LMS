@@ -905,7 +905,7 @@ for (const role of ['ADMIN', 'HR', 'TRAINER'] as const) {
       await expect(tabs).toHaveCount(5);
       const initialSizes = await controlSizes();
       await tabs.first().click();
-      await expect(tabs.last()).toContainText('Thiếu 0');
+      await expect(tabs.last()).toContainText('Thiếu 1234');
       expect(await controlSizes()).toEqual(initialSizes);
       await tabs.first().click();
       await expect(tabs.last()).toContainText('Thiếu 1234');

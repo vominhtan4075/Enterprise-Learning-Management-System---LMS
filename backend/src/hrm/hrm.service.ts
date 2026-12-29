@@ -364,6 +364,7 @@ export class HrmService {
     const skip = (page - 1) * limit;
     const now = new Date();
 
+    const trimmedSearch = query.search?.trim();
     const trimmedCode = query.employeeCode?.trim();
     const trimmedEmail = query.email?.trim().toLowerCase();
     const trimmedDepartment = query.department?.trim();
@@ -371,6 +372,15 @@ export class HrmService {
     const where: Prisma.UserWhereInput = {
       deletedAt: null,
       role: { code: RoleCode.EMPLOYEE },
+      ...(trimmedSearch
+        ? {
+            OR: [
+              { fullName: { contains: trimmedSearch, mode: 'insensitive' } },
+              { email: { contains: trimmedSearch, mode: 'insensitive' } },
+              { employeeCode: { contains: trimmedSearch, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
       ...(trimmedCode
         ? { employeeCode: { equals: trimmedCode, mode: 'insensitive' } }
         : {}),
@@ -384,7 +394,11 @@ export class HrmService {
 
     // Include all department choices on the first unfiltered page only.
     const includeDepartments =
-      page === 1 && !trimmedDepartment && !trimmedCode && !trimmedEmail;
+      page === 1 &&
+      !trimmedSearch &&
+      !trimmedDepartment &&
+      !trimmedCode &&
+      !trimmedEmail;
     const [users, total, groups] = await Promise.all([
       this.prisma.user.findMany({
         where,
