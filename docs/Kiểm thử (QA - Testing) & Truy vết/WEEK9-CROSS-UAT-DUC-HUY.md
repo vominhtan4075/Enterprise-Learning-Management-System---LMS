@@ -33,12 +33,27 @@ Kiểm tra trực tiếp trên trình duyệt tại `https://novatech-lms.duckdn
 
 ---
 
-## 3. Cập nhật tiến độ sau đợt UAT ngày 22/12 (tính tới 26/12/2026 @ `e6a5897`)
+## 3. Kết quả UAT chéo bổ sung Route 20 `/audit-logs` (29/12/2026)
 
-- **Đã xử lý xong (PR #90–#100):**
-  - Toàn bộ **44/44 kịch bản chức năng** đã chốt PASS và đóng 8/8 lỗi cũ PR #68/#71 tại [full-44-manual-test-results.md](./full-44-manual-test-results.md) (PR #100); tự động hóa tăng lên **`229/229` unit tests**, **`19/19` API E2E** và **`19/19` Playwright UI Smoke PASS** trên Azure Staging.
+Kiểm thử chéo trực tiếp phần triển khai của Minh Tân (PR #87 và mở rộng 6 nhóm / 35 hành động sau PR #101–#106) trên Azure Staging (`https://novatech-lms.duckdns.org`, chỉ đọc, không tạo/xóa dữ liệu phát sinh), kết hợp chạy xác minh bộ Playwright `e2e/ui-tests/audit-logs.spec.ts` (**5/5 PASS**, 8.8s):
+
+| Mã checklist | Hạng mục kiểm tra | Viewport / Role | Kết quả | Bằng chứng kiểm thử thực tế (29/12/2026) |
+| :--- | :--- | :--- | :---: | :--- |
+| **`UI-R20-01`** | Danh sách, bộ lọc, phân trang & responsive | `1440×900`, `375×812` · Admin | **PASS** | Mở từ Sidebar nhóm `Quản trị hệ thống` → `Nhật ký quản trị` (`/audit-logs`). Hiển thị `45 bản ghi` (`Mới nhất trước · Giờ Việt Nam (UTC+7)`), bảng 5 cột (`STT`, `Thời gian`, `Người thực hiện`, `Đối tượng liên quan`, `Thao tác và thay đổi`). Đổi cỡ trang `10 dòng` (`1–10 / 45`, `1 / 5`) sang trang 2 (`11–20 / 45`) chuẩn. Tìm `"kế toán"` ra `2 bản ghi`; tìm `"zzzz_no_match_w9"` ra `0 bản ghi` + `"Không có bản ghi phù hợp"` + `"Xóa bộ lọc"` khôi phục `45 bản ghi`. Lọc ngày `2026-12-27`..`2026-12-28` ra `22 bản ghi`; nhập ngày ngược `2026-12-29`..`2026-12-01` báo lỗi `"Ngày kết thúc phải bằng hoặc sau ngày bắt đầu."`. `0` lỗi Console, `0px` tràn ngang ở cả `1440×900` và `375×812`. |
+| **`UI-R20-02`** | Xử lý lỗi tải (`500`) & nút `"Thử lại"` | `1440×900` · Admin | **PASS** | Xác minh trực tiếp giao diện Azure Staging qua `e2e/ui-tests/audit-logs.spec.ts` (case `"ADMIN có thể thử lại khi tải nhật ký thất bại"` — **PASS**): khi `GET /api/v1/users/audit-logs` trả `500`, hiển thị `"Không tải được nhật ký quản trị."` và nút `"Thử lại"`; bấm `"Thử lại"` gọi lại API và tải dữ liệu thành công. |
+| **`UI-R20-03`** | Bảo vệ RBAC (`403` UI) cho vai trò ngoài Admin | `1440×900` · HR, Trainer, Employee | **PASS** | Đăng nhập lần lượt `hr@novatech.com`, `trainer@novatech.com`, `fresher.java@novatech.com`: mục `Nhật ký quản trị` không hiện trên sidebar; vào thẳng `/audit-logs` đều bị chặn bằng màn hình `"Bạn không có quyền truy cập khu vực này"`, `0` bảng dữ liệu, `0` request gửi tới `/api/v1/users/audit-logs`. |
+| **`UI-R20-04`** | Bộ lọc 6 nhóm (`<optgroup>`) / 35 hành động & đối tượng phi người dùng | `1440×900`, `375×812` · Admin | **PASS** | `<select id="audit-action">` đủ **6 `<optgroup>`** (`Ghi danh` 3, `Tài khoản` 6, `Phòng ban` 3, `Khóa học và học liệu` 8, `Đề kiểm tra` 9, `Lộ trình` 6) = **35 hành động**. Cột `"Đối tượng liên quan"` hiển thị đúng cả nhân sự lẫn tài nguyên quản trị (`kế toán` — `Xóa phòng ban`/`Tạo phòng ban`, `Lộ trình path-junior`, `Khóa JUNIOR_CLEAN_02`) cùng chi tiết trước → sau (`Hoạt động → Đã khóa`, `Học viên → Giảng viên`, `Hạn 12/12/2026 → 31/12/2026`, snapshot hủy ghi danh & sửa cấu hình đề thi xác nhận thêm qua `audit-logs.spec.ts` 5/5 PASS). |
+
+**Tổng kết UAT chéo `/audit-logs`:** **4/4 PASS** (100%).
+
+---
+
+## 4. Cập nhật tiến độ tổng hợp sau PR #101–#106 (tính tới 29/12/2026)
+
+- **Đã xử lý xong:**
+  - Toàn bộ **44/44 kịch bản chức năng** đã chốt PASS và đóng 8/8 lỗi cũ PR #68/#71 tại [full-44-manual-test-results.md](./full-44-manual-test-results.md) (PR #100); tự động hóa nâng lên **`258/258` Jest unit tests** (17 suites), **`19/19` API E2E** và **`26/26` Playwright UI Smoke PASS** chạy trực tiếp trong CI (PR #105).
   - Đã sửa code `BUG-UI-01` (copy mật khẩu tạm `/users`, PR #94), `BUG-UI-02` & `UI-RISK-06` (`ConfirmDialog` `/hrm` & `/learning-paths/[id]`, PR #90 & #94), `BUG-UI-04` (phân trang `/notifications`, PR #88 & #94), `BUG-UI-05` (Skeleton KPI `/reports`, PR #94), `BUG-UI-09` (xuất Excel 5 bộ lọc, PR #91) và `UI-RISK-03` (PR #94).
-  - Minh Tân đã verify `UI-R20-01..03` (`/audit-logs`) đạt 3/3 PASS trên Azure Staging (24/12).
-- **Việc còn lại cần Đức Huy kiểm chéo & chốt Tuần 9:**
-  - UAT chéo `/audit-logs` (`UI-R20-01..03`) và verify lại trên Staging cho `BUG-UI-02`, `BUG-UI-04`.
+  - Đức Huy đã hoàn tất UAT chéo Route 20 `/audit-logs` (`UI-R20-01..04`: **4/4 PASS**, 29/12/2026).
+- **Việc còn lại cần theo dõi & chốt:**
+  - Verify lại trên Staging cho `BUG-UI-02`, `BUG-UI-04`.
   - Theo dõi đóng nốt **5 lỗi UI còn mở trong code** (`BUG-UI-03`, `06`, `07`, `08`, `10`) tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md).

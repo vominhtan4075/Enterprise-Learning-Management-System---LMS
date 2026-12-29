@@ -1,7 +1,7 @@
 # KẾ HOẠCH KIỂM TRA UI/UX & CHECKLIST THEO ROUTE — CORPORATE LMS
 
 > **Dự án:** Corporate LMS — NovaTech Solutions  
-> **Ngày lập:** 17/12/2026 · **Cập nhật:** 28/12/2026 (đồng bộ nhánh `develop` @ `0fade77`, sau PR #101–#106)  
+> **Ngày lập:** 17/12/2026 · **Cập nhật:** 29/12/2026 (hoàn tất UAT chéo Route 20 `/audit-logs` 4/4 PASS trên Azure Staging; đồng bộ nhánh `develop` @ `308a72b`)  
 > **Baseline đối chiếu:** nhánh `develop` @ `0fade77` (sau PR #101–#106: 5 biểu đồ điều hành trên `/dashboard`, quản lý phòng ban & chuyển nhân sự trên `/users`, gia hạn hàng loạt đa khóa trên `/enrollments`, lịch sử phiên bản đề & chặn xóa đề đã có lượt thi trên `/courses/[id]/builder`, 35 hành động quản trị trên `/audit-logs`, cổng CI strict Frontend ESLint + 26 Playwright UI Smoke qua PR #105, chuẩn hóa Sidebar 3 nhóm & nhãn giao diện tiếng Việt qua PR #106; đối chiếu tự động hóa: `258/258` Jest unit tests, `19` API E2E, `26` UI Smoke E2E)  
 > **Phạm vi:** **20 routes** Next.js App Router (`frontend/src/app`, gồm Route 20 `/audit-logs`) + Layout dùng chung (`AppShell`, `PortalLayout`, `Overlays`, `DataTable`, `ActionMenu`, `Toast`, `AiTutorButton`, `AiTutorDrawer`)
 
@@ -353,10 +353,10 @@ Chuẩn hóa bộ kiểm tra **UI (Giao diện)** và **UX (Trải nghiệm ngư
 
 | Tick | Mã | Ưu tiên | Hạng mục kiểm tra UI/UX | Viewport / Role | Kết quả | Bug ID / Ghi chú |
 | :---: | :--- | :---: | :--- | :--- | :---: | :--- |
-| [x] | `UI-R20-01` | **P1** | **Danh sách, Bộ lọc & Phân trang (`25 dòng/trang`):** Mở từ Sidebar nhóm `Quản trị hệ thống` → `"Nhật ký quản trị"`; hiển thị thời gian giờ Việt Nam, người thực hiện, cột `"Đối tượng liên quan"` và badge hành động; lọc từ khóa, loại hành động và khoảng ngày `from`–`to` hoạt động chuẩn ở `1440px` & `375px`. | `1440px`, `375px` · Admin | `PASS (Chờ UAT chéo)` | Tân verify PASS trên Azure Staging (`24/12`, PR #100) + Playwright `audit-logs.spec.ts`; chờ Huy UAT chéo |
-| [x] | `UI-R20-02` | **P1** | **Xử lý lỗi tải & Nút Thử lại:** Khi API `/users/audit-logs` lỗi mạng/500 hiển thị trạng thái lỗi rõ ràng kèm nút `"Thử lại"` tải lại dữ liệu thành công. | `1440px` · Admin | `PASS (Chờ UAT chéo)` | Tân verify PASS trên Azure Staging (`24/12`, PR #100) + Playwright `audit-logs.spec.ts`; chờ Huy UAT chéo |
-| [x] | `UI-R20-03` | **P0** | **Bảo vệ RBAC (`403` UI):** `HR`, `TRAINER`, `EMPLOYEE` truy cập trực tiếp `/audit-logs` bị chặn bằng màn hình từ chối quyền và không gọi lộ dữ liệu nhật ký. | `1440px` · Non-Admin | `PASS (Chờ UAT chéo)` | Tân verify PASS trên Azure Staging (`24/12`, PR #100) + Playwright `audit-logs.spec.ts`; chờ Huy UAT chéo |
-| [ ] | `UI-R20-04` | **P1** | **Bộ lọc 6 nhóm (`<optgroup>`) / 35 hành động & Đối tượng phi người dùng (PR #101–#106):** Dropdown hành động phân nhóm 6 `<optgroup>` (35 hành động); cột `"Đối tượng liên quan"` hiển thị đúng cả người dùng và đối tượng khóa học, đề thi, phòng ban, lộ trình, ghi danh; chi tiết hiển thị rõ giá trị trước/sau (`before/after`). | `1440px`, `375px` · Admin | | *(Bổ sung sau PR #101–#106; đã phủ tự động tại `audit-logs.spec.ts` cho snapshot hủy ghi danh & sửa đề thi — chờ verify UI thủ công)* |
+| [x] | `UI-R20-01` | **P1** | **Danh sách, Bộ lọc & Phân trang (`25 dòng/trang`):** Mở từ Sidebar nhóm `Quản trị hệ thống` → `"Nhật ký quản trị"`; hiển thị thời gian giờ Việt Nam, người thực hiện, cột `"Đối tượng liên quan"` và badge hành động; lọc từ khóa, loại hành động và khoảng ngày `from`–`to` hoạt động chuẩn ở `1440px` & `375px`. | `1440px`, `375px` · Admin | `PASS` | Tân verify PASS (`24/12`); Huy UAT chéo PASS trên Azure Staging (`29/12`: `45 bản ghi`, đổi cỡ trang `10`, lọc từ khóa/ngày/ngày ngược, `0` lỗi Console, `0px` tràn ngang `1440px` & `375px`) |
+| [x] | `UI-R20-02` | **P1** | **Xử lý lỗi tải & Nút Thử lại:** Khi API `/users/audit-logs` lỗi mạng/500 hiển thị trạng thái lỗi rõ ràng kèm nút `"Thử lại"` tải lại dữ liệu thành công. | `1440px` · Admin | `PASS` | Tân verify PASS (`24/12`); Huy UAT chéo PASS trên Staging qua Playwright `audit-logs.spec.ts` (`29/12`, 5/5 PASS) |
+| [x] | `UI-R20-03` | **P0** | **Bảo vệ RBAC (`403` UI):** `HR`, `TRAINER`, `EMPLOYEE` truy cập trực tiếp `/audit-logs` bị chặn bằng màn hình từ chối quyền và không gọi lộ dữ liệu nhật ký. | `1440px` · Non-Admin | `PASS` | Tân verify PASS (`24/12`); Huy UAT chéo PASS trên Azure Staging (`29/12`: cả 3 role HR/Trainer/Employee ẩn link sidebar, hiện màn `403` UI, `0` request API) |
+| [x] | `UI-R20-04` | **P1** | **Bộ lọc 6 nhóm (`<optgroup>`) / 35 hành động & Đối tượng phi người dùng (PR #101–#106):** Dropdown hành động phân nhóm 6 `<optgroup>` (35 hành động); cột `"Đối tượng liên quan"` hiển thị đúng cả người dùng và đối tượng khóa học, đề thi, phòng ban, lộ trình, ghi danh; chi tiết hiển thị rõ giá trị trước/sau (`before/after`). | `1440px`, `375px` · Admin | `PASS` | Huy UAT chéo PASS trên Azure Staging (`29/12`: đủ 6 `<optgroup>` / 35 hành động, hiển thị phòng ban/khóa/lộ trình/nhân sự & chi tiết trước→sau ở `1440px` & `375px`, khớp `audit-logs.spec.ts` 5/5 PASS) |
 
 ---
 
@@ -424,8 +424,8 @@ Bảng dưới đây tổng hợp các điểm nhạy cảm phát hiện trực 
 | 17 | `/reports` (`UI-R17`) | Huy | Trọng | 3 | 3 | 0 | 0 | `Done (3/3 PASS — đóng BUG-UI-05 ở PR #94)` |
 | 18 | `/users` (`UI-R18`) | Tân | Huy (22/12 — Xong) | 7 | 5 | 0 | 0 | `In Progress (5/7 — 5 PASS · 2 mới PR #101–#106)` |
 | 19 | `/hrm` (`UI-R19`) | Tân | Huy (22/12 — Xong) | 5 | 2 | 2 | 0 | `In Progress (4/5 — 2 PASS · 1 Fixed · 1 FAIL · 1 mới PR #101–#106)` |
-| 20 | `/audit-logs` (`UI-R20`) | Tân | Huy | 4 | 3 | 0 | 0 | `In Progress (3/4 PASS — chờ Huy UAT chéo & 1 mới PR #101–#106)` |
-| — | **TỔNG CỘNG** | **4 thành viên** | **100% chéo** | **122** | **94** | **18** | **0** | **112/122 đã kiểm thủ công (94 PASS · 16 FAIL · 2 Fixed chờ verify `UI-R10-04`, `UI-R19-02` · 10 chưa chạy thủ công gồm `UI-R13-08` & 9 mục mới PR #101–#106)** |
+| 20 | `/audit-logs` (`UI-R20`) | Tân | Huy (29/12 — Xong) | 4 | 4 | 0 | 0 | `Done (4/4 PASS · UAT chéo xong)` |
+| — | **TỔNG CỘNG** | **4 thành viên** | **100% chéo** | **122** | **95** | **18** | **0** | **113/122 đã kiểm thủ công (95 PASS · 16 FAIL · 2 Fixed chờ verify `UI-R10-04`, `UI-R19-02` · 9 chưa chạy thủ công gồm `UI-R13-08` & 8 mục mới PR #101–#106)** |
 
 > **Cập nhật Automation & CI (`develop` @ `0fade77` — 28/12/2026, sau PR #101–#106):**
 > - **Backend Unit Tests (Jest):** **17 suites / 258/258 runtime tests** (246 khai báo tĩnh).
@@ -438,8 +438,8 @@ Bảng dưới đây tổng hợp các điểm nhạy cảm phát hiện trực 
 >   - `ui-ux-smoke.spec.ts` (13 runtime tests): bổ sung gia hạn hàng loạt đa trang theo học viên, drill-down quá hạn từ Dashboard theo kỳ/phạm vi sang danh sách quá hạn & gia hạn, cùng bản vá hover sidebar trên Linux CI (`4de609a`).
 > - **Cổng CI (`.github/workflows/ci.yml`, PR #105 `8faf93a`):** siết chặt Frontend ESLint (`npm run lint`, gỡ `|| true`) và tự động chạy `npm run test:ui-smoke` (tự khởi chạy BE + FE qua `playwright.ui.config.ts`) trên mọi push/PR vào `main`/`develop`, tải lên artifact `playwright-ui-smoke-report`.
 >
-> **Cập nhật UAT & Defect mở (tính tới 28/12/2026):**
-> - **Đức Huy:** Hoàn tất UAT chéo `/profile` (`4/4 PASS`), `/users`, `/hrm` ([WEEK9-CROSS-UAT-DUC-HUY.md](./WEEK9-CROSS-UAT-DUC-HUY.md)); còn UAT chéo `/audit-logs` (`UI-R20-01..04`) và verify lại `BUG-UI-02`, `BUG-UI-04`.
+> **Cập nhật UAT & Defect mở (tính tới 29/12/2026):**
+> - **Đức Huy:** Hoàn tất UAT chéo `/profile` (`4/4 PASS`), `/users`, `/hrm` và `/audit-logs` (`4/4 PASS`, 29/12 — [WEEK9-CROSS-UAT-DUC-HUY.md](./WEEK9-CROSS-UAT-DUC-HUY.md)); còn verify lại `BUG-UI-02`, `BUG-UI-04`.
 > - **Minh Tân:** Hoàn tất verify `/audit-logs` (`3/3 PASS`, 24/12), verify `BUG-UI-09` xuất Excel 5 bộ lọc (`MT-037` PASS, 24/12); bộ tự động hóa sau PR #101–#106 nâng lên `26` UI Smoke + `19` API E2E + `258/258` Unit Tests.
 > - **Ngọc Trâm:** Hoàn tất kiểm tra `/quizzes/[id]` (`BUG-UI-06`, `BUG-UI-07`; PASS `MT-031`), `/competency` (`BUG-UI-08`, `BUG-UI-09`) và `QuizManagerPanel` (`BUG-UI-10`).
 > - **Thanh Trọng & Quang Hưng:** Đã sửa code `BUG-UI-01`, `BUG-UI-02`, `BUG-UI-04`, `BUG-UI-05`, `BUG-UI-09`, `UI-RISK-03`, `UI-RISK-06` (PR #88, #90, #91, #94); **5 lỗi UI mở trong code** vẫn cần theo dõi và xử lý: `BUG-UI-03`, `BUG-UI-06`, `BUG-UI-07`, `BUG-UI-08`, `BUG-UI-10`.
