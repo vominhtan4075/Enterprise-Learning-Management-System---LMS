@@ -278,30 +278,6 @@ export class EnrollmentsService {
       pathScope.createdAt = createdAt;
     }
 
-    const trimmedSearch = query.search?.trim();
-    if (trimmedSearch) {
-      courseScope.AND = [
-        {
-          OR: [
-            { user: { fullName: { contains: trimmedSearch, mode: 'insensitive' } } },
-            { user: { email: { contains: trimmedSearch, mode: 'insensitive' } } },
-            { course: { title: { contains: trimmedSearch, mode: 'insensitive' } } },
-            { course: { code: { contains: trimmedSearch, mode: 'insensitive' } } },
-          ],
-        },
-      ];
-      pathScope.AND = [
-        {
-          OR: [
-            { user: { fullName: { contains: trimmedSearch, mode: 'insensitive' } } },
-            { user: { email: { contains: trimmedSearch, mode: 'insensitive' } } },
-            { learningPath: { title: { contains: trimmedSearch, mode: 'insensitive' } } },
-            { learningPath: { code: { contains: trimmedSearch, mode: 'insensitive' } } },
-          ],
-        },
-      ];
-    }
-
     if (actor.role === RoleCode.EMPLOYEE) {
       courseScope.userId = actor.id;
       pathScope.userId = actor.id;

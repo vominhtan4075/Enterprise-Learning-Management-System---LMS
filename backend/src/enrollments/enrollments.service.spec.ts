@@ -406,6 +406,18 @@ describe('WP7 – EnrollmentsService & Helpers', () => {
       }));
     });
 
+    it('tìm mã nhân viên trong khóa học và lộ trình mà không buộc khớp thêm tên hoặc email', async () => {
+      await service.findAll(hrUser, { courseId: 'c1', search: 'NV01' });
+      await service.findAll(hrUser, { pathId: 'p1', search: 'NV01' });
+      for (const model of [prismaMock.courseEnrollment, prismaMock.pathEnrollment]) {
+        const { where } = model.findMany.mock.calls[0][0] as { where: Record<string, unknown> };
+        expect(where.user).toMatchObject({
+          OR: expect.arrayContaining([{ employeeCode: { contains: 'NV01', mode: 'insensitive' } }]),
+        });
+        expect(where.AND).toBeUndefined();
+      }
+    });
+
     it('lọc ngày giao theo giờ Việt Nam cho cả khóa học và lộ trình', async () => {
       await service.findAll(hrUser, { from: '2026-04-01', to: '2026-06-30', department: 'IT' });
       for (const model of [prismaMock.courseEnrollment, prismaMock.pathEnrollment]) {

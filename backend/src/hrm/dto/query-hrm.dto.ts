@@ -28,14 +28,6 @@ export class QueryHrmSyncLogsDto extends PaginationQueryDto {
 
 export class QueryHrmTrainingStatusDto extends SearchPaginationQueryDto {
   @ApiPropertyOptional({
-    example: 'Nguyen',
-    description: 'Tìm kiếm theo họ tên, email hoặc mã nhân viên HRM',
-  })
-  @IsOptional()
-  @IsString()
-  search?: string;
-
-  @ApiPropertyOptional({
     example: 'NV-2026-089',
     description: 'Lọc theo mã nhân viên HRM (employeeCode)',
   })
