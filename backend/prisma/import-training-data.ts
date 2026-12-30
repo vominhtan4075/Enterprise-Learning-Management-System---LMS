@@ -274,7 +274,7 @@ async function readBank() {
       paths.length,
       links.length,
     ],
-    [20, 40, 64, 20, 28, 360, 13, 51],
+    [20, 40, 64, 20, 28, 380, 13, 51],
   );
   for (const { name } of teams) {
     for (const position of Object.values(PositionLevel)) {
