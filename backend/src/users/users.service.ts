@@ -15,6 +15,7 @@ import {
   CreateUserDto,
   TransferDepartmentDto,
   QueryUsersDto,
+  userSearch,
   UpdateUserRoleDto,
   UpdateUserStatusDto,
 } from './dto/create-user.dto.js';
@@ -394,14 +395,8 @@ export class UsersService {
       where.position = query.position;
     }
 
-    if (query.search?.trim()) {
-      const q = query.search.trim();
-      where.OR = [
-        { fullName: { contains: q, mode: 'insensitive' } },
-        { email: { contains: q, mode: 'insensitive' } },
-        { employeeCode: { contains: q, mode: 'insensitive' } },
-      ];
-    }
+    const search = userSearch(query.search);
+    if (search) where.OR = search.employee.OR;
 
     // Nếu gọi GET /api/v1/users không truyền query phân trang (như Playwright E2E TC03 & Frontend hiện tại)
     // thì trả về mảng trực tiếp để tương thích, còn khi truyền page/limit/filter thì trả về PaginatedResult

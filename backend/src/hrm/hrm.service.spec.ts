@@ -117,6 +117,7 @@ describe('HrmService (Mock HRM Integration)', () => {
   const filterTrainingUsers = (
     users: MockUserRecord[],
     where?: {
+      OR?: Partial<Record<'fullName' | 'employeeCode' | 'email', { contains: string }>>[];
       employeeCode?: { equals?: string };
       email?: { equals?: string };
       department?: { equals?: string };
@@ -125,6 +126,11 @@ describe('HrmService (Mock HRM Integration)', () => {
   ) =>
     users.filter((u) => {
       if (u.deletedAt) return false;
+      if (where?.OR && !where.OR.some(condition =>
+        Object.entries(condition).some(([field, filter]) =>
+          String(u[field as keyof MockUserRecord] ?? '').toLowerCase().includes(filter.contains.toLowerCase()),
+        ),
+      )) return false;
       if (where?.role?.code && (u.roleCode ?? RoleCode.EMPLOYEE) !== where.role.code) {
         return false;
       }
@@ -776,6 +782,15 @@ describe('HrmService (Mock HRM Integration)', () => {
     const firstPage = await service.getTrainingStatus({ page: 1, limit: 1 });
     expect(firstPage.data).toHaveLength(1);
     expect(firstPage.departments?.sort()).toEqual(['Backend', 'QA']);
+
+    for (const search of ['  QUÁ ', 'overdue@', 'TR-02']) {
+      const found = await service.getTrainingStatus({ search, page: 1, limit: 1 });
+      expect(found.departments).toBeUndefined();
+      expect(found.total).toBe(1);
+      expect(found.data[0].employeeCode).toBe('NV-TR-02');
+    }
+    expect((await service.getTrainingStatus({ search: 'TR-02', department: 'Backend' })).total).toBe(0);
+    expect((await service.getTrainingStatus({ search: 'viên', employeeCode: 'TR-02' })).total).toBe(0);
 
     const byDept = await service.getTrainingStatus({ department: 'qa' });
     expect(byDept.departments).toBeUndefined();

@@ -4,6 +4,7 @@ import { ErrorCode } from '../common/constants/error-codes.js';
 import { BusinessException } from '../common/exceptions/business.exception.js';
 import { RedisService } from '../common/redis/redis.service.js';
 import { paginate } from '../common/utils/pagination.util.js';
+import { userSearch } from '../users/dto/create-user.dto.js';
 import { PositionMapper } from '../common/utils/position-mapper.util.js';
 import { COMPETENCY_CACHE_PREFIX } from '../competency/competency.constants.js';
 import { CompetencyService } from '../competency/competency.service.js';
@@ -364,7 +365,7 @@ export class HrmService {
     const skip = (page - 1) * limit;
     const now = new Date();
 
-    const trimmedSearch = query.search?.trim();
+    const search = userSearch(query.search);
     const trimmedCode = query.employeeCode?.trim();
     const trimmedEmail = query.email?.trim().toLowerCase();
     const trimmedDepartment = query.department?.trim();
@@ -372,15 +373,7 @@ export class HrmService {
     const where: Prisma.UserWhereInput = {
       deletedAt: null,
       role: { code: RoleCode.EMPLOYEE },
-      ...(trimmedSearch
-        ? {
-            OR: [
-              { fullName: { contains: trimmedSearch, mode: 'insensitive' } },
-              { email: { contains: trimmedSearch, mode: 'insensitive' } },
-              { employeeCode: { contains: trimmedSearch, mode: 'insensitive' } },
-            ],
-          }
-        : {}),
+      ...search?.employee,
       ...(trimmedCode
         ? { employeeCode: { equals: trimmedCode, mode: 'insensitive' } }
         : {}),
@@ -394,11 +387,7 @@ export class HrmService {
 
     // Include all department choices on the first unfiltered page only.
     const includeDepartments =
-      page === 1 &&
-      !trimmedSearch &&
-      !trimmedDepartment &&
-      !trimmedCode &&
-      !trimmedEmail;
+      page === 1 && !trimmedDepartment && !trimmedCode && !trimmedEmail && !search;
     const [users, total, groups] = await Promise.all([
       this.prisma.user.findMany({
         where,

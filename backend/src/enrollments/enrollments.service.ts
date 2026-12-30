@@ -11,6 +11,7 @@ import { LearningPathsService } from '../learning-paths/learning-paths.service.j
 import { BusinessException } from '../common/exceptions/business.exception.js';
 import { ErrorCode } from '../common/constants/error-codes.js';
 import { paginate } from '../common/utils/pagination.util.js';
+import { userSearch } from '../users/dto/create-user.dto.js';
 import {
   CourseStructureChangedEvent,
   DomainEvents,
@@ -277,30 +278,6 @@ export class EnrollmentsService {
       pathScope.createdAt = createdAt;
     }
 
-    const trimmedSearch = query.search?.trim();
-    if (trimmedSearch) {
-      courseScope.AND = [
-        {
-          OR: [
-            { user: { fullName: { contains: trimmedSearch, mode: 'insensitive' } } },
-            { user: { email: { contains: trimmedSearch, mode: 'insensitive' } } },
-            { course: { title: { contains: trimmedSearch, mode: 'insensitive' } } },
-            { course: { code: { contains: trimmedSearch, mode: 'insensitive' } } },
-          ],
-        },
-      ];
-      pathScope.AND = [
-        {
-          OR: [
-            { user: { fullName: { contains: trimmedSearch, mode: 'insensitive' } } },
-            { user: { email: { contains: trimmedSearch, mode: 'insensitive' } } },
-            { learningPath: { title: { contains: trimmedSearch, mode: 'insensitive' } } },
-            { learningPath: { code: { contains: trimmedSearch, mode: 'insensitive' } } },
-          ],
-        },
-      ];
-    }
-
     if (actor.role === RoleCode.EMPLOYEE) {
       courseScope.userId = actor.id;
       pathScope.userId = actor.id;
@@ -315,6 +292,18 @@ export class EnrollmentsService {
     } else if (query.userId) {
       courseScope.userId = query.userId;
       pathScope.userId = query.userId;
+    }
+
+    // Keep the Trainer OR scope intact. Inside a specific program only match learners.
+    const search = userSearch(query.search);
+    if (search) {
+      if (query.courseId || query.pathId) {
+        userFilter.OR = search.employee.OR;
+      } else {
+        const program = { OR: [{ title: search.match }, { code: search.match }] };
+        courseScope.AND = { OR: [{ user: search.employee }, { course: program }] };
+        pathScope.AND = { OR: [{ user: search.employee }, { learningPath: program }] };
+      }
     }
 
     const [courseEnrollments, pathEnrollments] = await Promise.all([

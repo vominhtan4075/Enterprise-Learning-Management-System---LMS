@@ -4,6 +4,7 @@ dist/
 build/
 .next/
 out/
+/backend/uploads/
 .env
 .env.local
 .env.*.local
