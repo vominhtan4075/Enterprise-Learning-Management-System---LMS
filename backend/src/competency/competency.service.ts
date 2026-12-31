@@ -232,7 +232,6 @@ export class CompetencyService {
           } },
         } : {}),
         ...(query.departmentId ? { department: query.departmentId } : {}),
-        ...(query.position ? { position: query.position } : {}),
         ...(query.learningPathId
           ? {
               pathEnrollments: {
@@ -252,7 +251,7 @@ export class CompetencyService {
     });
 
     const scores = await this.groupScores(users.map(user => user.id), query.learningPathId, undefined, trainerId);
-    const employees = users.map((user) => {
+    const allEmployees = users.map((user) => {
       const competencies = this.assess(scores.get(user.id), user.position);
       const assessedItems = competencies.filter((item) => item.score !== null);
       const avgScore =
@@ -275,7 +274,10 @@ export class CompetencyService {
       };
     });
 
-    const positionSummary = this.aggregateByFivePositions(employees);
+    const positionSummary = this.aggregateByFivePositions(allEmployees);
+    const employees = query.position
+      ? allEmployees.filter((e) => e.position === query.position)
+      : allEmployees;
 
     const responsePayload = {
       success: true,

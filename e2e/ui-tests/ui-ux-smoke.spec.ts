@@ -421,9 +421,11 @@ test('Ghi danh theo chương trình giữ đúng đối tượng khi thêm học
             assignedAt: '2020-01-01', progressPercentage: 0,
             deadline: status === 'OVERDUE' ? '2021-01-01' : '2099-01-01',
           }));
+          const q = (searchParams.get('search') ?? '').trim().toLowerCase();
           return list(roster.filter(row =>
             (!searchParams.has('department') || row.user.department === searchParams.get('department')) &&
-            (!searchParams.has('status') || row.status === searchParams.get('status')),
+            (!searchParams.has('status') || row.status === searchParams.get('status')) &&
+            (!q || row.user.fullName.toLowerCase().includes(q) || row.user.email.toLowerCase().includes(q)),
           ));
         }
         const assigned = writes.some(
@@ -506,7 +508,8 @@ test('Ghi danh theo chương trình giữ đúng đối tượng khi thêm học
     await expect(dialog).toHaveCount(0);
     expect(writes.at(-1)?.body.changes).toMatchObject([{ id: 'e0' }, { id: 'e4' }]);
 
-    await page.getByPlaceholder('Tìm tên, email trong trang...').fill('Nhân viên 4');
+    await page.getByPlaceholder('Tìm tên hoặc email học viên...').fill('Nhân viên 4');
+    await expect(page.getByRole('table').getByRole('row')).toHaveCount(2);
     await button('Gia hạn').click();
     await page.locator('#extension-date').fill('2100-01-08');
     await button('Gia hạn 1 người').click();
@@ -770,7 +773,7 @@ for (const role of ['ADMIN', 'HR', 'TRAINER'] as const) {
             requiredScore: 75,
             avgProficiencyScore: 80,
             passedRate: 75,
-            gapSkillCount: !selected || selected === position ? 1234 : 0,
+            gapSkillCount: 1234,
           }));
           const employees = Array.from({ length: 18 }, (_, i) => ({
             userId: String(i),
@@ -782,7 +785,9 @@ for (const role of ['ADMIN', 'HR', 'TRAINER'] as const) {
             competencies:
               i === 0 ? [passed, gap] : i === 1 ? [passed, unrated] : [unrated],
           })).filter(
-            (employee) => !department || employee.department === department,
+            (employee) =>
+              (!department || employee.department === department) &&
+              (!selected || employee.position === selected),
           );
           return route.fulfill({
             json: {

@@ -44,9 +44,6 @@ export default function CompetencyMatrixPage() {
   const [matrixData, setMatrixData] = useState<
     CompetencyMatrixResponse['data'] | null
   >(null);
-  const [basePositionSummary, setBasePositionSummary] = useState<
-    CompetencyMatrixResponse['data']['positionSummary']
-  >([]);
   const [paths, setPaths] = useState<LearningPathSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
@@ -74,9 +71,6 @@ export default function CompetencyMatrixPage() {
         });
         if (cancelled) return;
         setMatrixData(res.data);
-        if (!position) {
-          setBasePositionSummary(res.data.positionSummary ?? []);
-        }
         updateDepartments(
           res.data.employees ?? [],
           Boolean(department || position || learningPathId),
@@ -163,9 +157,7 @@ export default function CompetencyMatrixPage() {
   };
 
   const skills = matrixData?.skills ?? [];
-  const positionSummary = position
-    ? basePositionSummary
-    : (matrixData?.positionSummary ?? []);
+  const positionSummary = matrixData?.positionSummary ?? [];
 
   const filteredEmployees = useMemo(() => {
     const raw = matrixData?.employees ?? [];

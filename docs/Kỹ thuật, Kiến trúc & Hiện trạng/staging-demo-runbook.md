@@ -18,16 +18,34 @@ Xác nhận đủ 5 container ở trạng thái `Up (healthy)`:
 - `lms_staging_frontend` (Next.js WebApp – nội bộ)
 - `lms_staging_nginx` (Nginx Reverse Proxy – mở cổng `8080:80`)
 
-### Bước 2: Nạp / Reset Master Seed Data trước buổi Demo
+### Bước 2: Nạp / Reset dữ liệu trước buổi Demo
+
+#### Lựa chọn A (Khuyến nghị trên Azure Staging / Demo nghiệm thu): Bộ Content Bank thật + AI Tutor RAG
+```bash
+# Nạp toàn bộ bộ Content Bank thật và đánh chỉ mục AI Tutor RAG (yêu cầu GEMINI_API_KEY, tự xóa cache Redis)
+docker compose -f docker-compose.staging.yml exec backend npx tsx prisma/import-training-data.ts --confirm-reset=postgres:5432/corporate_lms
+
+# Trường hợp Gemini API gặp giới hạn quota (429), chạy tiếp phần AI RAG mà không xóa lại DB:
+docker compose -f docker-compose.staging.yml exec backend npx tsx prisma/import-training-data.ts --ai-only
+```
+Chỉ tiêu nghiệm thu sau khi nạp Content Bank:
+- **20 khóa học thật** (40 học phần, 64 bài học gồm PDF, Markdown, Video; 28 bài Quiz; 380 câu hỏi trắc nghiệm)
+- **13 lộ trình đào tạo** phủ đủ 5 cấp bậc (`INTERN`, `FRESHER`, `JUNIOR`, `SENIOR`, `LEAD` — mã `lp-int-01` đến `lp-led-02`)
+- **4 nhóm kỹ năng chuẩn hóa:** `Onboarding`, `Java Backend`, `React Frontend`, `Cloud & DevOps`
+- **AI Tutor RAG (`pgvector`):** toàn bộ học liệu PDF/Markdown được đánh chỉ mục embedding tự động
+
+Có thể kích hoạt trực tiếp trên GitHub Actions qua workflow [`.github/workflows/cd.yml`](../../.github/workflows/cd.yml) (`workflow_dispatch`) bằng tùy chọn `import_content_bank=true` (hoặc `sync_ai_rag_only=true`).
+
+#### Lựa chọn B (Legacy mock seed cho CI / bộ test cũ — không chạy đè khi đã nạp Content Bank)
 ```bash
 docker compose -f docker-compose.staging.yml exec backend npx tsx prisma/seed.ts
 ```
-Chỉ tiêu nghiệm thu sau khi seed:
+Chỉ tiêu nghiệm thu sau khi chạy legacy seed:
 - **4 vai trò:** `ADMIN`, `HR`, `TRAINER`, `EMPLOYEE`
 - **Danh mục phòng ban (`departments`):** toàn bộ phòng ban duy nhất của 100 tài khoản mẫu kèm `Software Engineering` và `Quality Assurance` để tương thích đồng bộ Mock HRM
 - **100 tài khoản người dùng**
 - **5 lộ trình đào tạo** theo 5 cấp bậc (`INTERN`, `FRESHER`, `JUNIOR`, `SENIOR`, `LEAD`)
-- **20 khóa học** (25 học phần, 75 bài học, 25 bài Quiz)
+- **20 khóa học mẫu** (25 học phần, 75 bài học, 25 bài Quiz)
 - **230 câu hỏi trắc nghiệm** (200 câu gốc + 30 câu nâng cao React, Cloud, Security)
 - **200 bản ghi Ma trận năng lực**
 
@@ -37,7 +55,7 @@ Chỉ tiêu nghiệm thu sau khi seed:
 - Healthcheck Backend & DB: `http://localhost:8080/api/v1/health` (kỳ vọng `200`, `database.status = connected`)
 - Tài liệu API Swagger UI: `http://localhost:8080/api/docs`
 
-> **Triển khai tự động lên Azure VM Staging (CD — PR #75, #76):** Workflow [`.github/workflows/cd.yml`](../../.github/workflows/cd.yml) tự động deploy nhánh `develop` sau khi `Corporate LMS CI` pass, hỗ trợ chạy thủ công qua `workflow_dispatch` (kèm tùy chọn reset Master Seed Data), tự khởi động lại Nginx và kiểm tra HTTPS redirect (`curl -L`), `/nginx-health`, `/api/v1/health` và Swagger `/api/docs` (`HTTP 200`).
+> **Triển khai tự động lên Azure VM Staging (CD — PR #75, #76):** Workflow [`.github/workflows/cd.yml`](../../.github/workflows/cd.yml) tự động deploy nhánh `develop` sau khi `Corporate LMS CI` pass, hỗ trợ chạy thủ công qua `workflow_dispatch` với 3 tùy chọn tách biệt (`import_content_bank` cho bộ Content Bank 20 khóa thật + AI RAG, `sync_ai_rag_only` chỉ chạy tiếp `--ai-only`, và `reset_seed_data` cho legacy mock seed), tự khởi động lại Nginx và kiểm tra HTTPS redirect (`curl -L`), `/nginx-health`, `/api/v1/health` và Swagger `/api/docs` (`HTTP 200`).
 
 ---
 
@@ -78,10 +96,10 @@ Mật khẩu chung cho toàn bộ tài khoản mẫu: **`Password123!`**
 ## 4. Lệnh Chạy Kiểm Chứng Tự Động Trước Khi Bàn Giao
 
 ```bash
-# 1. Kiểm tra Lint & 258/258 Jest Unit Tests (17 suites, tại backend/)
+# 1. Kiểm tra Lint & 265/265 Jest Unit Tests (17 suites, tại backend/)
 cd backend && npm run lint && npm test
 
-# 2. Chạy toàn bộ 19/19 kịch bản Playwright API E2E (tại e2e/)
+# 2. Chạy toàn bộ 27/27 kịch bản Playwright API E2E (tại e2e/)
 cd ../e2e && BACKEND_URL=http://localhost:3000 npm run test:e2e
 
 # 3. Chạy bộ 26 kịch bản Playwright UI Smoke E2E (ui-ux-smoke, admin-users, audit-logs, ai-tutor, session)

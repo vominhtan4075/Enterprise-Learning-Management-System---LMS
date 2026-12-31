@@ -178,7 +178,7 @@ export class EnrollmentsService {
     if (!path) {
       path = await this.prisma.learningPath.findFirst({
         where: { targetPosition: user.position, ...activePathEnrollment.learningPath },
-        orderBy: [{ isMandatory: 'desc' }, { createdAt: 'asc' }],
+        orderBy: [{ isMandatory: 'desc' }, { createdAt: 'asc' }, { code: 'asc' }],
         select: { id: true, code: true, title: true, estimatedDays: true },
       });
     }

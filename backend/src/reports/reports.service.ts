@@ -189,7 +189,10 @@ export class ReportsService {
       const filteredEmployees = allEmployees.filter((e: { userId: string }) =>
         scopedUserIds.has(e.userId),
       );
-      const positionSummary = this.competencyService.aggregateByFivePositions(filteredEmployees);
+      const positionSummary =
+        filteredEmployees.length === allEmployees.length && matrixResult?.data?.positionSummary
+          ? matrixResult.data.positionSummary
+          : this.competencyService.aggregateByFivePositions(filteredEmployees);
 
       return {
         ...matrixResult,
@@ -742,7 +745,7 @@ export class ReportsService {
       );
     });
     const positionSummary =
-      query.status || search
+      query.position || query.status || search
         ? this.competencyService.aggregateByFivePositions(employees)
         : (data.positionSummary ?? []);
 

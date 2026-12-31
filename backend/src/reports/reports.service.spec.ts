@@ -516,6 +516,61 @@ describe('WP11 – ReportsService (Dashboard, Competency Matrix, Completion, Qui
     }
   });
 
+  it('Excel tính lại Position Summary theo đúng danh sách nhân sự sau khi lọc position', async () => {
+    const passed = { skillName: 'Onboarding', status: 'PASSED', score: 80 };
+    const internOnly = [
+      {
+        userId: 'emp-intern',
+        fullName: 'An Intern',
+        department: 'Backend Development',
+        position: PositionLevel.INTERN,
+        avgScore: 80,
+        competencies: [passed],
+      },
+    ];
+    competencyServiceMock.getCompetencyMatrix.mockResolvedValue({
+      data: {
+        skills: ['Onboarding'],
+        totalEmployees: 1,
+        employees: internOnly,
+        positionSummary: [
+          {
+            position: PositionLevel.INTERN,
+            requiredScore: 60,
+            totalEmployees: 1,
+            assessedEmployees: 1,
+            avgProficiencyScore: 80,
+            passedSkillCount: 1,
+            gapSkillCount: 0,
+            passedRate: 100,
+          },
+          {
+            position: PositionLevel.FRESHER,
+            requiredScore: 70,
+            totalEmployees: 4,
+            assessedEmployees: 4,
+            avgProficiencyScore: 82,
+            passedSkillCount: 4,
+            gapSkillCount: 0,
+            passedRate: 100,
+          },
+        ],
+      },
+    } as never);
+
+    const workbook = await exportWorkbook(hrUser, { position: PositionLevel.INTERN });
+    const matrix = workbook.getWorksheet('Competency Matrix')!;
+    expect(matrix.getColumn(1).values.slice(2)).toEqual(['An Intern']);
+
+    const summary = workbook.getWorksheet('Position Summary')!;
+    const rowsByPosition = new Map<string, number>();
+    summary.eachRow((row, idx) => {
+      if (idx > 1) rowsByPosition.set(String(row.getCell(1).value), Number(row.getCell(3).value));
+    });
+    expect(rowsByPosition.get('INTERN')).toBe(1);
+    expect(rowsByPosition.get('FRESHER')).toBe(0);
+  });
+
   it('Excel giữ giới hạn lớp của giảng viên khi áp dụng bộ lọc', async () => {
     prismaMock.courseEnrollment.findMany.mockResolvedValueOnce([{ userId: 'emp-1' }]);
     const workbook = await exportWorkbook(trainerUser, { status: 'NOT_ASSESSED' });
