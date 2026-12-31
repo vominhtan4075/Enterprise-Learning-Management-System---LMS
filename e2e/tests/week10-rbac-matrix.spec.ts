@@ -539,7 +539,9 @@ test.describe.serial('Corporate LMS E2E - Ma trận Phân quyền 4 Vai trò To�
       { headers: adminHeaders },
     );
     expect(adminQuizRes.status()).toBe(200);
-    expect((await adminQuizRes.json()).questions?.[0]?.correctAnswer).toBe('A');
+    const adminQuiz = await adminQuizRes.json();
+    expect(adminQuiz.questions?.[0]?.correctAnswer).toBe('A');
+    expect(adminQuiz.shuffleQuestions).toBe(true);
 
     const ownerQuizRes = await request.get(
       `${BACKEND_URL}/api/v1/quizzes/${trainerQuizId}`,
@@ -563,8 +565,27 @@ test.describe.serial('Corporate LMS E2E - Ma trận Phân quyền 4 Vai trò To�
     );
     expect(empQuizRes.status()).toBe(200);
     const empQuiz = await empQuizRes.json();
-    expect(empQuiz.questions?.length).toBeGreaterThan(0);
-    expect(empQuiz.questions[0].correctAnswer).toBeUndefined();
+    expect(empQuiz.questionCount).toBe(1);
+    expect(empQuiz.questions).toEqual([]);
+
+    // Two editors opened the same configuration. Independent changes merge, stale writes fail.
+    const quizUrl = `${BACKEND_URL}/api/v1/quizzes/${trainerQuizId}`;
+    const toggle = await request.put(quizUrl, {
+      headers: adminHeaders,
+      data: { shuffleQuestions: false, expected: { shuffleQuestions: true } },
+    });
+    expect(toggle.status()).toBe(200);
+    const changeTime = await request.put(quizUrl, {
+      headers: trainerHeaders,
+      data: { timeLimitMin: null, expected: { timeLimitMin: adminQuiz.timeLimitMin } },
+    });
+    expect(changeTime.status()).toBe(200);
+    expect(await changeTime.json()).toMatchObject({ shuffleQuestions: false, timeLimitMin: null });
+    const stale = await request.put(quizUrl, {
+      headers: adminHeaders,
+      data: { timeLimitMin: 30, expected: { timeLimitMin: adminQuiz.timeLimitMin } },
+    });
+    expect(stale.status()).toBe(409);
 
     // 2. Đề nháp của ADMIN bị ẩn (404) với TRAINER không sở hữu & HR
     expect(

@@ -344,6 +344,7 @@ export interface StartedQuizSession extends QuizActiveSessionState {
 }
 
 export interface QuizForTaking {
+  questionCount?: number;
   id: string;
   moduleId: string;
   title: string;
@@ -392,6 +393,7 @@ export interface QuizManageDetail {
   timeLimitMin: number | null;
   quizType: QuizType;
   maxAttempts: number;
+  shuffleQuestions: boolean;
   isPublished: boolean;
   createdAt?: string;
   module: {
@@ -427,17 +429,13 @@ export interface CreateQuizPayload {
   passingScore?: number;
   timeLimitMin?: number | null;
   maxAttempts?: number;
+  shuffleQuestions?: boolean;
   isPublished?: boolean;
 }
 
-export interface UpdateQuizPayload {
-  title?: string;
-  quizType?: QuizType;
-  passingScore?: number;
-  timeLimitMin?: number | null;
-  maxAttempts?: number;
-  isPublished?: boolean;
-}
+export type UpdateQuizPayload = Partial<CreateQuizPayload> & {
+  expected?: Partial<CreateQuizPayload>;
+};
 
 export interface CreateQuestionPayload {
   questionText: string;
@@ -456,15 +454,7 @@ export interface ImportQuestionsResult {
   message: string;
 }
 
-export interface UpdateQuestionPayload {
-  questionText?: string;
-  options?: QuizOptionItem[];
-  correctAnswer?: string;
-  skillName?: string | null;
-  explanation?: string | null;
-  conceptTag?: string | null;
-  isActive?: boolean;
-}
+export type UpdateQuestionPayload = Partial<CreateQuestionPayload>;
 
 // =============================================================================
 // LEARNING PATHS, ENROLLMENTS & PROGRESS

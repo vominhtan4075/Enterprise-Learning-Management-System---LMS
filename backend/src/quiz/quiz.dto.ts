@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -8,6 +8,7 @@ import {
   IsEnum,
   IsInt,
   IsNotEmpty,
+  IsObject,
   IsNumber,
   IsOptional,
   IsString,
@@ -66,6 +67,9 @@ export class QuizOptionItemDto {
   text!: string;
 }
 
+// Optional settings may be omitted. Only timeLimitMin can be cleared with null.
+const isProvided = (_: unknown, value: unknown) => value !== undefined;
+
 export class CreateQuizDto {
   @ApiProperty({
     example: 'Kiểm tra Học phần 1: Java Core & OOP',
@@ -81,7 +85,7 @@ export class CreateQuizDto {
     default: QuizType.MODULE,
     description: 'Loại bài kiểm tra (MODULE hoặc FINAL)',
   })
-  @IsOptional()
+  @ValidateIf(isProvided)
   @IsEnum(QuizType)
   quizType?: QuizType;
 
@@ -92,7 +96,7 @@ export class CreateQuizDto {
     default: 70,
     description: 'Điểm chuẩn đạt yêu cầu từ 70 đến 100 (BR-01)',
   })
-  @IsOptional()
+  @ValidateIf(isProvided)
   @Type(() => Number)
   @IsNumber()
   @Min(70)
@@ -103,10 +107,10 @@ export class CreateQuizDto {
     example: 15,
     minimum: 1,
     maximum: 240,
-    description: 'Thời gian làm bài (phút)',
+    nullable: true,
+    description: 'Thời gian làm bài (phút), truyền null để bỏ giới hạn',
   })
   @IsOptional()
-  @ValidateIf((_, value) => value !== null && value !== undefined)
   @Type(() => Number)
   @IsInt()
   @Min(1)
@@ -120,69 +124,39 @@ export class CreateQuizDto {
     default: 3,
     description: 'Số lượt thi tối đa',
   })
-  @IsOptional()
+  @ValidateIf(isProvided)
   @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(20)
   maxAttempts?: number;
+
+  @ApiPropertyOptional({
+    default: true,
+    description: 'Trộn thứ tự câu hỏi khi bắt đầu lượt làm bài mới',
+  })
+  @ValidateIf(isProvided)
+  @IsBoolean()
+  shuffleQuestions?: boolean;
 
   @ApiPropertyOptional({
     default: false,
     description: 'Trạng thái xuất bản đề thi',
   })
-  @IsOptional()
+  @ValidateIf(isProvided)
   @IsBoolean()
   isPublished?: boolean;
 }
 
-export class UpdateQuizDto {
-  @ApiPropertyOptional({ example: 'Kiểm tra Học phần 1 (Cập nhật)' })
-  @IsOptional()
-  @IsString()
-  @IsNotEmpty({ message: 'Tên đề kiểm tra không được để trống.' })
-  @MaxLength(255)
-  title?: string;
+class QuizChangesDto extends PartialType(CreateQuizDto, { skipNullProperties: false }) {}
 
-  @ApiPropertyOptional({ enum: QuizType })
-  @IsOptional()
-  @IsEnum(QuizType)
-  quizType?: QuizType;
-
-  @ApiPropertyOptional({ minimum: 70, maximum: 100 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  @Min(70)
-  @Max(100)
-  passingScore?: number;
-
-  @ApiPropertyOptional({
-    nullable: true,
-    minimum: 1,
-    maximum: 240,
-    description: 'Thời gian làm bài (phút), truyền null để bỏ giới hạn',
-  })
-  @IsOptional()
-  @ValidateIf((_, value) => value !== null && value !== undefined)
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(240)
-  timeLimitMin?: number | null;
-
-  @ApiPropertyOptional({ minimum: 1, maximum: 20 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(20)
-  maxAttempts?: number;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  isPublished?: boolean;
+export class UpdateQuizDto extends QuizChangesDto {
+  @ApiPropertyOptional({ type: QuizChangesDto, description: 'Giá trị ban đầu của các trường được sửa' })
+  @ValidateIf(isProvided)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => QuizChangesDto)
+  expected?: QuizChangesDto;
 }
 
 export class CreateQuestionDto {
@@ -214,34 +188,33 @@ export class CreateQuestionDto {
   correctAnswer!: string;
 
   @ApiPropertyOptional({
+    nullable: true,
     description: 'ID bài học liên quan cùng khóa học để gợi ý ôn tập BR-03',
   })
   @IsOptional()
-  @ValidateIf((_, value) => value !== null && value !== undefined)
   @IsString()
   relatedLessonId?: string | null;
 
   @ApiPropertyOptional({
+    nullable: true,
     example: 'Java Core & OOP',
     description: 'Nhãn kỹ năng phục vụ tổng hợp Ma trận Năng lực',
   })
   @IsOptional()
-  @ValidateIf((_, value) => value !== null && value !== undefined)
   @IsString()
   @MaxLength(150)
   skillName?: string | null;
 
   @ApiPropertyOptional({
+    nullable: true,
     example: 'Encapsulation sử dụng private fields kết hợp getter/setter.',
   })
   @IsOptional()
-  @ValidateIf((_, value) => value !== null && value !== undefined)
   @IsString()
   explanation?: string | null;
 
-  @ApiPropertyOptional({ example: 'OOP-Encapsulation' })
+  @ApiPropertyOptional({ example: 'OOP-Encapsulation', nullable: true })
   @IsOptional()
-  @ValidateIf((_, value) => value !== null && value !== undefined)
   @IsString()
   @MaxLength(100)
   conceptTag?: string | null;
@@ -252,56 +225,4 @@ export class CreateQuestionDto {
   isActive?: boolean;
 }
 
-export class UpdateQuestionDto {
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  @IsNotEmpty({ message: 'Nội dung câu hỏi không được để trống.' })
-  questionText?: string;
-
-  @ApiPropertyOptional({ type: [QuizOptionItemDto] })
-  @IsOptional()
-  @IsArray()
-  @ArrayMinSize(2, { message: 'Câu hỏi phải có tối thiểu 2 lựa chọn.' })
-  @ArrayMaxSize(6, { message: 'Câu hỏi chỉ hỗ trợ tối đa 6 lựa chọn.' })
-  @ValidateNested({ each: true })
-  @Type(() => QuizOptionItemDto)
-  options?: QuizOptionItemDto[];
-
-  @ApiPropertyOptional({ example: 'B' })
-  @IsOptional()
-  @IsString()
-  @IsNotEmpty({ message: 'Đáp án đúng không được để trống.' })
-  correctAnswer?: string;
-
-  @ApiPropertyOptional({ nullable: true })
-  @IsOptional()
-  @ValidateIf((_, value) => value !== null && value !== undefined)
-  @IsString()
-  relatedLessonId?: string | null;
-
-  @ApiPropertyOptional({ nullable: true })
-  @IsOptional()
-  @ValidateIf((_, value) => value !== null && value !== undefined)
-  @IsString()
-  @MaxLength(150)
-  skillName?: string | null;
-
-  @ApiPropertyOptional({ nullable: true })
-  @IsOptional()
-  @ValidateIf((_, value) => value !== null && value !== undefined)
-  @IsString()
-  explanation?: string | null;
-
-  @ApiPropertyOptional({ nullable: true })
-  @IsOptional()
-  @ValidateIf((_, value) => value !== null && value !== undefined)
-  @IsString()
-  @MaxLength(100)
-  conceptTag?: string | null;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  isActive?: boolean;
-}
+export class UpdateQuestionDto extends PartialType(CreateQuestionDto) {}

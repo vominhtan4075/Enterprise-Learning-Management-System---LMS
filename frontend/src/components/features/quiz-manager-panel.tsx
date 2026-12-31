@@ -36,6 +36,16 @@ import { ConfirmDialog, Drawer, Modal } from '@/components/ui/overlays';
 
 const OPTION_KEYS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
+function quizForm(quiz?: QuizManageDetail) {
+  return {
+    title: quiz?.title ?? 'Bài kiểm tra đánh giá',
+    passingScore: String(Number(quiz?.passingScore ?? 70)),
+    timeLimitMin: quiz ? String(quiz.timeLimitMin ?? '') : '20',
+    maxAttempts: String(quiz?.maxAttempts ?? 3),
+    shuffleQuestions: quiz?.shuffleQuestions ?? true,
+  };
+}
+
 function QuizHistory({ quizId, close }: { quizId: string; close: () => void }) {
   const [versions, setVersions] = useState<Awaited<ReturnType<typeof quizzesService.versions>>>();
   const [versionId, setVersionId] = useState('');
@@ -113,10 +123,7 @@ export function QuizManagerPanel({
 
   // Create/Edit Quiz Config state
   const [creatingQuiz, setCreatingQuiz] = useState(false);
-  const [title, setTitle] = useState('');
-  const [passingScore, setPassingScore] = useState('70');
-  const [timeLimitMin, setTimeLimitMin] = useState('20');
-  const [maxAttempts, setMaxAttempts] = useState('3');
+  const [form, setForm] = useState(() => quizForm());
   const [savingQuiz, setSavingQuiz] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [confirmDeleteQuiz, setConfirmDeleteQuiz] = useState(false);
@@ -149,20 +156,15 @@ export function QuizManagerPanel({
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
   const [importErrors, setImportErrors] = useState<string[]>([]);
 
-  const syncFormFromQuiz = (q: QuizManageDetail) => {
-    setTitle(q.title);
-    setPassingScore(String(Number(q.passingScore ?? 70)));
-    setTimeLimitMin(q.timeLimitMin ? String(q.timeLimitMin) : '');
-    setMaxAttempts(String(q.maxAttempts ?? 3));
-  };
-
   const loadFullQuiz = useCallback(
-    async (quizId: string) => {
+    async (quizId: string, questionsOnly = false) => {
       setLoading(true);
       try {
         const detail = await quizzesService.getForManage(quizId);
-        setQuizDetail(detail);
-        syncFormFromQuiz(detail);
+        setQuizDetail(current => questionsOnly && current?.id === quizId
+          ? { ...current, questions: detail.questions, _count: detail._count }
+          : detail);
+        if (!questionsOnly) setForm(quizForm(detail));
       } catch (err) {
         showError(
           'Không thể tải chi tiết đề kiểm tra',
@@ -186,23 +188,25 @@ export function QuizManagerPanel({
     return () => window.clearTimeout(t);
   }, [initialQuiz?.id, loadFullQuiz]);
 
-  const handleCreateQuiz = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim()) {
-      showError('Vui lòng nhập tiêu đề đề kiểm tra.');
-      return;
-    }
+  const quizConfig = {
+    title: form.title.trim(),
+    passingScore: Number(form.passingScore),
+    timeLimitMin: form.timeLimitMin ? Number(form.timeLimitMin) : null,
+    maxAttempts: Number(form.maxAttempts),
+    shuffleQuestions: form.shuffleQuestions,
+  };
+
+  const changed = (Object.keys(quizConfig) as Array<keyof typeof quizConfig>)
+    .filter(key => quizDetail && quizConfig[key] !==
+      (key === 'passingScore' ? Number(quizDetail[key]) : quizDetail[key]));
+
+  const handleCreateQuiz = async () => {
     setSavingQuiz(true);
     try {
-      const created = await quizzesService.createForModule(moduleId, {
-        title: title.trim(),
-        passingScore: Number(passingScore) || 70,
-        timeLimitMin: timeLimitMin ? Number(timeLimitMin) : null,
-        maxAttempts: Number(maxAttempts) || 3,
-      });
+      await quizzesService.createForModule(moduleId, quizConfig);
       setCreatingQuiz(false);
       setIsCollapsed(false);
-      await loadFullQuiz(created.id);
+      // The new initialQuiz.id triggers the existing detail loader.
       onChanged();
       success(
         'Đã tạo đề kiểm tra nháp',
@@ -220,19 +224,23 @@ export function QuizManagerPanel({
 
   const handleUpdateQuizConfig = async (nextPublished?: boolean) => {
     if (!quizDetail) return;
+    if (!changed.length && nextPublished === undefined) return;
+    const publishing = nextPublished !== undefined;
     setSavingQuiz(true);
     try {
-      await quizzesService.update(quizDetail.id, {
-        title: title.trim(),
-        passingScore: Number(passingScore) || 70,
-        timeLimitMin: timeLimitMin ? Number(timeLimitMin) : null,
-        maxAttempts: Number(maxAttempts) || 3,
-        ...(nextPublished !== undefined ? { isPublished: nextPublished } : {}),
+      const updated = await quizzesService.update(quizDetail.id, {
+        ...Object.fromEntries(changed.map(key => [key, quizConfig[key]])),
+        isPublished: nextPublished,
+        expected: {
+          ...Object.fromEntries(changed.map(key => [key, quizDetail[key]])),
+          ...(publishing && { isPublished: quizDetail.isPublished }),
+        },
       });
-      await loadFullQuiz(quizDetail.id);
+      setQuizDetail(current => current && { ...current, ...updated });
+      setForm(quizForm(updated));
       onChanged();
       success(
-        nextPublished !== undefined
+        publishing
           ? nextPublished
             ? 'Đã xuất bản đề kiểm tra'
             : 'Đã chuyển đề kiểm tra về trạng thái nháp'
@@ -338,16 +346,17 @@ export function QuizManagerPanel({
         isActive,
       };
 
-      if (editingQuestion) {
-        await quizzesService.updateQuestion(editingQuestion.id, payload);
-        success('Đã cập nhật câu hỏi trắc nghiệm.');
-      } else {
-        await quizzesService.createQuestion(quizDetail.id, payload);
-        success('Đã thêm câu hỏi mới vào đề kiểm tra.');
-      }
-
+      const saved = editingQuestion
+        ? await quizzesService.updateQuestion(editingQuestion.id, payload)
+        : await quizzesService.createQuestion(quizDetail.id, payload);
+      setQuizDetail(current => current && {
+        ...current,
+        questions: editingQuestion
+          ? current.questions.map(q => q.id === saved.id ? saved : q)
+          : [...current.questions, saved],
+      });
       setDrawerOpen(false);
-      await loadFullQuiz(quizDetail.id);
+      success(editingQuestion ? 'Đã cập nhật câu hỏi trắc nghiệm.' : 'Đã thêm câu hỏi mới vào đề kiểm tra.');
     } catch (err) {
       showError(
         'Lưu câu hỏi thất bại',
@@ -363,7 +372,10 @@ export function QuizManagerPanel({
     try {
       await quizzesService.removeQuestion(deletingQuestionId);
       setDeletingQuestionId(null);
-      await loadFullQuiz(quizDetail.id);
+      setQuizDetail(current => current && {
+        ...current,
+        questions: current.questions.filter(q => q.id !== deletingQuestionId),
+      });
       success('Đã xóa câu hỏi.');
     } catch (err) {
       showError(
@@ -419,7 +431,7 @@ export function QuizManagerPanel({
         importMode,
       );
       setImportModalOpen(false);
-      await loadFullQuiz(quizDetail.id);
+      await loadFullQuiz(quizDetail.id, true);
       onChanged();
       success('Nhập bộ câu hỏi thành công!', res.message);
     } catch (err) {
@@ -438,6 +450,102 @@ export function QuizManagerPanel({
     }
   };
 
+  const configForm = (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!quizConfig.title) {
+          showError('Vui lòng nhập tiêu đề đề kiểm tra.');
+          return;
+        }
+        if (!savingQuiz) void (quizDetail ? handleUpdateQuizConfig() : handleCreateQuiz());
+      }}
+      className={quizDetail ? 'space-y-3' : 'mt-3 space-y-3 rounded-md border border-[var(--border-default)] bg-[var(--bg-subtle)] p-4'}
+    >
+      {!quizDetail && (
+        <p className="text-xs font-semibold uppercase tracking-wide text-[var(--accent)]">
+          Khởi tạo đề kiểm tra cho học phần
+        </p>
+      )}
+      <fieldset disabled={savingQuiz} className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="sm:col-span-3 lg:col-span-2">
+          <Input
+            name="quiz-title"
+            label="Tên đề kiểm tra"
+            value={form.title}
+            onChange={(e) => setForm({ ...form, title: e.target.value })}
+            required
+          />
+        </div>
+        <Input
+          name="quiz-passing-score"
+          required
+          label="Điểm đạt (%)"
+          type="number"
+          min={70}
+          max={100}
+          step="any"
+          value={form.passingScore}
+          onChange={(e) => setForm({ ...form, passingScore: e.target.value })}
+        />
+        <Input
+          name="quiz-time-limit"
+          label="Thời gian (phút)"
+          type="number"
+          min={1}
+          max={240}
+          placeholder="Không giới hạn"
+          value={form.timeLimitMin}
+          onChange={(e) => setForm({ ...form, timeLimitMin: e.target.value })}
+        />
+        <Input
+          name="quiz-max-attempts"
+          required
+          label="Số lượt thi"
+          type="number"
+          min={1}
+          max={20}
+          value={form.maxAttempts}
+          onChange={(e) => setForm({ ...form, maxAttempts: e.target.value })}
+        />
+      </fieldset>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label className="flex cursor-pointer items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={form.shuffleQuestions}
+            onChange={(e) => setForm({ ...form, shuffleQuestions: e.target.checked })}
+            disabled={savingQuiz}
+            aria-describedby={quizDetail ? 'quiz-shuffle-hint' : undefined}
+            className="size-4 shrink-0 accent-[var(--accent)]"
+          />
+          Trộn thứ tự câu hỏi
+        </label>
+        {quizDetail && (
+          <span id="quiz-shuffle-hint" className="text-xs text-[var(--text-muted)]">
+            Chỉ áp dụng cho lượt làm bài mới.
+          </span>
+        )}
+        <div className="ml-auto flex gap-2">
+          {!quizDetail && (
+            <Button type="button" size="sm" variant="secondary" onClick={() => setCreatingQuiz(false)}>
+              Hủy
+            </Button>
+          )}
+          <Button
+            type="submit"
+            size="sm"
+            loading={savingQuiz}
+            disabled={Boolean(quizDetail) && !changed.length}
+            leftIcon={quizDetail ? <Save className="size-4" strokeWidth={1.75} /> : undefined}
+          >
+            {quizDetail ? 'Lưu cấu hình' : 'Tạo đề nháp'}
+          </Button>
+        </div>
+      </div>
+    </form>
+  );
+
   // Empty state: Module has no Quiz yet
   if (!quizDetail && !loading) {
     if (!creatingQuiz) {
@@ -451,7 +559,7 @@ export function QuizManagerPanel({
             size="sm"
             variant="secondary"
             onClick={() => {
-              setTitle('Bài kiểm tra đánh giá');
+              setForm(quizForm());
               setCreatingQuiz(true);
             }}
             leftIcon={<Plus className="h-3.5 w-3.5" strokeWidth={1.75} />}
@@ -462,55 +570,7 @@ export function QuizManagerPanel({
       );
     }
 
-    return (
-      <form
-        onSubmit={handleCreateQuiz}
-        className="mt-3 rounded-md border border-[var(--border-default)] bg-[var(--bg-subtle)] p-4 space-y-3"
-      >
-        <p className="text-xs font-semibold uppercase tracking-wide text-[var(--accent)]">
-          Khởi tạo đề kiểm tra cho học phần
-        </p>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="sm:col-span-2">
-            <Input
-              label="Tiêu đề đề kiểm tra"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              required
-            />
-          </div>
-          <Input
-            label="Điểm đạt (70-100%)"
-            type="number"
-            min={70}
-            max={100}
-            value={passingScore}
-            onChange={(e) => setPassingScore(e.target.value)}
-          />
-          <Input
-            label="Số lượt tối đa"
-            type="number"
-            min={1}
-            max={20}
-            value={maxAttempts}
-            onChange={(e) => setMaxAttempts(e.target.value)}
-          />
-        </div>
-        <div className="flex justify-end gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={() => setCreatingQuiz(false)}
-          >
-            Hủy
-          </Button>
-          <Button type="submit" size="sm" loading={savingQuiz}>
-            Tạo đề nháp
-          </Button>
-        </div>
-      </form>
-    );
+    return configForm;
   }
 
   if (loading || !quizDetail) {
@@ -597,51 +657,7 @@ export function QuizManagerPanel({
 
       {!isCollapsed && (
         <>
-          {/* Inline Config Controls */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end">
-            <div className="lg:col-span-2">
-              <Input
-                label="Tên đề kiểm tra"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-              />
-            </div>
-            <Input
-              label="Điểm chuẩn (%)"
-              type="number"
-              min={70}
-              max={100}
-              value={passingScore}
-              onChange={(e) => setPassingScore(e.target.value)}
-            />
-            <Input
-              label="Thời gian (phút)"
-              type="number"
-              min={1}
-              placeholder="Không giới hạn"
-              value={timeLimitMin}
-              onChange={(e) => setTimeLimitMin(e.target.value)}
-            />
-            <div className="flex items-end gap-2">
-              <Input
-                label="Số lượt thi"
-                type="number"
-                min={1}
-                max={20}
-                value={maxAttempts}
-                onChange={(e) => setMaxAttempts(e.target.value)}
-              />
-              <Button
-                size="md"
-                variant="secondary"
-                loading={savingQuiz}
-                onClick={() => handleUpdateQuizConfig()}
-                title="Lưu cấu hình đề thi"
-              >
-                <Save className="h-4 w-4" strokeWidth={1.75} />
-              </Button>
-            </div>
-          </div>
+          {configForm}
 
           {/* Question Bank List */}
           <div className="space-y-2.5">

@@ -32,6 +32,7 @@ const labels: Record<string, string> = {
   isMandatory: 'Yêu cầu học',
   passingScore: 'Điểm đạt',
   maxAttempts: 'Số lượt thi',
+  shuffleQuestions: 'Trộn thứ tự câu hỏi',
   timeLimitMin: 'Thời gian làm bài',
   quizType: 'Loại đề',
   contentType: 'Loại học liệu',
