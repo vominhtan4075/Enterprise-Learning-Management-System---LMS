@@ -443,6 +443,9 @@ export default function LearnerProgressPage() {
 
   return (
     <div className="space-y-5">
+      <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-2xl">
+        Tiến độ học tập
+      </h1>
 
       {/* Top Row: Donut Chart (5 cols) + Skill Vertical Bar Chart (7 cols) */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">

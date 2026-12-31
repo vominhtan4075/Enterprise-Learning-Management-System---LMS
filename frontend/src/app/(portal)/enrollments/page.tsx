@@ -840,6 +840,14 @@ function EnrollmentDirectory({
   );
   const [deptFilter, setDeptFilter] = useState(params.get('department') ?? '');
   const [localKeyword, setLocalKeyword] = useState('');
+  const [debouncedKeyword, setDebouncedKeyword] = useState('');
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      setDebouncedKeyword(localKeyword);
+    }, 250);
+    return () => window.clearTimeout(t);
+  }, [localKeyword]);
 
   // Assignment Wizard Modal state
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -884,6 +892,7 @@ function EnrollmentDirectory({
     setDeptFilter('');
     setStatusFilter('');
     setLocalKeyword('');
+    setDebouncedKeyword('');
     setList(null);
     setLoading(true);
     setLoadFailed(false);
@@ -906,7 +915,7 @@ function EnrollmentDirectory({
           status: statusFilter || undefined,
           department: deptFilter.trim() || undefined,
           overdue: statusFilter === 'OVERDUE' ? true : undefined,
-          search: localKeyword.trim() || undefined,
+          search: debouncedKeyword.trim() || undefined,
         });
         if (!active) return;
         if (page > Math.max(1, res.totalPages))
@@ -945,38 +954,9 @@ function EnrollmentDirectory({
     typeFilter,
     statusFilter,
     deptFilter,
-    localKeyword,
+    debouncedKeyword,
     revision,
   ]);
-
-  const filteredTableRows = useMemo(() => {
-    const rows = list?.data ?? [];
-    const q = localKeyword.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter((row) => {
-      const name = (row.user?.fullName ?? '').toLowerCase();
-      const email = (row.user?.email ?? '').toLowerCase();
-      if (program) return name.includes(q) || email.includes(q);
-      const title = (
-        row.target?.title ||
-        row.course?.title ||
-        row.learningPath?.title ||
-        ''
-      ).toLowerCase();
-      const code = (
-        row.target?.code ||
-        row.course?.code ||
-        row.learningPath?.code ||
-        ''
-      ).toLowerCase();
-      return (
-        name.includes(q) ||
-        email.includes(q) ||
-        title.includes(q) ||
-        code.includes(q)
-      );
-    });
-  }, [list?.data, localKeyword, program]);
 
   const fetchAllActiveEmployees = useCallback(async (): Promise<
     UserSummary[]
@@ -1603,8 +1583,8 @@ function EnrollmentDirectory({
           <FilterBar
             placeholder={
               program
-                ? 'Tìm tên, email trong trang'
-                : 'Tìm tên, email, chương trình trong trang'
+                ? 'Tìm tên hoặc email học viên'
+                : 'Tìm tên, email, chương trình'
             }
             search={localKeyword}
             onSearch={(v) => {
@@ -1618,6 +1598,7 @@ function EnrollmentDirectory({
             onReset={() => {
               setPeriod(null);
               setLocalKeyword('');
+              setDebouncedKeyword('');
               setTypeFilter('');
               setStatusFilter('');
               setDeptFilter('');
@@ -1683,7 +1664,7 @@ function EnrollmentDirectory({
           ) : (
             <DataTable
               columns={columns}
-              data={filteredTableRows}
+              data={list?.data ?? []}
               rowKey={(row) => row.id}
               loading={loading}
               page={list?.page}
@@ -2112,7 +2093,7 @@ function EnrollmentDirectory({
           period={period}
           initialStatus={statusFilter}
           initialDepartment={deptFilter}
-          pageMatches={localKeyword.trim() ? filteredTableRows : undefined}
+          pageMatches={debouncedKeyword.trim() ? (list?.data ?? []) : undefined}
           close={() => setEditingEnrollment(null)}
           saved={() => {
             setEditingEnrollment(null);

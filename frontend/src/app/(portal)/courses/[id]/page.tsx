@@ -978,78 +978,80 @@ function ClassroomInner() {
                       Bạn chưa nộp bài lần nào.
                     </p>
                   ) : (
-                    <table
-                      aria-labelledby="quiz-history"
-                      className="w-full border-y border-[var(--border-default)] text-center text-sm tabular-nums max-sm:block"
-                    >
-                      <thead className="border-b-2 border-[var(--border-strong)] max-sm:sr-only">
-                        <tr className="[&>th]:px-3 [&>th]:py-3 [&>th]:font-semibold">
-                          <th scope="col" className="text-left">Trạng thái</th>
-                          <th scope="col">Số câu đúng</th>
-                          <th scope="col">Quy đổi / 10</th>
-                          <th scope="col">Xem lại</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[var(--border-default)] max-sm:block">
-                        {activeAttempt && (
-                          <tr className={attemptRowClass}>
-                            <th scope="row" className="text-left font-medium max-sm:col-span-2">
-                              Lần {quizAttemptsUsed + 1} ·{' '}
-                              <span className="text-[var(--accent)]">Đang làm</span>
-                              <span className="mt-1 block font-normal text-[var(--text-secondary)]">
-                                Bắt đầu lúc {formatDateTime(activeAttempt.startedAt)}
-                              </span>
-                            </th>
-                            <td>
-                              <span className="block text-xs text-[var(--text-secondary)] sm:hidden">Số câu đúng</span>
-                              —
-                            </td>
-                            <td>
-                              <span className="block text-xs text-[var(--text-secondary)] sm:hidden">Quy đổi / 10</span>
-                              —
-                            </td>
-                            <td className="max-sm:col-span-2">
-                              <Link href={quizHref} className="font-medium text-[var(--accent)] hover:underline">
-                                Tiếp tục làm bài
-                              </Link>
-                            </td>
+                    <div className="overflow-x-auto">
+                      <table
+                        aria-labelledby="quiz-history"
+                        className="w-full border-y border-[var(--border-default)] text-center text-sm tabular-nums max-sm:block"
+                      >
+                        <thead className="border-b-2 border-[var(--border-strong)] max-sm:sr-only">
+                          <tr className="[&>th]:px-3 [&>th]:py-3 [&>th]:font-semibold">
+                            <th scope="col" className="text-left">Trạng thái</th>
+                            <th scope="col">Số câu đúng</th>
+                            <th scope="col">Quy đổi / 10</th>
+                            <th scope="col">Xem lại</th>
                           </tr>
-                        )}
-                        {sortedAttemptHistory.map((attempt) => (
-                          <tr key={attempt.id} className={attemptRowClass}>
-                            <th scope="row" className="text-left font-medium max-sm:col-span-2">
-                              Lần {attempt.attemptNumber} ·{' '}
-                              <span className={attempt.isPassed ? 'text-emerald-700' : 'text-amber-800'}>
-                                {attempt.status === 'EXPIRED' ? 'Hết giờ' : attempt.isPassed ? 'Đạt' : 'Chưa đạt'}
-                              </span>
-                              {attempt.versionId && (
-                                <span className="ml-2 text-xs font-normal text-[var(--text-muted)]">
-                                  Đề {attempt.versionId.slice(0, 8)}
+                        </thead>
+                        <tbody className="divide-y divide-[var(--border-default)] max-sm:block">
+                          {activeAttempt && (
+                            <tr className={attemptRowClass}>
+                              <th scope="row" className="text-left font-medium max-sm:col-span-2">
+                                Lần {quizAttemptsUsed + 1} ·{' '}
+                                <span className="text-[var(--accent)]">Đang làm</span>
+                                <span className="mt-1 block font-normal text-[var(--text-secondary)]">
+                                  Bắt đầu lúc {formatDateTime(activeAttempt.startedAt)}
                                 </span>
-                              )}
-                              <span className="mt-1 block text-[var(--text-secondary)] font-normal">
-                                {attempt.submittedAt
-                                  ? `Đã nộp lúc ${formatDateTime(attempt.submittedAt)}`
-                                  : 'Chưa có thời gian nộp'}
-                              </span>
-                            </th>
-                            <td>
-                              <span className="block text-xs text-[var(--text-secondary)] sm:hidden">Số câu đúng</span>
-                              {attempt.totalQuestions != null && attempt.correctCount != null
-                                ? `${attempt.correctCount} / ${attempt.totalQuestions}`
-                                : formatCorrectAnswers(attempt.score, quizDetail.questions.length)}
-                            </td>
-                            <td>
-                              <span className="block text-xs text-[var(--text-secondary)] sm:hidden">Quy đổi / 10</span>
-                              {(attempt.score / 10).toFixed(2)}
-                            </td>
-                            <td className="text-[var(--text-secondary)] max-sm:col-span-2">
-                              Không thể xem lại
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                              </th>
+                              <td>
+                                <span className="block text-xs text-[var(--text-secondary)] sm:hidden">Số câu đúng</span>
+                                —
+                              </td>
+                              <td>
+                                <span className="block text-xs text-[var(--text-secondary)] sm:hidden">Quy đổi / 10</span>
+                                —
+                              </td>
+                              <td className="max-sm:col-span-2">
+                                <Link href={quizHref} className="font-medium text-[var(--accent)] hover:underline">
+                                  Tiếp tục làm bài
+                                </Link>
+                              </td>
+                            </tr>
+                          )}
+                          {sortedAttemptHistory.map((attempt) => (
+                            <tr key={attempt.id} className={attemptRowClass}>
+                              <th scope="row" className="text-left font-medium max-sm:col-span-2">
+                                Lần {attempt.attemptNumber} ·{' '}
+                                <span className={attempt.isPassed ? 'text-emerald-700' : 'text-amber-800'}>
+                                  {attempt.status === 'EXPIRED' ? 'Hết giờ' : attempt.isPassed ? 'Đạt' : 'Chưa đạt'}
+                                </span>
+                                {attempt.versionId && (
+                                  <span className="ml-2 text-xs font-normal text-[var(--text-muted)]">
+                                    Đề {attempt.versionId.slice(0, 8)}
+                                  </span>
+                                )}
+                                <span className="mt-1 block text-[var(--text-secondary)] font-normal">
+                                  {attempt.submittedAt
+                                    ? `Đã nộp lúc ${formatDateTime(attempt.submittedAt)}`
+                                    : 'Chưa có thời gian nộp'}
+                                </span>
+                              </th>
+                              <td>
+                                <span className="block text-xs text-[var(--text-secondary)] sm:hidden">Số câu đúng</span>
+                                {attempt.totalQuestions != null && attempt.correctCount != null
+                                  ? `${attempt.correctCount} / ${attempt.totalQuestions}`
+                                  : formatCorrectAnswers(attempt.score, quizDetail.questions.length)}
+                              </td>
+                              <td>
+                                <span className="block text-xs text-[var(--text-secondary)] sm:hidden">Quy đổi / 10</span>
+                                {(attempt.score / 10).toFixed(2)}
+                              </td>
+                              <td className="text-[var(--text-secondary)] max-sm:col-span-2">
+                                Không thể xem lại
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   )}
                 </section>
               )}

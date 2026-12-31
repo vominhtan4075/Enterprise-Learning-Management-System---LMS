@@ -55,6 +55,7 @@ export default function CoursesManagementPage() {
     null,
   );
   const [deleting, setDeleting] = useState(false);
+  const [togglingCourseId, setTogglingCourseId] = useState<string | null>(null);
 
   const canCreate = user?.role === 'ADMIN' || user?.role === 'TRAINER';
   const isHr = user?.role === 'HR';
@@ -120,6 +121,8 @@ export default function CoursesManagementPage() {
   };
 
   const handleTogglePublish = async (course: CourseSummary) => {
+    if (togglingCourseId) return;
+    setTogglingCourseId(course.id);
     try {
       await coursesService.setPublished(course.id, !course.isPublished);
       success(
@@ -133,6 +136,8 @@ export default function CoursesManagementPage() {
         'Thao tác xuất bản thất bại',
         err instanceof ApiError ? err.message : undefined,
       );
+    } finally {
+      setTogglingCourseId(null);
     }
   };
 
@@ -244,7 +249,11 @@ export default function CoursesManagementPage() {
                 <Pencil className="size-4" />
                 Biên soạn
               </Link>
-              <button type="button" onClick={() => handleTogglePublish(r)}>
+              <button
+                type="button"
+                disabled={togglingCourseId === r.id}
+                onClick={() => handleTogglePublish(r)}
+              >
                 {r.isPublished ? (
                   <EyeOff className="size-4" />
                 ) : (

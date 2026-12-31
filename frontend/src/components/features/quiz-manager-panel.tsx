@@ -808,7 +808,7 @@ export function QuizManagerPanel({
               return (
                 <div
                   key={opt.key}
-                  className={`flex items-center gap-2.5 rounded-md border p-2 ${
+                  className={`flex items-start gap-2.5 rounded-md border p-2 ${
                     isCorrect
                       ? 'border-emerald-300 bg-emerald-50/50'
                       : 'border-[var(--border-default)] bg-white'
@@ -820,13 +820,13 @@ export function QuizManagerPanel({
                     checked={isCorrect}
                     onChange={() => setCorrectAnswer(opt.key)}
                     title={`Chọn ${opt.key} làm đáp án đúng`}
-                    className="accent-emerald-600 cursor-pointer"
+                    className="mt-1.5 accent-emerald-600 cursor-pointer"
                   />
-                  <span className="w-5 text-xs font-semibold text-[var(--text-primary)]">
+                  <span className="mt-1.5 w-5 text-xs font-semibold text-[var(--text-primary)]">
                     {opt.key}.
                   </span>
-                  <input
-                    type="text"
+                  <textarea
+                    rows={2}
                     value={opt.text}
                     onChange={(e) =>
                       setOptions((prev) =>
@@ -836,13 +836,13 @@ export function QuizManagerPanel({
                       )
                     }
                     placeholder={`Nội dung phương án ${opt.key}`}
-                    className="h-8 flex-1 rounded border border-[var(--border-default)] bg-white px-2.5 text-sm focus:border-[var(--accent)] focus:outline-none"
+                    className="flex-1 resize-y rounded border border-[var(--border-default)] bg-white px-2.5 py-1.5 text-sm leading-relaxed focus:border-[var(--accent)] focus:outline-none"
                   />
                   {options.length > 2 && (
                     <button
                       type="button"
                       onClick={() => handleRemoveOption(idx)}
-                      className="rounded p-1 text-slate-400 hover:text-rose-700 cursor-pointer"
+                      className="mt-1.5 rounded p-1 text-slate-400 hover:text-rose-700 cursor-pointer"
                       title="Xóa phương án này"
                     >
                       <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />

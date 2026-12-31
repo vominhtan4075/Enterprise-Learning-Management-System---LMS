@@ -515,6 +515,64 @@ describe('CompetencyService & CompetencyConstants', () => {
       });
     });
 
+    it('lọc theo position chỉ thu hẹp danh sách employees và giữ nguyên thống kê các cấp bậc khác trong positionSummary', async () => {
+      redis.get.mockResolvedValue(null);
+      prisma.quizAttempt.findMany.mockResolvedValue([
+        attempt('u-intern', 'q1', 'Onboarding', 70),
+        attempt('u-fresher', 'q1', 'Onboarding', 85),
+        attempt('u-senior', 'q2', 'Java Backend', 90),
+      ]);
+      prisma.user.findMany.mockResolvedValue([
+        {
+          id: 'u-intern',
+          fullName: 'Lê Văn C',
+          email: 'c@novatech.com',
+          position: PositionEnum.INTERN,
+          department: 'Backend Development',
+        },
+        {
+          id: 'u-fresher',
+          fullName: 'Nguyễn Văn A',
+          email: 'a@novatech.com',
+          position: PositionEnum.FRESHER,
+          department: 'Backend Development',
+        },
+        {
+          id: 'u-senior',
+          fullName: 'Trần Thị B',
+          email: 'b@novatech.com',
+          position: PositionEnum.SENIOR,
+          department: 'Backend Development',
+        },
+      ]);
+
+      const response = await service.getCompetencyMatrix({
+        position: PositionEnum.INTERN,
+        departmentId: 'Backend Development',
+      });
+
+      const userWhere = prisma.user.findMany.mock.calls[0][0].where;
+      expect(userWhere.department).toBe('Backend Development');
+      expect(userWhere.position).toBeUndefined();
+
+      expect(response.data.totalEmployees).toBe(1);
+      expect(response.data.employees.map((e: { userId: string }) => e.userId)).toEqual(['u-intern']);
+
+      const internSummary = response.data.positionSummary.find(
+        (p: PositionCompetencySummary) => p.position === PositionEnum.INTERN,
+      );
+      const fresherSummary = response.data.positionSummary.find(
+        (p: PositionCompetencySummary) => p.position === PositionEnum.FRESHER,
+      );
+      const seniorSummary = response.data.positionSummary.find(
+        (p: PositionCompetencySummary) => p.position === PositionEnum.SENIOR,
+      );
+
+      expect(internSummary).toMatchObject({ totalEmployees: 1, assessedEmployees: 1, avgProficiencyScore: 70 });
+      expect(fresherSummary).toMatchObject({ totalEmployees: 1, assessedEmployees: 1, avgProficiencyScore: 85 });
+      expect(seniorSummary).toMatchObject({ totalEmployees: 1, assessedEmployees: 1, avgProficiencyScore: 90 });
+    });
+
     it('vẫn hoạt động ổn định nếu Redis gặp lỗi khi xóa cache', async () => {
       redis.del.mockRejectedValueOnce(new Error('Redis connection timeout'));
       prisma.quizAttempt.findMany.mockResolvedValue([]);

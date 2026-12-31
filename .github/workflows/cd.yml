@@ -7,8 +7,18 @@ on:
     branches: [develop]
   workflow_dispatch:
     inputs:
+      import_content_bank:
+        description: "Nạp bộ Content Bank 20 khóa thật + AI RAG trên Staging (--confirm-reset)"
+        type: boolean
+        required: false
+        default: false
+      sync_ai_rag_only:
+        description: "Chỉ chạy tiếp đánh chỉ mục AI Tutor RAG (--ai-only, không xóa DB)"
+        type: boolean
+        required: false
+        default: false
       reset_seed_data:
-        description: "Chạy lại Master Seed Data trên Azure Staging (xóa dữ liệu test cũ)"
+        description: "Chạy lại legacy mock seed (prisma/seed.ts) — chỉ dùng cho test CI/cũ, không dùng khi đã nạp Content Bank"
         type: boolean
         required: false
         default: false
@@ -24,7 +34,7 @@ jobs:
   deploy-staging:
     name: Deploy develop to Azure Staging VM
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
@@ -58,10 +68,12 @@ jobs:
         env:
           AZURE_VM_HOST: ${{ secrets.AZURE_VM_HOST }}
           AZURE_VM_USER: ${{ secrets.AZURE_VM_USER }}
+          IMPORT_CONTENT_BANK: ${{ inputs.import_content_bank == true && 'true' || 'false' }}
+          SYNC_AI_RAG_ONLY: ${{ inputs.sync_ai_rag_only == true && 'true' || 'false' }}
           RESET_SEED_DATA: ${{ inputs.reset_seed_data == true && 'true' || 'false' }}
         run: |
           ssh -i ~/.ssh/azure_vm_key -o ConnectTimeout=15 "${AZURE_VM_USER}@${AZURE_VM_HOST}" \
-            "RESET_SEED_DATA='${RESET_SEED_DATA}' bash -s" <<'EOF'
+            "IMPORT_CONTENT_BANK='${IMPORT_CONTENT_BANK}' SYNC_AI_RAG_ONLY='${SYNC_AI_RAG_ONLY}' RESET_SEED_DATA='${RESET_SEED_DATA}' bash -s" <<'EOF'
           set -euo pipefail
 
           APP_DIR="/home/lmsadmin/corporate-lms"
@@ -105,8 +117,19 @@ jobs:
           docker compose -f docker-compose.staging.yml restart nginx
           sleep 3
 
-          if [ "${RESET_SEED_DATA:-false}" = "true" ]; then
-            echo "==> Re-seeding Master Seed Data (manual trigger)..."
+          if [ "${IMPORT_CONTENT_BANK:-false}" = "true" ]; then
+            if [ "${RESET_SEED_DATA:-false}" = "true" ]; then
+              echo "::warning::Bỏ qua reset_seed_data vì import_content_bank=true (tránh ghi đè Content Bank bằng legacy seed)."
+            fi
+            STAGING_DB=$(grep -E '^POSTGRES_DB=' .env | tail -n 1 | cut -d '=' -f 2- | tr -d "\r\"'" || true)
+            STAGING_DB="${STAGING_DB:-corporate_lms}"
+            echo "==> Importing real 20-course Content Bank + AI RAG (--confirm-reset=postgres:5432/${STAGING_DB})..."
+            docker compose -f docker-compose.staging.yml exec -T backend npx tsx prisma/import-training-data.ts "--confirm-reset=postgres:5432/${STAGING_DB}"
+          elif [ "${SYNC_AI_RAG_ONLY:-false}" = "true" ]; then
+            echo "==> Resuming AI Tutor RAG indexing (--ai-only)..."
+            docker compose -f docker-compose.staging.yml exec -T backend npx tsx prisma/import-training-data.ts --ai-only
+          elif [ "${RESET_SEED_DATA:-false}" = "true" ]; then
+            echo "==> Re-seeding legacy Master Seed Data (manual trigger)..."
             docker compose -f docker-compose.staging.yml exec -T backend npx tsx prisma/seed.ts
             docker compose -f docker-compose.staging.yml exec -T redis redis-cli FLUSHALL
           fi

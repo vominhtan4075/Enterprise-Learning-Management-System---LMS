@@ -928,7 +928,7 @@ export class HrmService {
   ): Promise<string> {
     const matchedPath = await this.prisma.learningPath.findFirst({
       where: { targetPosition, ...activePathEnrollment.learningPath },
-      orderBy: [{ isMandatory: 'desc' }, { createdAt: 'asc' }],
+      orderBy: [{ isMandatory: 'desc' }, { createdAt: 'asc' }, { code: 'asc' }],
     });
 
     if (!matchedPath) {

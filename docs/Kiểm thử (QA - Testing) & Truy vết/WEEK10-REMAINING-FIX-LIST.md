@@ -1,0 +1,114 @@
+# Danh Sách Công Việc Cần Sửa & Hoàn Thiện Còn Lại — Tuần 10
+
+- **Ngày đối chiếu:** `31/12/2026`
+- **Cơ sở mã nguồn:** nhánh `develop` @ `4ea03b2` (sau PR #108, #113–#118, #120; PR #119 đang `OPEN`)
+- **Trạng thái CI/CD & kiểm chứng local (`31/12/2026`):** Chốt Hướng B — giữ nguyên mốc **380 câu hỏi** đã nạp sạch cùng AI Tutor RAG (`43/43` bài / `674` đoạn) trên Azure Staging (đóng PR #119); hoàn tất `FIX-02` → `FIX-10` trên local với Backend `oxlint` (`0` lỗi), `tsc` (`0` lỗi), **`265/265` Jest Unit Tests (`17/17` suites)**, `import-training-data.ts --check` (`380` câu hỏi, `0` lỗi), Frontend `eslint` (`0` lỗi), Frontend `tsc` (`0` lỗi) và E2E `tsc` (`0` lỗi). Còn `FIX-11..13` (UAT chéo trên Staging & Báo cáo Tuần 10).
+- **Mốc hoàn thành:** Trước **Code Freeze ngày `04/01/2027`** (chốt kiểm thử & báo cáo ngày `03/01/2027`).
+- **Tài liệu liên quan:**
+  - [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md) — Bảng 122 mục kiểm thử UI/UX (`119/122` đã kiểm, còn 3 mục trống & các lỗi chờ đóng).
+  - [CONTENT-BANK-DATA-PLAN.md](../Kỹ%20thuật,%20Kiến%20trúc%20&%20Hiện%20trạng/CONTENT-BANK-DATA-PLAN.md) — Quy chuẩn Content Bank 20 khóa thật.
+
+---
+
+## 1. Bảng Tổng Hợp 13 Hạng Mục Cần Xử Lý
+
+| Mã | Mức độ | Hạng mục / Mã lỗi liên quan | Phụ trách chính | Phối hợp / Verify | Trạng thái hiện tại |
+| :--- | :---: | :--- | :--- | :--- | :--- |
+| `FIX-01` | **P0** | Xử lý PR #119 (5 file Quiz React) & đồng bộ số lượng câu hỏi Content Bank | Thanh Trọng (SV03) | Đức Huy (review), Ngọc Trâm (đối soát) | **Closed (Chốt Hướng B — giữ mốc `380` câu đang chạy ổn định trên Staging, đóng PR #119 để tránh reset lại `674` đoạn AI RAG)** |
+| `FIX-02` | **P0** | Chốt `reset_seed_data` trên Staging, đồng bộ lộ trình mặc định HRM (`lp-frs-01`) & xác nhận nạp 20 khóa + AI RAG trên Azure Staging | Quang Hưng (SV02) | Minh Tân (SV05 — Ops/CD) | **Staging ĐÃ NẠP XONG mốc 380 câu (Tân xác nhận 31/12):** 20 khóa, 40 HP, 64 bài (20 PDF `6.4 MB`), 28 Quiz/380 câu, 13 lộ trình, 150 HV/4 phòng ban, 936 lượt thi, 363 điểm năng lực, AI RAG `43/43` bài (`674` đoạn), `0` lỗi console. Code `cd.yml` + fallback `lp-frs-01` đã sửa local. |
+| `FIX-03` | **P1** | `BUG-UI-08` — Sửa gốc `positionSummary` ở Backend (`/competency`) & gỡ workaround FE | Quang Hưng (SV02 — BE) | Thanh Trọng (FE), Ngọc Trâm (verify) | **Fixed in Code** (BE + Excel `MT-037` + 2 unit tests + gỡ workaround FE + mock UI Smoke; chờ verify Staging) |
+| `FIX-04` | **P1** | `BUG-UI-02` — Sửa dòng đếm phụ & `syncTargets` dùng `prunedSelectedCodes` (`/hrm` Tab 1) | Thanh Trọng (SV03) | Đức Huy (verify) | **Fixed in Code** (chờ verify Staging) |
+| `FIX-05` | **P1** | `BUG-UI-07` & `BUG-UI-06` — Bổ sung đủ thanh sticky mobile `< 1024px` & `scroll-mt-28` (`/quizzes/[id]`) | Thanh Trọng (SV03) | Ngọc Trâm (verify) | **Fixed in Code** (đủ timer, số câu đã làm, lưới câu hỏi, nút Nộp bài + `scroll-mt-28`; chờ verify Staging) |
+| `FIX-06` | **P1** | `BUG-UI-10` — Đổi ô nhập phương án trả lời sang `Textarea` nhiều dòng (`QuizManagerPanel`) | Thanh Trọng (SV03) | Ngọc Trâm (verify) | **Fixed in Code** (chờ verify Staging) |
+| `FIX-07` | **P1** | `BUG-UI-03` & `UI-RISK-07` — Debounce 250ms, bỏ lọc cục bộ thừa & sửa placeholder (`/hrm` Tab 3, `/enrollments`) | Thanh Trọng (SV03) | Đức Huy (`/hrm`), Minh Tân (`/enrollments`) | **Fixed in Code** (+ đồng bộ mock `/enrollments` UI Smoke; chờ verify Staging) |
+| `FIX-08` | **P1** | `UI-R09-04` — Bổ sung tiêu đề `<h1>` trên `/progress` | Thanh Trọng (SV03) | Minh Tân (verify) | **Fixed in Code** (chờ verify Staging) |
+| `FIX-09` | **P1** | `UI-R12-04` & `UI-R13-04` — Khóa nút chống bấm lặp (Xuất bản/Ẩn nháp ở `/courses`, xóa học phần/bài giảng ở Builder) | Thanh Trọng (SV03) | Minh Tân (verify) | **Fixed in Code** (chờ verify Staging) |
+| `FIX-10` | **P1** | `UI-RISK-05` — Bọc `overflow-x-auto` cho bảng lịch sử thi ở `/courses/[id]` | Thanh Trọng (SV03) | Minh Tân (verify) | **Fixed in Code** (chờ verify Staging) |
+| `FIX-11` | **P1** | Hoàn tất 3 mục kiểm thử thủ công còn trống (`UI-R07-11`, `UI-R13-08`, `UI-R13-09`) | Ngọc Trâm (SV04) | Đức Huy (tổng hợp) | 3/122 mục chưa chạy |
+| `FIX-12` | **P1** | Kiểm thử chéo (Cross-UAT) trên Azure Staging đóng sạch `BUG-UI-02..10` và nhóm P1 | Ngọc Trâm, Đức Huy, Minh Tân | Cả nhóm | Chờ gộp các bản sửa `FIX-01..10` để verify đóng |
+| `FIX-13` | **P1** | Cập nhật `UI-UX-TEST-PLAN.md` (`122/122 PASS`, `0` bug mở) & hoàn thiện `Báo cáo tuần 10.md` | Đức Huy (SV01) | Minh Tân (chốt cổng CI) | Mốc hoàn thành Chủ nhật `03/01/2027` |
+
+*(Nhóm P2 như ẩn/hiện mật khẩu ở `/change-password`, `/profile` (`UI-RISK-10`) và kiểm tra file Excel > 5MB phía client (`UI-RISK-09`) chỉ thực hiện sau khi đóng toàn bộ 13 mục trên.)*
+
+---
+
+## 2. Checklist Giao Việc Chi Tiết Theo Từng Thành Viên
+
+### SV02 — Quang Hưng (Backend / AI)
+
+- [x] **`FIX-02` (P0) — Chốt kịch bản nạp Content Bank Staging & lộ trình mặc định HRM:** *(Đã sửa `.github/workflows/cd.yml`, `staging-demo-runbook.md`, bổ sung tie-breaker `{ code: 'asc' }` cho `lp-frs-01` + unit test; còn bước chạy thực tế trên Azure Staging sau khi merge)*
+  - Phối hợp Minh Tân chốt phương án `seed.ts` (giữ nhẹ cho CI E2E) và `import-training-data.ts` (dữ liệu 20 khóa thật + AI RAG cho Staging), cập nhật `.github/workflows/cd.yml` (dòng 102–106) để thao tác `reset_seed_data` không ghi đè ngược dữ liệu giả lập cũ lên Staging.
+  - Chuẩn hóa lộ trình mặc định HRM: cập nhật `backend/src/hrm/hrm.service.ts` (dòng 84 và 925–977) trả về `matchedPath.code` thay vì hardcode `'path-onboarding-java-30days'`, đồng thời rà soát fallback `'path-fresher-java'` trong `backend/src/config/env.validation.ts` (dòng 30) và `backend/src/enrollments/enrollments.service.ts` (dòng 166) sang `lp-frs-01` (đảm bảo không phá vỡ Unit/E2E tests đang chạy trên CI).
+  - Chạy `import-training-data.ts` (`--confirm-reset` / `--ai-only`) trên Azure Staging cùng Minh Tân, xác nhận 20/20 khóa, 4 cột kỹ năng Ma trận năng lực và AI Tutor trích dẫn đúng trên cả 4 mảng.
+- [x] **`FIX-03` (P1) — Fix gốc `BUG-UI-08` trong `competency.service.ts`:** *(Đã sửa `competency.service.ts`, `reports.service.ts` giữ đúng `MT-037` + 2 unit tests PASS)*
+  - Vị trí: `backend/src/competency/competency.service.ts` (dòng 223–290).
+  - Yêu cầu: Trong `getCompetencyMatrix`, truy vấn danh sách nhân sự theo `trainerId`, `departmentId`, `learningPathId` (chưa lọc `query.position`), tính `positionSummary = this.aggregateByFivePositions(allEmployees)`, sau đó mới lọc `employees` theo `query.position` để trả về bảng.
+  - Giữ nguyên logic xuất Excel (`exportCompetencyMatrix`) tổng hợp theo danh sách sau lọc (`MT-037`).
+  - Bổ sung Unit Test trong `backend/src/competency/competency.service.spec.ts` cho trường hợp lọc đồng thời `position` + `departmentId`.
+
+### SV03 — Thanh Trọng (Frontend / UI & Content Bank React)
+
+- [x] **`FIX-01` (P0) — Chốt xử lý PR #119 (Quiz React L1–L4):** *(Đã chốt Hướng B ngày `31/12/2026`: giữ nguyên bộ Content Bank `380` câu đã nạp hoàn chỉnh + `43/43` bài AI Tutor RAG (`674` đoạn) trên Azure Staging, đóng PR #119 để không phải reset lại chỉ mục AI RAG trước Code Freeze)*
+  - Kiểm tra lại cả 6 đề Quiz của mảng `03-react/` (bao gồm `REA-L2-01/HP2_quiz_REA-L2-01.xlsx` hiện chưa có trong PR #119).
+  - Cập nhật đồng bộ số câu hỏi (`quizQuestionCount`) và thời gian (`timeLimitMin`) trong `backend/prisma/content-bank/00-master-metadata/LMS_Content_Master.xlsx`, tổng số câu kỳ vọng trong `backend/prisma/import-training-data.ts` (dòng 263, hiện là `380`), và bảng trạng thái mảng `03-react/` trong `backend/prisma/content-bank/README.md`.
+  - Xác minh bằng `npx tsx prisma/import-training-data.ts --check` đạt 0 lỗi trước khi merge.
+- [x] **`FIX-04` (P1) — Fix triệt để `BUG-UI-02` (`/hrm` Tab 1):** *(Đã thay bằng `prunedSelectedCodes` trên dòng đếm phụ, nút header, `syncTargets` và `syncScope`)*
+  - Vị trí: `frontend/src/app/(portal)/hrm/page.tsx` (dòng 225–234 và 410–421).
+  - Yêu cầu: Thay `selectedCodes` bằng `prunedSelectedCodes` tại dòng đếm phụ dưới bảng (`Đã chọn X nhân sự`), `syncTargets` và `syncScope` để khi đổi bộ lọc sang `"Đã nghỉ việc"`, bộ đếm phụ khớp hoàn toàn với nút tiêu đề.
+- [x] **`FIX-05` (P1) — Hoàn thiện `BUG-UI-07` & `BUG-UI-06` (`/quizzes/[id]`):** *(Đã bổ sung đủ 4 thành phần sticky mobile + bảng lưới câu hỏi thu gọn + `scroll-mt-28 lg:scroll-mt-24`)*
+  - Vị trí: `frontend/src/app/(portal)/quizzes/[id]/page.tsx` (dòng 409–445).
+  - Yêu cầu: Mở rộng thanh sticky `lg:hidden` trên màn hình `< 1024px` hiển thị đủ 4 thành phần gọn: đồng hồ đếm ngược, số câu đã làm (`X/Y`), nút mở lưới câu hỏi và nút `Nộp bài` (giữ nguyên bố cục 2 cột trên desktop). Đổi lớp cuộn thẻ `#q-{id}` sang `scroll-mt-28 lg:scroll-mt-24`.
+- [x] **`FIX-06` (P1) — Hoàn thiện `BUG-UI-10` (`QuizManagerPanel`):** *(Đã đổi sang `<textarea rows={2}>` và căn `items-start`)*
+  - Vị trí: `frontend/src/components/features/quiz-manager-panel.tsx` (dòng 800–840).
+  - Yêu cầu: Đổi ô nhập nội dung phương án trong Drawer từ `<input type="text">` sang `<textarea rows={2} ... />` hỗ trợ nhiều dòng (căn `items-start` cho radio và nút xóa phương án).
+- [x] **`FIX-07` (P1) — Tinh chỉnh `BUG-UI-03` & `UI-RISK-07` (Debounce & dọn lọc thừa):** *(Đã thêm debounce `250ms`, gỡ `filteredTableRows`, sửa placeholder và cập nhật mock UI Smoke)*
+  - Vị trí: `frontend/src/app/(portal)/hrm/page.tsx` (dòng 173–184, 657) và `frontend/src/app/(portal)/enrollments/page.tsx` (dòng 895–968, 1605–1610).
+  - Yêu cầu: Thêm debounce `250ms` khi nhập từ khóa tìm kiếm, gỡ bộ lọc client `filteredTableRows` dư thừa ở `/enrollments`, và bỏ cụm `"trong trang"` khỏi placeholder của cả hai ô tìm kiếm.
+- [x] **`FIX-08` (P1) — `UI-R09-04` (`/progress`):** *(Đã thêm `<h1>Tiến độ học tập</h1>`)*
+  - Vị trí: `frontend/src/app/(portal)/progress/page.tsx` (dòng 430–438).
+  - Yêu cầu: Thêm tiêu đề `<h1>Tiến độ học tập</h1>` (hoặc `PageHeader`) ở đầu trang khi dữ liệu đã tải xong để đồng bộ với `/my-learning`.
+- [x] **`FIX-09` (P1) — `UI-R12-04` & `UI-R13-04` (Chống bấm lặp):** *(Đã thêm `togglingCourseId`, `deletingModule`, `deletingLesson`)*
+  - Vị trí: `frontend/src/app/(portal)/courses/page.tsx` (dòng 121–137, 247–255) và `frontend/src/app/(portal)/courses/[id]/builder/page.tsx` (dòng 340–355, 561–576, 1561–1577).
+  - Yêu cầu: Thêm state `togglingCourseId` khóa nút Xuất bản/Ẩn nháp khi đang gọi API; thêm state `deletingModule` và `deletingLesson` truyền vào prop `loading` của 2 `ConfirmDialog` xóa học phần và xóa bài giảng.
+- [x] **`FIX-10` (P1) — `UI-RISK-05` (`/courses/[id]`):** *(Đã bọc `<div className="overflow-x-auto">` quanh bảng lịch sử thi)*
+  - Vị trí: `frontend/src/app/(portal)/courses/[id]/page.tsx` (dòng 981–1052).
+  - Yêu cầu: Bọc `<div className="overflow-x-auto">` quanh bảng lịch sử làm bài kiểm tra, xác nhận không tràn ngang hoặc ép cột trên `375px` và `768px`.
+- [x] **Gỡ workaround `BUG-UI-08` sau khi Hưng merge `FIX-03`:** *(Đã gỡ `basePositionSummary` ở `competency/page.tsx` và đồng bộ mock `ui-ux-smoke.spec.ts`)*
+  - Vị trí: `frontend/src/app/(portal)/competency/page.tsx` (dòng 47–169).
+  - Yêu cầu: Xóa state tạm `basePositionSummary`, dùng trực tiếp `matrixData?.positionSummary` từ API đã sửa gốc.
+
+### SV04 — Ngọc Trâm (Assessment / Tester)
+
+- [ ] **`FIX-01` (P0) — Đối soát 4 khóa React sau khi cập nhật PR #119:**
+  - Kiểm tra đáp án đúng, phân bố A/B/C/D và gợi ý ôn tập (BR-01, BR-03) trên các đề Quiz React; xác nhận kết quả chấm điểm trên 20 khóa thật sau khi nạp Staging.
+- [ ] **`FIX-11` (P1) — Chạy nốt 3 mục kiểm thử thủ công còn trống trên Azure Staging:**
+  - `UI-R07-11`: Nhãn `"Hết giờ"` (`EXPIRED`) & badge `"Đề xxxxxxxx"` trên `/courses/[id]`.
+  - `UI-R13-08`: Chặn `TRAINER` vào `/courses/[id-của-người-khác]/builder` (hiện Toast và chuyển về `/courses/[id]`).
+  - `UI-R13-09`: Modal `"Phiên bản"` (`QuizHistory`) và khóa nút `"Xóa đề"` khi đề đã có lượt thi.
+- [ ] **`FIX-12` (P1) — Kiểm thử chéo đóng 5 lỗi UI mảng Quiz, Studio & Năng lực:**
+  - Xác nhận PASS trên `https://novatech-lms.duckdns.org` cho `BUG-UI-06`, `BUG-UI-07`, `BUG-UI-08`, `BUG-UI-09`, `BUG-UI-10` sau khi các PR sửa lỗi được deploy.
+
+### SV05 — Minh Tân (QA / DevOps)
+
+- [x] **`FIX-02` (P0) — Phối hợp vận hành nạp Content Bank 20 khóa + AI RAG trên Azure Staging:** *(Minh Tân đã xác nhận nạp xong trên Azure Staging ngày `31/12/2026` ở mốc `380` câu: 20 khóa, 40 HP, 64 bài / 20 PDF `6.4 MB`, 28 Quiz / `380` câu, 13 lộ trình, 150 HV / 4 phòng ban, 936 lượt thi, 363 điểm năng lực, AI Tutor RAG `43/43` bài / `674` đoạn có trích dẫn chuẩn, `0` lỗi console. Đồng thời đã cập nhật `.github/workflows/cd.yml` tách tùy chọn `import_content_bank` / `sync_ai_rag_only`.)*
+  - Rà soát và cập nhật bước `reset_seed_data` trong `.github/workflows/cd.yml` (dòng 102–106) thống nhất với Hưng để tránh ghi đè dữ liệu giả lập cũ lên Staging.
+  - Chạy và xác nhận dung lượng thư mục `uploads/` không phình khi chạy nạp lại trên Azure VM; lưu bằng chứng trạng thái Staging ổn định (20 khóa, 13 lộ trình, 4 kỹ năng, AI Tutor RAG hoạt động).
+- [ ] **`FIX-12` (P1) — Kiểm thử chéo nhóm tối ưu P1:**
+  - Verify PASS trên Azure Staging cho `UI-RISK-05`, `UI-RISK-07`, `UI-R09-04`, `UI-R12-04`, `UI-R13-04` sau khi Trọng gộp PR.
+- [ ] **Chốt cổng CI cuối tuần (03/01):**
+  - Đảm bảo nhánh `develop` xanh 100%: `0` lỗi ESLint/Build, `258+` Unit Tests, `27` API E2E, `26+` UI Smoke.
+
+### SV01 — Đức Huy (BA / Lead)
+
+- [ ] **`FIX-01` (P0) — Review & chốt hợp nhất PR #119** sau khi Trọng đồng bộ `LMS_Content_Master.xlsx` và chạy `--check` xanh.
+- [ ] **Review PR cho `FIX-02` đến `FIX-10`** (đặc biệt kiểm tra hợp đồng API `BUG-UI-08` giữa Hưng và Trọng trước khi gộp).
+- [ ] **`FIX-12` (P1) — Kiểm thử chéo trên Azure Staging đóng `BUG-UI-02`, `BUG-UI-03`, `BUG-UI-04`.**
+- [ ] **`FIX-13` (P1) — Cập nhật `UI-UX-TEST-PLAN.md` (`122/122 PASS`, `0` bug mở) và hoàn thiện `docs/Tiến độ tuần/Báo cáo tuần 10.md`** trước mốc Code Freeze `04/01/2027`.
+
+---
+
+## 3. Tiêu Chí Nghiệm Thu Trước Code Freeze (`04/01/2027`)
+
+1. **Dữ liệu & Staging:** `20/20` khóa Content Bank thật (đủ 4 mảng kỹ năng) và chỉ mục AI Tutor RAG chạy ổn định trên `https://novatech-lms.duckdns.org`, không trùng dữ liệu khi chạy lại.
+2. **Chất lượng giao diện & API:** `0` lỗi mở (`BUG-UI-01..10` đều đã verify PASS bởi người không viết code); `122/122` mục trong `UI-UX-TEST-PLAN.md` có kết quả xác minh.
+3. **Cổng tự động hóa CI/CD:** GitHub Actions xanh 100% (`Frontend Lint/Build`, `Backend Lint/Build`, `258+` Jest Unit Tests, `27` Playwright API E2E, `26+` Playwright UI Smoke) và `PR` tồn đọng trên nhánh `develop` bằng `0`.

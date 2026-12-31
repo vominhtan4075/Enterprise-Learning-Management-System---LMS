@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   Clock,
   Flag,
+  LayoutGrid,
   Lock,
   Send,
 } from 'lucide-react';
@@ -44,6 +45,7 @@ function QuizExamInner() {
   const [flaggedIds, setFlaggedIds] = useState<Record<string, boolean>>({});
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const autoSubmitTriggered = useRef(false);
   const hasSubmittedRef = useRef(false);
@@ -389,6 +391,20 @@ function QuizExamInner() {
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
+  const answeredCount = quiz.questions.reduce(
+    (count, q) => count + (answers[q.id] ? 1 : 0),
+    0,
+  );
+
+  const getQuestionTileStyle = (answered: boolean, isFlagged: boolean) =>
+    answered && isFlagged
+      ? 'border-amber-500 bg-[var(--accent)] text-white ring-2 ring-amber-200'
+      : !answered && isFlagged
+        ? 'border-amber-400 bg-amber-50 text-amber-900'
+        : answered
+          ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+          : 'border-[var(--border-default)] bg-white text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]';
+
   return (
     <div className="space-y-6">
       <button
@@ -406,23 +422,84 @@ function QuizExamInner() {
         badge={<Badge tone="accent">Bài kiểm tra</Badge>}
       />
 
-      {secondsLeft !== null && (
-        <div className="lg:hidden sticky top-16 z-20 flex items-center justify-between rounded-lg border border-[var(--border-default)] bg-white/95 px-4 py-2.5 shadow-sm backdrop-blur">
-          <span className="text-xs font-medium text-[var(--text-secondary)]">
-            Thời gian còn lại
-          </span>
-          <div
-            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold tabular-nums ${
-              secondsLeft <= 120
-                ? 'border-rose-300 bg-rose-50 text-rose-800'
-                : 'border-[var(--border-default)] bg-[var(--bg-subtle)] text-[var(--text-primary)]'
-            }`}
-          >
-            <Clock className="h-3.5 w-3.5" strokeWidth={1.75} />
-            <span>{formatTimer(secondsLeft)}</span>
+      <div className="lg:hidden sticky top-16 z-20 rounded-lg border border-[var(--border-default)] bg-white/95 shadow-sm backdrop-blur">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+          <div className="flex items-center gap-2 min-w-0">
+            {secondsLeft !== null && (
+              <div
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-semibold tabular-nums ${
+                  secondsLeft <= 120
+                    ? 'border-rose-300 bg-rose-50 text-rose-800'
+                    : 'border-[var(--border-default)] bg-[var(--bg-subtle)] text-[var(--text-primary)]'
+                }`}
+              >
+                <Clock className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>{formatTimer(secondsLeft)}</span>
+              </div>
+            )}
+            <span className="text-xs font-medium text-[var(--text-secondary)] tabular-nums">
+              Đã làm {answeredCount}/{quiz.questions.length}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen((prev) => !prev)}
+              aria-expanded={mobileNavOpen}
+              aria-controls="mobile-quiz-navigator"
+              className={`inline-flex h-8 items-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors cursor-pointer ${
+                mobileNavOpen
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'border-[var(--border-default)] bg-white text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]'
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>Câu hỏi</span>
+            </button>
+            <Button
+              size="sm"
+              loading={submitting}
+              onClick={() => handleSubmit(false)}
+              leftIcon={<Send className="h-3.5 w-3.5" strokeWidth={1.75} />}
+              title={
+                isEmployee
+                  ? 'Nộp bài'
+                  : 'Xem thử (Chỉ Học viên nộp)'
+              }
+            >
+              {isEmployee ? 'Nộp bài' : 'Xem thử'}
+            </Button>
           </div>
         </div>
-      )}
+
+        {mobileNavOpen && (
+          <div
+            id="mobile-quiz-navigator"
+            className="max-h-56 overflow-y-auto border-t border-[var(--border-default)] px-3 py-3"
+          >
+            <div className="grid grid-cols-5 gap-2 sm:grid-cols-8">
+              {quiz.questions.map((q, idx) => {
+                const answered = Boolean(answers[q.id]);
+                const isFlagged = Boolean(flaggedIds[q.id]);
+                return (
+                  <a
+                    key={q.id}
+                    href={`#q-${q.id}`}
+                    onClick={() => setMobileNavOpen(false)}
+                    className={`relative flex h-9 items-center justify-center rounded border text-xs font-semibold tabular-nums transition-colors ${getQuestionTileStyle(answered, isFlagged)}`}
+                  >
+                    {idx + 1}
+                    {isFlagged && (
+                      <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-white bg-amber-500" />
+                    )}
+                  </a>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Questions List */}
@@ -434,7 +511,7 @@ function QuizExamInner() {
               <div
                 key={q.id}
                 id={`q-${q.id}`}
-                className={`scroll-mt-24 rounded-lg border bg-white p-5 space-y-4 ${
+                className={`scroll-mt-28 lg:scroll-mt-24 rounded-lg border bg-white p-5 space-y-4 ${
                   isFlagged
                     ? 'border-amber-300'
                     : 'border-[var(--border-default)]'
@@ -534,20 +611,12 @@ function QuizExamInner() {
                 {quiz.questions.map((q, idx) => {
                   const answered = Boolean(answers[q.id]);
                   const isFlagged = Boolean(flaggedIds[q.id]);
-                  const tileStyle =
-                    answered && isFlagged
-                      ? 'border-amber-500 bg-[var(--accent)] text-white ring-2 ring-amber-200'
-                      : !answered && isFlagged
-                        ? 'border-amber-400 bg-amber-50 text-amber-900'
-                        : answered
-                          ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                          : 'border-[var(--border-default)] bg-white text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]';
 
                   return (
                     <a
                       key={q.id}
                       href={`#q-${q.id}`}
-                      className={`relative flex h-9 items-center justify-center rounded border text-xs font-semibold tabular-nums transition-colors ${tileStyle}`}
+                      className={`relative flex h-9 items-center justify-center rounded border text-xs font-semibold tabular-nums transition-colors ${getQuestionTileStyle(answered, isFlagged)}`}
                     >
                       {idx + 1}
                       {isFlagged && (

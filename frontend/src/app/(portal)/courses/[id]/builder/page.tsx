@@ -93,6 +93,7 @@ export default function CourseBuilderStudioPage() {
   const [dayEnd, setDayEnd] = useState('');
   const [savingModule, setSavingModule] = useState(false);
   const [deletingModuleId, setDeletingModuleId] = useState<string | null>(null);
+  const [deletingModule, setDeletingModule] = useState(false);
 
   // Inline Lesson Editor state (inside Right Workspace)
   const [lessonEditorOpen, setLessonEditorOpen] = useState(false);
@@ -110,6 +111,7 @@ export default function CourseBuilderStudioPage() {
   const [uploadingPdf, setUploadingPdf] = useState(false);
   const [savingLesson, setSavingLesson] = useState(false);
   const [deletingLessonId, setDeletingLessonId] = useState<string | null>(null);
+  const [deletingLesson, setDeletingLesson] = useState(false);
 
   const isAdmin = user?.role === 'ADMIN';
 
@@ -338,8 +340,9 @@ export default function CourseBuilderStudioPage() {
   };
 
   const handleDeleteModule = async () => {
-    if (!deletingModuleId) return;
+    if (!deletingModuleId || deletingModule) return;
     const removedId = deletingModuleId;
+    setDeletingModule(true);
     try {
       await coursesService.removeModule(removedId);
       setDeletingModuleId(null);
@@ -359,6 +362,8 @@ export default function CourseBuilderStudioPage() {
         'Không thể xóa học phần',
         err instanceof ApiError ? err.message : undefined,
       );
+    } finally {
+      setDeletingModule(false);
     }
   };
 
@@ -559,8 +564,9 @@ export default function CourseBuilderStudioPage() {
   };
 
   const handleDeleteLesson = async () => {
-    if (!deletingLessonId) return;
+    if (!deletingLessonId || deletingLesson) return;
     const removedId = deletingLessonId;
+    setDeletingLesson(true);
     try {
       await coursesService.removeLesson(removedId);
       setDeletingLessonId(null);
@@ -575,6 +581,8 @@ export default function CourseBuilderStudioPage() {
         'Không thể xóa bài giảng',
         err instanceof ApiError ? err.message : undefined,
       );
+    } finally {
+      setDeletingLesson(false);
     }
   };
 
@@ -1562,6 +1570,7 @@ export default function CourseBuilderStudioPage() {
         open={Boolean(deletingModuleId)}
         onClose={() => setDeletingModuleId(null)}
         onConfirm={handleDeleteModule}
+        loading={deletingModule}
         title="Xóa học phần này?"
         description="Các học phần còn lại sẽ được tự động đánh số thứ tự liên tục lại."
         confirmLabel="Xóa học phần"
@@ -1571,6 +1580,7 @@ export default function CourseBuilderStudioPage() {
         open={Boolean(deletingLessonId)}
         onClose={() => setDeletingLessonId(null)}
         onConfirm={handleDeleteLesson}
+        loading={deletingLesson}
         title="Xóa bài giảng này?"
         description="Bài giảng sẽ được xóa mềm và sắp xếp lại thứ tự các bài còn lại trong học phần."
         confirmLabel="Xóa bài giảng"

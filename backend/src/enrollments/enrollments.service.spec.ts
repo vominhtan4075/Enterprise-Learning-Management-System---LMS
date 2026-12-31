@@ -699,5 +699,50 @@ describe('WP7 – EnrollmentsService & Helpers', () => {
       });
       expect(redisMock.delByPattern).toHaveBeenCalledWith('lms:dash:*');
     });
+
+    it('ensureOnboardingPath: tự động fallback sang lộ trình Content Bank (lp-frs-01) khi mã mặc định legacy không tồn tại', async () => {
+      prismaMock.user.findFirst.mockResolvedValue({
+        id: 'emp-new',
+        fullName: 'Nguyễn Minh mới',
+        position: PositionLevel.FRESHER,
+      } as never);
+      prismaMock.pathEnrollment.count.mockResolvedValue(0 as never);
+      prismaMock.learningPath.findFirst
+        .mockResolvedValueOnce(null as never)
+        .mockResolvedValueOnce({
+          id: 'lp-frs-01-uuid',
+          code: 'lp-frs-01',
+          title: 'Lộ trình Fresher Backend Java',
+          estimatedDays: 30,
+        } as never);
+      prismaMock.pathEnrollment.create.mockResolvedValue({
+        id: 'pe-new',
+        userId: 'emp-new',
+        pathId: 'lp-frs-01-uuid',
+      } as never);
+
+      const res = await service.ensureOnboardingPath('emp-new');
+
+      expect(res).toEqual({
+        assigned: true,
+        pathId: 'lp-frs-01-uuid',
+        enrollmentId: 'pe-new',
+      });
+      expect(prismaMock.learningPath.findFirst).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          where: expect.objectContaining({ targetPosition: PositionLevel.FRESHER }),
+          orderBy: [{ isMandatory: 'desc' }, { createdAt: 'asc' }, { code: 'asc' }],
+        }),
+      );
+      expect(prismaMock.pathEnrollment.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            userId: 'emp-new',
+            pathId: 'lp-frs-01-uuid',
+          }),
+        }),
+      );
+    });
   });
 });

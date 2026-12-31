@@ -84,6 +84,14 @@ export default function HrmIntegrationPortalPage() {
     updateDepartments: updateTrainingDepartments,
   } = useDepartmentFilter(() => setStatusPage(1));
   const [statusKeyword, setStatusKeyword] = useState('');
+  const [debouncedStatusKeyword, setDebouncedStatusKeyword] = useState('');
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      setDebouncedStatusKeyword(statusKeyword);
+    }, 250);
+    return () => window.clearTimeout(t);
+  }, [statusKeyword]);
 
   const fetchMockEmployees = useCallback(
     async (signal: AbortSignal) => {
@@ -140,7 +148,7 @@ export default function HrmIntegrationPortalPage() {
         const res = await hrmService.getTrainingStatus({
           page: statusPage,
           limit: statusSize,
-          search: statusKeyword.trim() || undefined,
+          search: debouncedStatusKeyword.trim() || undefined,
           department: statusDept || undefined,
         });
         if (signal.aborted) return;
@@ -163,7 +171,7 @@ export default function HrmIntegrationPortalPage() {
     [
       statusSize,
       statusPage,
-      statusKeyword,
+      debouncedStatusKeyword,
       statusDept,
       showError,
       updateTrainingDepartments,
@@ -231,11 +239,11 @@ export default function HrmIntegrationPortalPage() {
   };
 
   const syncTargets = useMemo(() => {
-    if (!selectedCodes.length) return visibleMockEmployees;
-    const selected = new Set(selectedCodes);
-    return mockEmployees.filter((e) => selected.has(e.employeeCode));
-  }, [mockEmployees, selectedCodes, visibleMockEmployees]);
-  const syncScope = selectedCodes.length
+    if (!prunedSelectedCodes.length) return visibleMockEmployees;
+    const selected = new Set(prunedSelectedCodes);
+    return visibleMockEmployees.filter((e) => selected.has(e.employeeCode));
+  }, [prunedSelectedCodes, visibleMockEmployees]);
+  const syncScope = prunedSelectedCodes.length
     ? `${pendingSync.length} nhân sự đã chọn`
     : `toàn bộ ${pendingSync.length} nhân sự trong danh sách hiện tại`;
   const resignedCount = pendingSync.filter(
@@ -304,7 +312,7 @@ export default function HrmIntegrationPortalPage() {
               onClick={() => setPendingSync(syncTargets)}
               leftIcon={<RefreshCw className="h-4 w-4" strokeWidth={1.75} />}
             >
-              {selectedCodes.length > 0
+              {prunedSelectedCodes.length > 0
                 ? `Đồng bộ ${syncTargets.length} người đã chọn`
                 : `Đồng bộ danh sách (${visibleMockEmployees.length})`}
             </Button>
@@ -410,10 +418,10 @@ export default function HrmIntegrationPortalPage() {
                   : `Chọn tất cả ${visibleMockEmployees.length} nhân sự phù hợp`}
               </button>
             )}
-            {selectedCodes.length > 0 && (
+            {prunedSelectedCodes.length > 0 && (
               <div className="flex items-center gap-2 text-xs">
                 <span className="font-semibold text-[var(--accent)] tabular-nums">
-                  Đã chọn {selectedCodes.length} nhân sự
+                  Đã chọn {prunedSelectedCodes.length} nhân sự
                 </span>
                 <button
                   type="button"
@@ -654,7 +662,7 @@ export default function HrmIntegrationPortalPage() {
       {tab === 'TRAINING_STATUS' && (
         <>
           <FilterBar
-            placeholder="Tìm tên, mã NV, email trong trang"
+            placeholder="Tìm tên, mã NV, email"
             search={statusKeyword}
             onSearch={(v) => {
               setStatusPage(1);
@@ -665,6 +673,7 @@ export default function HrmIntegrationPortalPage() {
               setStatusPage(1);
               setStatusDept('');
               setStatusKeyword('');
+              setDebouncedStatusKeyword('');
             }}
           >
             {trainingDepartmentSelect}
