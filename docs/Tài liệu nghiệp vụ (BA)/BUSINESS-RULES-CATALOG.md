@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản | 1.4 — đồng bộ hiện trạng repository (32 quy tắc `BRC-01` đến `BRC-32`) |
-| Ngày cập nhật | 28/12/2026 (`develop` @ `0fade77`, sau PR #101–#106) |
+| Ngày cập nhật | 31/12/2026 (`develop` sau PR #101–#121) |
 | Mã dự án | DT02 — Corporate LMS (NovaTech Solutions) |
 
 ## 1. Mục đích và cách đọc

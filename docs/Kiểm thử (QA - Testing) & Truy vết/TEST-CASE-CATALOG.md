@@ -3,9 +3,9 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản | 1.4 — đồng bộ hiện trạng repository (38 nhóm kịch bản `LMS-TC-01`–`LMS-TC-38`) |
-| Ngày cập nhật | 28/12/2026 (`develop` @ `0fade77`, sau PR #101–#106) |
+| Ngày cập nhật | 31/12/2026 (`develop` sau PR #101–#121 & deploy Azure Staging run `52883308646`) |
 | Mã dự án | DT02 — Corporate LMS (NovaTech Solutions) |
-| Phạm vi tự động hóa | 17 suites / 258/258 Jest unit tests, 5 files / 19 API E2E (`e2e/tests/`), 5 files / 26 UI Smoke E2E (`e2e/ui-tests/`, tích hợp CI từ PR #105) |
+| Phạm vi tự động hóa | 17 suites / 265/265 Jest unit tests, 7 files / 27 API E2E (`e2e/tests/`), 5 files / 26 UI Smoke E2E (`e2e/ui-tests/`, tích hợp CI từ PR #105) |
 
 ## 1. Mục đích và quy ước
 
@@ -13,7 +13,7 @@ Danh mục này chuyển các yêu cầu chức năng trong [SRS](../T%C3%A0i%20
 trong [USE-CASES](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/USE-CASES.md), tiêu chí trong
 [ACCEPTANCE-CRITERIA](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/ACCEPTANCE-CRITERIA.md) và 32 quy tắc trong
 [BUSINESS-RULES-CATALOG](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/BUSINESS-RULES-CATALOG.md) thành các kịch bản có thể chạy
-tự động hoặc kiểm thử UAT. Mã `LMS-TC-xx` trong tài liệu này độc lập với mã `TC01–TC18`
+tự động hoặc kiểm thử UAT. Mã `LMS-TC-xx` trong tài liệu này độc lập với mã `TC01–TC26`
 đang dùng trong Playwright API E2E và mã `MT-001–MT-044` trong bộ test thủ công.
 
 | Thuộc tính | Quy ước |
@@ -388,44 +388,44 @@ tự động hoặc kiểm thử UAT. Mã `LMS-TC-xx` trong tài liệu này đ�
 | FR-071 | LMS-TC-26 |
 | FR-080–082 | LMS-TC-31 |
 
-## 5. Kết quả chạy và số liệu kiểm chứng (`28/12/2026` @ `0fade77`, sau PR #101–#106)
+## 5. Kết quả chạy và số liệu kiểm chứng (`31/12/2026`, `develop` sau PR #101–#121)
 
 ### 5.1 Tổng hợp theo tầng kiểm thử và CI Gate (`.github/workflows/ci.yml`, PR #105 `8faf93a`)
 
 | Nhóm | Lệnh / phạm vi | Kết quả / trạng thái xác minh |
 |---|---|---|
-| Frontend ESLint & Build (CI Gate PR #105) | `cd frontend && npm run lint && npm run build` | **Siết chặt trong CI:** bỏ `|| true` trên `npm run lint` (lỗi lint làm fail CI), production build Next.js đủ 20 routes. |
+| Frontend ESLint & Build (CI Gate PR #105) | `cd frontend && npm run lint && npm run build` | **Pass trên CI (PR #121):** ESLint chạy nghiêm ngặt (bỏ `|| true`), production build Next.js đủ 20 routes. |
 | Backend Lint & Build | `cd backend && npm run lint && npx nest build` | **Pass** trên CI; Prisma generate + migrate (10 migrations / 24 bảng / 10 enum) + seed chạy trước khi test. |
-| Backend Unit Tests (Jest ESM) | `cd backend && npm test` | **Pass (28/12/2026):** **17 suites / 258/258 runtime tests** (246 khai báo `it`/`test` tĩnh + 6 khối `it.each`). |
-| Playwright API E2E (`e2e/tests/`) | `cd e2e && npm run test:e2e` | **5 files / 19 runtime tests** chạy bắt buộc trong CI, upload `playwright-e2e-report` (7 ngày). |
-| Playwright UI Smoke E2E (`e2e/ui-tests/`) | `cd e2e && npm run test:ui-smoke` | **5 files / 26 runtime tests** (23 khai báo `test(` tĩnh; +7 ca mới trong PR #101–#106), tích hợp trực tiếp vào `Corporate LMS CI` từ PR #105 (tự khởi động BE + FE qua `playwright.ui.config.ts`) và upload `playwright-ui-smoke-report` (7 ngày). |
-| Manual Functional UAT | 44 kịch bản (`MT-001`–`MT-044`) | **44/44 PASS** (Tuần 9, xem [full-44-manual-test-results.md](./full-44-manual-test-results.md)). Còn **5 lỗi UI mở** (`BUG-UI-03`, `06`, `07`, `08`, `10`) tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md). |
-| Content Bank | `backend/prisma/content-bank/` | **12/20 khóa `READY_TEST`**, còn 8 thư mục skeleton Java/React. |
+| Backend Unit Tests (Jest ESM) | `cd backend && npm test` | **Pass (31/12/2026):** **17 suites / 265/265 runtime tests**. |
+| Playwright API E2E (`e2e/tests/`) | `cd e2e && npm run test:e2e` | **7 files / 27 runtime tests** (bổ sung `week10-assignment-e2e.spec.ts` `TC19–TC21` & `week10-rbac-matrix.spec.ts` `TC22–TC26` ở PR #116) chạy bắt buộc trong CI, upload `playwright-e2e-report` (7 ngày). |
+| Playwright UI Smoke E2E (`e2e/ui-tests/`) | `cd e2e && npm run test:ui-smoke` | **5 files / 26 runtime tests** (23 khai báo `test(` tĩnh), tích hợp trực tiếp vào `Corporate LMS CI` từ PR #105 (tự khởi động BE + FE qua `playwright.ui.config.ts`) và upload `playwright-ui-smoke-report` (7 ngày). |
+| Manual Functional & UI/UX UAT | 44 kịch bản chức năng (`MT-001`–`MT-044`) + 122 mục UI/UX | **44/44 MT PASS** (Tuần 9, [full-44-manual-test-results.md](./full-44-manual-test-results.md)). Toàn bộ lỗi UI `BUG-UI-02..10` và tối ưu P1 đã sửa xong trong code & deploy Staging (PR #117, #118, #121); còn Cross-UAT đóng và 3 mục thủ công cuối (`UI-R07-11`, `UI-R13-08`, `UI-R13-09`) tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md). |
+| Content Bank & AI RAG Staging | `backend/prisma/content-bank/` & `import-training-data.ts` | **20/20 khóa (380 câu hỏi, 13 lộ trình, 20 PDF `6.4 MB`) + AI Tutor RAG `43/43` bài (`674` đoạn)** đã nạp thành công và xác minh trên Azure Staging (`31/12/2026`). |
 
-### 5.2 Phân bổ chi tiết 17 Backend Unit Test Suites (258/258 runtime tests)
+### 5.2 Phân bổ chi tiết 17 Backend Unit Test Suites (265/265 runtime tests)
 
 | File spec (`backend/src/`) | Số runtime test | Phạm vi chính |
 |---|---:|---|
 | `ai/ai.service.spec.ts` | 32 | RAG `pgvector`, quyền bài mở khóa, trích dẫn `[Nguồn X]`, lịch sử `citations`, Redis rate limit 15/60s |
 | `users/users.service.spec.ts` | 26 | CRUD user, bảo vệ Admin cuối, audit logs 35 hành động, CRUD phòng ban & chuyển nhân sự `Serializable` |
+| `enrollments/enrollments.service.spec.ts` | 24 | Giao khóa/lộ trình, tìm kiếm `search` + escape wildcard, `POST /enrollments/extend` đa khóa/lộ trình nguyên tử + `previousDeadline`, hủy ghi danh snapshot `UNENROLL`, fallback lộ trình Content Bank `lp-frs-01` |
 | `quiz/quiz.service.spec.ts` | 22 | Cấu hình quiz, ẩn đáp án, `QuizSession` PostgreSQL, snapshot/versionId SHA-256, timeout `+15s`, `/versions*`, chặn xóa quiz cả ADMIN/TRAINER |
 | `lessons/lessons.service.spec.ts` | 21 | CRUD lesson, upload `.md` UTF-8 `<= 1 MB`, chặn URL video trên bài PDF, audit nội dung |
-| `enrollments/enrollments.service.spec.ts` | 19 | Giao khóa/lộ trình, `POST /enrollments/extend` đa khóa/lộ trình nguyên tử + `previousDeadline`, hủy ghi danh snapshot `UNENROLL` |
-| `competency/competency.service.spec.ts` | 17 | 4 nhóm kỹ năng cố định `COURSE_SKILLS`, bỏ `EXPIRED`, ngưỡng 5 cấp bậc, phạm vi TRAINER, recalculate |
+| `competency/competency.service.spec.ts` | 18 | 4 nhóm kỹ năng cố định `COURSE_SKILLS`, tổng hợp `positionSummary` 5 cấp bậc trước lọc `position` (`BUG-UI-08`), bỏ `EXPIRED`, ngưỡng 5 cấp bậc, phạm vi TRAINER, recalculate |
 | `courses/courses.service.spec.ts` | 17 | CRUD khóa học, validate 4 `COURSE_SKILLS`, publish, quyền sở hữu, `requiredLessons`, audit khóa học |
-| `reports/reports.service.spec.ts` | 16 | Dashboard (`roster`, `monthlyAttempts`), lọc `year`/`quarter`, `course-options`, khóa đã xóa, export Excel 5 bộ lọc |
+| `reports/reports.service.spec.ts` | 17 | Dashboard (`roster`, `monthlyAttempts`), lọc `year`/`quarter`, `course-options`, khóa đã xóa, export Excel 5 bộ lọc + giữ `Position Summary` theo danh sách sau lọc (`MT-037`) |
 | `common/utils/position-mapper.util.spec.ts` | 13 | Ánh xạ cấp bậc nhân sự HRM (`INTERN`..`LEAD`) |
 | `progress/progress.service.spec.ts` | 13 | Unlock engine, `requiredLessons`, thứ tự course/module, merge enrollment, cấm `isCompleted=false` |
-| `hrm/hrm.service.spec.ts` | 12 | Đồng bộ HRM, bảo vệ tài khoản khóa (`isActive=false`), kiểm tra `departments`, từ chối tài khoản xóa mềm, training status |
+| `hrm/hrm.service.spec.ts` | 12 | Đồng bộ HRM, bảo vệ tài khoản khóa (`isActive=false`), kiểm tra `departments`, từ chối tài khoản xóa mềm, training status & `search` |
 | `learning-paths/learning-paths.service.spec.ts` | 12 | CRUD lộ trình, validator, `PATH_IN_USE`, `requiredLessons`, audit `PATH_*` |
 | `auth/auth.service.spec.ts` | 9 | Login, phiên 8h `auth_sessions`, xoay vòng refresh token, logout theo phiên, `MustChangePasswordGuard` |
 | `modules/modules.service.spec.ts` | 9 | CRUD học phần, thứ tự, bảo vệ cấu trúc và audit `MODULE_DELETE` |
 | `common/common.spec.ts` | 7 | Error filter, request ID, cấu trúc phản hồi lỗi và phân trang |
 | `files/files.service.spec.ts` | 7 | Magic bytes `%PDF-`, giới hạn 20 MB, phân quyền tải/xóa file |
 | `notifications/notifications.service.spec.ts` | 6 | Nhắc hạn D-3/D-1/D-0, quá hạn `OVERDUE`, dedupe, bỏ qua khóa đã xóa mềm |
-| **Tổng cộng (17 suites)** | **258** | **258/258 PASS** (đối chiếu ngày 28/12/2026 @ `0fade77`) |
+| **Tổng cộng (17 suites)** | **265** | **265/265 PASS** (đối chiếu ngày 31/12/2026 sau PR #121) |
 
-### 5.3 Phân bổ chi tiết Playwright E2E Suites (19 API E2E + 26 UI Smoke E2E)
+### 5.3 Phân bổ chi tiết Playwright E2E Suites (27 API E2E + 26 UI Smoke E2E)
 
 | Nhóm | File spec | Số runtime test | Phạm vi chính |
 |---|---|---:|---|
@@ -434,6 +434,8 @@ tự động hoặc kiểm thử UAT. Mã `LMS-TC-xx` trong tài liệu này đ�
 | API E2E (`e2e/tests/`) | `week4-hrm.spec.ts` | 4 | TC-HRM-01–04: Mock HRM auth, tạo/cập nhật, đổi cấp bậc, nghỉ việc |
 | API E2E (`e2e/tests/`) | `week4-reports.spec.ts` | 4 | TC07–TC10: Completion/Quiz/Competency reports, Export Excel, HRM training status |
 | API E2E (`e2e/tests/`) | `week5-regression.spec.ts` | 4 | TC15–TC18: Seed data, `BR02_LOCK_CONSTRAINT`, Competency Matrix, RBAC |
+| API E2E (`e2e/tests/`) | `week10-assignment-e2e.spec.ts` | 3 | TC19–TC21 (`GAP-07`): Giao khóa lẻ & lộ trình thủ công, chặn nháp/hạn quá khứ/trùng, gia hạn, hủy ghi danh, hoàn thành & đối chiếu báo cáo/năng lực |
+| API E2E (`e2e/tests/`) | `week10-rbac-matrix.spec.ts` | 5 | TC22–TC26 (`GAP-08`): Ma trận phân quyền 4 vai trò trên `/users/*`, `/enrollments*`, `/learning-paths`, `/quizzes/*`, `/reports/*`, `/hrm/*` & khóa nháp |
 | UI Smoke (`e2e/ui-tests/`) | `admin-users.spec.ts` | 4 | CRUD phòng ban, chuyển nhân sự đa trang & trước khi xóa, phân trang/cố định cột, xác nhận đổi quyền/khóa |
 | UI Smoke (`e2e/ui-tests/`) | `ai-tutor.spec.ts` | 2 | AI Tutor phạm vi, lịch sử, nguồn trích dẫn, rate limit và offline retry (1440px & 375px) |
 | UI Smoke (`e2e/ui-tests/`) | `audit-logs.spec.ts` | 5 | Mở từ sidebar/lọc mobile, retry lỗi, chặn HR, snapshot `UNENROLL`, lọc `QUIZ_SETTINGS_CHANGE` trước/sau |
