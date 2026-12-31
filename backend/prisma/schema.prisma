@@ -319,6 +319,7 @@ model Quiz {
   // EXT-06 ─────────────────────────────────────────────
   quizType    QuizType @default(MODULE) @map("quiz_type")
   maxAttempts Int      @default(3)      @map("max_attempts") /// CHECK > 0
+  shuffleQuestions Boolean @default(true) @map("shuffle_questions")
   isPublished Boolean  @default(false)  @map("is_published")
   // ─────────────────────────────────────────────────────
 

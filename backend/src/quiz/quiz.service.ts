@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { isDeepStrictEqual } from 'node:util';
 import ExcelJS from 'exceljs';
-import { createHash, randomBytes } from 'node:crypto';
+import crypto from 'node:crypto';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma.service.js';
 import { AccessService } from '../progress/access.service.js';
@@ -79,6 +79,7 @@ function quizSettings(quiz: Quiz) {
     passingScore: Number(quiz.passingScore) + '%',
     maxAttempts: quiz.maxAttempts + ' lượt',
     timeLimitMin: quiz.timeLimitMin == null ? 'Không giới hạn' : quiz.timeLimitMin + ' phút',
+    shuffleQuestions: quiz.shuffleQuestions ? 'Bật' : 'Tắt',
     quizType: quiz.quizType,
   };
 }
@@ -118,7 +119,7 @@ export class QuizService {
 
     const tsHex = BigInt(tsMs).toString(16).padStart(12, '0');
     const seqHex = this.lastQuestionIdSeq.toString(16).padStart(3, '0');
-    const rand = randomBytes(8);
+    const rand = crypto.randomBytes(8);
     rand[0] = (rand[0] & 0x3f) | 0x80; // RFC 9562 variant 10xx
     const randHex = rand.toString('hex');
 
@@ -189,6 +190,7 @@ export class QuizService {
           passingScore: dto.passingScore ?? 70,
           timeLimitMin: dto.timeLimitMin ?? null,
           maxAttempts: dto.maxAttempts ?? 3,
+          shuffleQuestions: dto.shuffleQuestions,
           isPublished: false,
         },
         include: {
@@ -202,12 +204,6 @@ export class QuizService {
     });
 
     await this.coursesService?.invalidateCourseCaches(mod.course.id);
-    if (created.isPublished) {
-      this.eventEmitter?.emit(
-        DomainEvents.COURSE_STRUCTURE_CHANGED,
-        new CourseStructureChangedEvent(mod.course.id, 'QUIZ_PUBLISHED'),
-      );
-    }
     return created;
   }
 
@@ -266,31 +262,17 @@ export class QuizService {
       }
     }
 
-    const data: Prisma.QuizUpdateInput = {};
-    if (dto.title !== undefined) {
-      data.title = dto.title.trim();
-    }
-    if (dto.quizType !== undefined) {
-      data.quizType = dto.quizType;
-    }
-    if (dto.passingScore !== undefined) {
-      data.passingScore = dto.passingScore;
-    }
-    if (dto.timeLimitMin !== undefined) {
-      data.timeLimitMin = dto.timeLimitMin;
-    }
-    if (dto.maxAttempts !== undefined) {
-      data.maxAttempts = dto.maxAttempts;
-    }
-    if (dto.isPublished !== undefined) {
-      data.isPublished = dto.isPublished;
-    }
+    const { expected, ...data } = dto;
+    if (data.title !== undefined) data.title = data.title.trim();
 
     const updated = await withAudit(this.prisma, actor, async (tx, log) => {
       const updated = await tx.quiz.update({
         where: {
-          id: quizId, isPublished: quiz.isPublished, passingScore: quiz.passingScore,
+          // Check the editor's original values and the state used for permission checks and audit.
+          id: quizId, AND: expected, title: quiz.title,
+          isPublished: quiz.isPublished, passingScore: quiz.passingScore,
           maxAttempts: quiz.maxAttempts, timeLimitMin: quiz.timeLimitMin, quizType: quiz.quizType,
+          shuffleQuestions: quiz.shuffleQuestions,
         },
         data,
         include: {
@@ -298,6 +280,12 @@ export class QuizService {
             select: { quizAttempts: true },
           },
         },
+      }).catch((error: unknown) => {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+          throw new BusinessException(ErrorCode.CONFLICT,
+            'Cấu hình đề đã thay đổi. Hãy tải lại trang và kiểm tra trước khi lưu.', HttpStatus.CONFLICT);
+        }
+        throw error;
       });
       const target = { ...updated, code: quiz.module.course.code };
       if (quiz.isPublished !== updated.isPublished) {
@@ -341,7 +329,7 @@ export class QuizService {
       where: { quizId, versionId }, select: { quizSnapshot: true },
     });
     if (!row?.quizSnapshot) throw new NotFoundException('Không tìm thấy phiên bản đã thi.');
-    return this.snapshot(row.quizSnapshot);
+    return this.versionSnapshot(this.snapshot(row.quizSnapshot));
   }
 
   async deleteQuiz(quizId: string, actor: AuthenticatedUser) {
@@ -940,7 +928,8 @@ export class QuizService {
   // ĐỌC ĐỀ THI (PHÂN NHÁNH THEO ROLE) & CHẤM ĐIỂM QUIZ (BR-01, BR-02, BR-03)
   // ===========================================================================
 
-  async getQuizForTaking(quizId: string, actor?: AuthenticatedUser) {
+  async getQuizForTaking(quizId: string, actor: AuthenticatedUser) {
+    const isEmployee = actor.role === RoleCode.EMPLOYEE;
     const quiz = await this.prisma.quiz.findUnique({
       where: { id: quizId },
       include: {
@@ -963,7 +952,7 @@ export class QuizService {
             },
           },
         },
-        questions: {
+        questions: !isEmployee && {
           where: { deletedAt: null },
           orderBy: { id: 'asc' },
           include: {
@@ -973,7 +962,10 @@ export class QuizService {
           },
         },
         _count: {
-          select: { quizAttempts: true },
+          select: {
+            quizAttempts: !isEmployee,
+            questions: isEmployee && { where: { deletedAt: null, isActive: true } },
+          },
         },
       },
     });
@@ -983,30 +975,30 @@ export class QuizService {
     }
 
     const canViewManageDetails =
-      actor?.role === RoleCode.ADMIN ||
-      (actor?.role === RoleCode.TRAINER &&
+      actor.role === RoleCode.ADMIN ||
+      (actor.role === RoleCode.TRAINER &&
         quiz.module?.course?.createdById === actor.id);
 
     if (canViewManageDetails) {
       return quiz;
     }
 
-    if (actor?.role === RoleCode.TRAINER) {
+    if (actor.role === RoleCode.TRAINER) {
       throw new NotFoundException('Không tìm thấy bài thi.');
     }
 
     if (
-      actor?.role === RoleCode.HR &&
+      actor.role === RoleCode.HR &&
       quiz.module?.course?.isPublished === false
     ) {
       throw new NotFoundException('Không tìm thấy bài thi.');
     }
 
-    if (actor?.role === RoleCode.EMPLOYEE && this.accessService) {
+    if (isEmployee && this.accessService) {
       await this.accessService.assertCanAccessQuiz(actor.id, quizId);
     }
 
-    const session = actor?.role === RoleCode.EMPLOYEE
+    const session = isEmployee
       ? await this.currentSession(quizId, actor.id) : null;
     const activeSession = session ? this.toSessionState(session) : null;
     const maxAttempts = activeSession?.maxAttempts ?? Number(quiz.maxAttempts ?? 3);
@@ -1027,7 +1019,7 @@ export class QuizService {
     }> = [];
 
     if (
-      actor?.id &&
+      actor.id &&
       typeof this.prisma.quizAttempt?.findMany === 'function'
     ) {
       const pastAttempts = await this.prisma.quizAttempt.findMany({
@@ -1068,7 +1060,7 @@ export class QuizService {
 
     const remainingAttempts = Math.max(0, maxAttempts - attemptsUsed);
 
-    const { _count: _ignoredCount, module: rawModule, questions, ...rest } = quiz;
+    const { _count, module: rawModule, questions, ...rest } = quiz;
     return {
       ...rest,
       ...(activeSession && {
@@ -1092,7 +1084,8 @@ export class QuizService {
             courseId: rawModule.courseId,
           }
         : undefined,
-      questions: activeSession?.questions ?? questions
+      ...(isEmployee && { questionCount: activeSession?.questions.length ?? _count.questions }),
+      questions: isEmployee ? activeSession?.questions ?? [] : questions
         .filter((q) => q.isActive !== false)
         .map((q) => ({
           id: q.id,
@@ -1159,7 +1152,8 @@ export class QuizService {
       title: quiz.title, quizType: quiz.quizType, moduleId: quiz.moduleId,
       courseId: quiz.module.courseId, passingScore: Number(quiz.passingScore),
       maxAttempts: quiz.maxAttempts, timeLimitMin: quiz.timeLimitMin,
-      questions: quiz.questions, module: { lessons: quiz.module.lessons },
+      questions: quiz.shuffleQuestions ? this.shuffleQuestions(quiz.questions) : quiz.questions,
+      module: { lessons: quiz.module.lessons },
     };
     const userId = actor.id;
     const session = await this.prisma.$transaction(async tx => {
@@ -1285,6 +1279,24 @@ export class QuizService {
     return value as unknown as QuizSnapshot;
   }
 
+  // Fisher–Yates runs once per new session. Resuming uses the stored order.
+  private shuffleQuestions(questions: QuizSnapshot['questions']) {
+    const shuffled = [...questions];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = crypto.randomInt(i + 1);
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    return shuffled;
+  }
+
+  // Use the original authoring order for version history, never for the learner's attempt.
+  private versionSnapshot(snapshot: QuizSnapshot): QuizSnapshot {
+    return {
+      ...snapshot,
+      questions: snapshot.questions.toSorted((a, b) => a.id.localeCompare(b.id)),
+    };
+  }
+
   private sessionConflict() {
     return new BusinessException(ErrorCode.CONFLICT,
       'Phiên làm bài không còn hợp lệ. Vui lòng mở lại đề kiểm tra.', HttpStatus.CONFLICT);
@@ -1348,7 +1360,7 @@ export class QuizService {
         data: {
           id, idempotencyKey: id, quizId, userId, attemptNumber: previous + 1,
           quizSnapshot: session.snapshot as Prisma.InputJsonValue, totalQuestions, correctCount,
-          versionId: createHash('sha256').update(JSON.stringify(session.snapshot)).digest('hex'),
+          versionId: crypto.createHash('sha256').update(JSON.stringify(this.versionSnapshot(snapshot))).digest('hex'),
           score, isPassed: !expired && score >= snapshot.passingScore,
           status: expired ? 'EXPIRED' : 'SUBMITTED',
           answers: answers as unknown as Prisma.InputJsonValue,

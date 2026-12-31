@@ -1,8 +1,13 @@
 import { jest, describe, beforeEach, it, expect } from '@jest/globals';
 import { Test, TestingModule } from '@nestjs/testing';
+import crypto from 'node:crypto';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import ExcelJS from 'exceljs';
+import { CreateQuizDto, UpdateQuizDto } from './quiz.dto.js';
 import { QuizService } from './quiz.service.js';
 import { PrismaService } from '../prisma.service.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { PositionLevel, QuizType, RoleCode } from '../generated/prisma/enums.js';
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
 
@@ -132,6 +137,57 @@ describe('QuizService', () => {
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  it('trộn câu theo lượt, giữ thứ tự khi tiếp tục và chấm theo ID mà không tạo phiên bản đề mới', async () => {
+    const employee = { ...trainerActor, id: 'emp-1', role: RoleCode.EMPLOYEE };
+    const options = ['A', 'B', 'C'].map(key => ({ key, text: key }));
+    const questions = options.map(({ key }, i) => ({
+      id: `q${i + 1}`, questionText: `Câu ${i + 1}`, options, correctAnswer: key, relatedLesson: null,
+    }));
+    const quiz = {
+      id: 'quiz', title: 'Quiz', isPublished: true, passingScore: 70, maxAttempts: 3, questions,
+      shuffleQuestions: true,
+      module: {
+        courseId: 'c1', lessons: [],
+        course: { isPublished: true, createdById: trainerActor.id },
+      },
+    };
+    prisma.quiz.findUnique.mockResolvedValue(quiz);
+    prisma.quizAttempt.count.mockResolvedValueOnce(0).mockResolvedValueOnce(0).mockResolvedValue(1);
+    prisma.quizAttempt.create.mockImplementation(async ({ data }) => data);
+    const answers = questions.map(q => ({ questionId: q.id, selectedOption: q.correctAnswer }));
+    const draw = jest.spyOn(crypto, 'randomInt').mockImplementation(() => 0);
+    try {
+      const first = await service.startQuizAttempt('quiz', employee);
+      expect(first.questions.map(q => q.id)).toEqual(['q2', 'q3', 'q1']);
+      for (const q of first.questions) {
+        expect(q.options).toEqual(options);
+        expect(q).not.toHaveProperty('correctAnswer');
+      }
+      quiz.shuffleQuestions = false;
+      expect((await service.startQuizAttempt('quiz', employee)).questions).toEqual(first.questions);
+      const resumed = await service.getQuizForTaking('quiz', employee);
+      expect(resumed).toMatchObject({ questionCount: 3, questions: first.questions });
+      expect(resumed.questions[0]).not.toHaveProperty('correctAnswer');
+      expect(draw).toHaveBeenCalledTimes(2);
+      const result = await service.submitQuiz('quiz', employee.id, { attemptId: first.attemptId, answers });
+      expect(result.score).toBe(100);
+
+      const next = await service.startQuizAttempt('quiz', employee);
+      expect(next.questions.map(q => q.id)).toEqual(['q1', 'q2', 'q3']);
+      expect(draw).toHaveBeenCalledTimes(2);
+      await service.submitQuiz('quiz', employee.id, { attemptId: next.attemptId, answers });
+      const [a, b] = prisma.quizAttempt.create.mock.calls.map(([input]) => input.data);
+      expect(a.quizSnapshot.questions).toEqual([questions[1], questions[2], questions[0]]);
+      expect(b.versionId).toBe(a.versionId);
+      prisma.quizAttempt.findFirst.mockResolvedValue(a);
+      const version = await service.getVersion('quiz', a.versionId, trainerActor);
+      expect(version.questions).toEqual(questions);
+      expect(questions.map(q => q.id)).toEqual(['q1', 'q2', 'q3']);
+    } finally {
+      draw.mockRestore();
+    }
   });
 
   it('chặn nộp bằng mã phiên lạ và trả cùng kết quả khi gửi lại phiên đã nộp', async () => {
@@ -314,6 +370,68 @@ describe('QuizService', () => {
     ).rejects.toMatchObject({ status: 409 });
   });
 
+  it('chỉ nhận boolean cho tùy chọn trộn câu hỏi khi tạo hoặc sửa đề', async () => {
+    for (const dto of [CreateQuizDto, UpdateQuizDto]) {
+      for (const value of [undefined, true, false, null, 'false', 1]) {
+        const data = { title: 'Đề kiểm tra', shuffleQuestions: value };
+        const errors = await validate(plainToInstance<CreateQuizDto | UpdateQuizDto, typeof data>(dto, data), {
+          whitelist: true, forbidNonWhitelisted: true,
+        });
+        expect(errors).toHaveLength(value === undefined || typeof value === 'boolean' ? 0 : 1);
+      }
+    }
+  });
+
+  it('cho phép chủ khóa và Admin cấu hình trộn câu, ghi nhật ký và chặn Trainer khác', async () => {
+    const module = { course: { id: 'course', createdById: trainerActor.id } };
+    prisma.module.findFirst.mockResolvedValue(module);
+    prisma.quiz.create.mockImplementation(async ({ data }) => ({ ...data, id: 'quiz', module }));
+    const quiz = await service.createQuizForModule('mod', {
+      title: 'Kiểm tra', shuffleQuestions: false,
+    }, trainerActor);
+    expect(quiz.shuffleQuestions).toBe(false);
+    prisma.quiz.findUnique.mockResolvedValue(quiz);
+    prisma.quiz.update.mockImplementation(async ({ data }) => ({ ...quiz, ...data }));
+    const other = { ...trainerActor, id: 'other' };
+    await expect(service.updateQuiz(quiz.id, { shuffleQuestions: true }, other))
+      .rejects.toMatchObject({ status: 403 });
+    expect(prisma.quiz.update).not.toHaveBeenCalled();
+    const enabled = await service.updateQuiz(quiz.id, { shuffleQuestions: true }, {
+      ...other, role: RoleCode.ADMIN,
+    });
+    expect(enabled.shuffleQuestions).toBe(true);
+    expect(prisma.userAuditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        action: 'QUIZ_SETTINGS_CHANGE', changedFields: ['shuffleQuestions'],
+        previousValue: 'Tắt', newValue: 'Bật',
+      }),
+    });
+    prisma.quiz.findUnique.mockResolvedValue(enabled);
+    const disabled = await service.updateQuiz(quiz.id, { shuffleQuestions: false }, trainerActor);
+    expect(disabled.shuffleQuestions).toBe(false);
+    prisma.quiz.findUnique.mockResolvedValue(disabled);
+    const renamed = await service.updateQuiz(quiz.id, { title: 'Kiểm tra mới' }, trainerActor);
+    expect(renamed.shuffleQuestions).toBe(false);
+    expect(prisma.quiz.update.mock.calls.at(-1)?.[0].data).toEqual({ title: 'Kiểm tra mới' });
+  });
+
+  it('chặn ghi đè khi giá trị cũ không khớp và không ghi nhật ký nếu lưu thất bại', async () => {
+    prisma.quiz.findUnique.mockResolvedValue({
+      id: 'quiz', title: 'Đề', timeLimitMin: 45,
+      module: { course: { id: 'course', createdById: trainerActor.id } },
+    });
+    prisma.quiz.update.mockRejectedValue(new Prisma.PrismaClientKnownRequestError('Conflict', {
+      code: 'P2025', clientVersion: 'test',
+    }));
+    const expected = { timeLimitMin: null };
+    await expect(service.updateQuiz('quiz', { timeLimitMin: 20, expected }, trainerActor))
+      .rejects.toMatchObject({ status: 409 });
+    expect(prisma.quiz.update.mock.calls[0][0]).toMatchObject({
+      where: { id: 'quiz', AND: expected, timeLimitMin: 45 }, data: { timeLimitMin: 20 },
+    });
+    expect(prisma.userAuditLog.create).not.toHaveBeenCalled();
+  });
+
   it('CRUD Quiz: Chặn xuất bản đề thi chưa có câu hỏi hoạt động (422)', async () => {
     prisma.quiz.findUnique.mockResolvedValueOnce({
       id: 'quiz-1',
@@ -394,7 +512,7 @@ describe('QuizService', () => {
     expect(deleted.id).toBe('q-1');
   });
 
-  it('RBAC GET /quizzes/:id: EMPLOYEE nhận đề thi ẩn đáp án kèm thống kê lượt thi; chủ khóa học TRAINER nhận đầy đủ correctAnswer để biên soạn', async () => {
+  it('RBAC GET /quizzes/:id: EMPLOYEE chưa bắt đầu chỉ nhận số câu và thống kê lượt thi; chủ khóa học TRAINER nhận đầy đủ correctAnswer để biên soạn', async () => {
     const fullQuizRecord = {
       id: 'quiz-1',
       moduleId: 'mod-1',
@@ -444,7 +562,7 @@ describe('QuizService', () => {
           isActive: false,
         },
       ],
-      _count: { quizAttempts: 5 },
+      _count: { quizAttempts: 5, questions: 1 },
     };
 
     prisma.quiz.findUnique.mockResolvedValueOnce(fullQuizRecord);
@@ -463,9 +581,12 @@ describe('QuizService', () => {
       id: 'emp-1',
       role: RoleCode.EMPLOYEE,
     });
-    expect(employeeView.questions).toHaveLength(1);
-    expect(employeeView.questions[0].correctAnswer).toBeUndefined();
-    expect(employeeView.questions[0].explanation).toBeUndefined();
+    expect(employeeView.questions).toEqual([]);
+    expect(employeeView.questionCount).toBe(1);
+    expect(prisma.quiz.findUnique.mock.calls[0][0].include).toMatchObject({
+      questions: false,
+      _count: { select: { questions: { where: { deletedAt: null, isActive: true } } } },
+    });
     expect(employeeView.attemptsUsed).toBe(1);
     expect(employeeView.remainingAttempts).toBe(2);
     expect(employeeView.bestScore).toBe(50);

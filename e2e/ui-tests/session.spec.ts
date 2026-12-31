@@ -49,7 +49,8 @@ test('Giữ câu trả lời khi không thao tác và đăng xuất đúng 8 gi�
       activityCount++;
       return route.fulfill({ status: 404 });
     }
-    if (path === 'quizzes/demo' || path === 'quizzes/demo/start')
+    if (path === 'quizzes/demo') return send({ id: 'demo', questionCount: 1, questions: [] });
+    if (path === 'quizzes/demo/start')
       return send({
         id: 'demo', attemptId: 'demo-1', startedAt: new Date(start).toISOString(), remainingSeconds: 9 * 3600,
         title: 'Kiểm tra thử',
@@ -99,10 +100,11 @@ test('Làm bài theo phiên bản đã mở và nộp đúng mã phiên', async 
         id: 'demo', attemptId: active ? 'attempt-1' : undefined, title: 'Kiểm tra',
         module: { courseId: 'course' }, passingScore: 70, remainingSeconds: null,
         startedAt: '2026-12-01T08:00:00Z',
-        questions: [{
-          id: active ? 'frozen' : 'new', questionText: active ? 'Nội dung lúc mở đề' : 'Nội dung khác',
+        questionCount: 1,
+        questions: active ? [{
+          id: 'frozen', questionText: 'Nội dung lúc mở đề',
           options: [{ key: 'A', text: 'Chọn A' }, { key: 'B', text: 'Chọn B' }],
-        }],
+        }] : [],
       });
     }
     if (path === 'quizzes/demo/submit') return send({ attemptId: 'attempt-1', score: 100, isPassed: true });

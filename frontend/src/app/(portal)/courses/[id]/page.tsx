@@ -484,6 +484,7 @@ function ClassroomInner() {
   const quizMaxAttempts = Number(
     quizDetail?.maxAttempts ?? selectedQuizBrief?.maxAttempts ?? 3,
   );
+  const questionCount = quizDetail?.questionCount ?? quizDetail?.questions.length;
   const quizAttemptsUsed = quizDetail?.attemptsUsed ?? 0;
   const quizRemainingAttempts =
     quizDetail?.remainingAttempts ??
@@ -931,7 +932,7 @@ function ClassroomInner() {
                       Thử lại
                     </button>
                   </p>
-                ) : quizDetail?.questions.length === 0 ? (
+                ) : questionCount === 0 ? (
                   <p>Chưa có câu hỏi.</p>
                 ) : (
                   <div className="sm:text-right">
@@ -1038,7 +1039,7 @@ function ClassroomInner() {
                                 <span className="block text-xs text-[var(--text-secondary)] sm:hidden">Số câu đúng</span>
                                 {attempt.totalQuestions != null && attempt.correctCount != null
                                   ? `${attempt.correctCount} / ${attempt.totalQuestions}`
-                                  : formatCorrectAnswers(attempt.score, quizDetail.questions.length)}
+                                  : formatCorrectAnswers(attempt.score, questionCount ?? 0)}
                               </td>
                               <td>
                                 <span className="block text-xs text-[var(--text-secondary)] sm:hidden">Quy đổi / 10</span>

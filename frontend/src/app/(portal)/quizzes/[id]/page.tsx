@@ -96,7 +96,7 @@ function QuizExamInner() {
           const cannotTake =
             !autoStart ||
             (isEmployee && rem <= 0 && !hasActiveSession) ||
-            data.questions.length === 0;
+            (data.questionCount ?? data.questions.length) === 0;
 
           if (cannotTake) {
             setRedirecting(true);
