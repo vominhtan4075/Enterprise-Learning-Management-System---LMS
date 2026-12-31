@@ -10,7 +10,7 @@ Ma trận quyền được tổng hợp từ controller/guard backend, API Refer
 |---|---|
 | Dự án | Corporate LMS — NovaTech Solutions |
 | Phiên bản | 1.2 — đồng bộ hiện trạng repository (24 bảng, 91 REST endpoints, 20 trang App Router) |
-| Ngày cập nhật | 28/12/2026 (`develop` @ `0fade77`, sau PR #101–#106) |
+| Ngày cập nhật | 31/12/2026 (`develop` sau PR #101–#121) |
 | Trạng thái | Đã triển khai theo baseline repository; các điểm mở mục 8 cần Product Owner/nghiệp vụ xác nhận |
 | Cơ sở kỹ thuật | API dưới `/api/v1` (16 controllers / 91 endpoints), JWT/RBAC, PostgreSQL (24 bảng) và Next.js App Router (20 trang) |
 

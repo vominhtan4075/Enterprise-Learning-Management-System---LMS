@@ -5,10 +5,10 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản | 1.4 — bản cơ sở đồng bộ hiện trạng repository |
-| Ngày lập | 10/12/2026 (Cập nhật đồng bộ mã nguồn: 28/12/2026 @ `develop` / `0fade77`, sau PR #101–#106) |
+| Ngày lập | 10/12/2026 (Cập nhật đồng bộ mã nguồn: 31/12/2026 — `develop` sau PR #101–#121 & deploy Azure Staging run `52883308646`) |
 | Mã dự án | DT02 |
-| Trạng thái | Bản cập nhật theo mã nguồn hiện hành; các điểm mở tại Mục 9 cần PO xác nhận |
-| Căn cứ | Mã nguồn frontend/backend, Prisma schema (24 bảng, 10 enum), `API-REFERENCE.md` (16 controllers / 91 endpoints), CI/CD workflows, 258/258 Jest unit tests (17 suites) và Playwright E2E (19 API + 26 UI Smoke chạy trong CI) |
+| Trạng thái | Bản cập nhật theo mã nguồn hiện hành; các điểm mở ngoài MVP tại Mục 9 cần PO xác nhận trước Production |
+| Căn cứ | Mã nguồn frontend/backend, Prisma schema (24 bảng, 10 enum), `API-REFERENCE.md` (16 controllers / 91 endpoints), CI/CD workflows, 265/265 Jest unit tests (17 suites), Playwright E2E (27 API + 26 UI Smoke chạy trong CI) và dữ liệu Content Bank 20 khóa / 380 câu + AI RAG 43/43 bài trên Azure Staging |
 
 ## 1. Giới thiệu
 
@@ -236,7 +236,7 @@ Giao diện cần:
 | NFR-006 — Khả năng quan sát | Backend phải ghi log có request ID; healthcheck báo trạng thái kết nối PostgreSQL/Redis. |
 | NFR-007 — Khả năng tương thích API | API phải trả lỗi có cấu trúc và hỗ trợ phân trang/lọc cho các danh sách lớn theo hợp đồng hiện hành. |
 | NFR-008 — Giới hạn tải tệp | Tệp PDF tải lên không vượt quá 20 MB và phải được xác minh định dạng ở backend. |
-| NFR-009 — Kiểm thử | CI Gate đã siết chặt từ PR #105: Frontend ESLint chạy nghiêm ngặt (loại bỏ `|| true`), build frontend, lint/build/unit test backend (**258/258 Jest unit tests pass** trên 17 suites), migration/seed, **19/19 API E2E** và **26 Playwright UI Smoke E2E** chạy bắt buộc trong CI cùng PostgreSQL/Redis. |
+| NFR-009 — Kiểm thử | CI Gate chạy bắt buộc trên `main`/`develop`: Frontend ESLint nghiêm ngặt (loại bỏ `|| true`), build frontend, lint/build/unit test backend (**265/265 Jest unit tests pass** trên 17 suites), migration/seed, **27/27 API E2E** (gồm `GAP-07` giao bài thủ công và `GAP-08` ma trận RBAC 4 vai trò) và **26 Playwright UI Smoke E2E** cùng PostgreSQL/Redis. |
 | NFR-010 — Triển khai | Hệ thống chạy bằng Docker Compose; Staging định tuyến frontend/API qua Nginx reverse proxy và có luồng CD tự động triển khai lên Azure VM kèm kiểm tra HTTPS redirect, `/nginx-health` và Swagger (PR #68, #75, #76). |
 | NFR-011 — Hiệu năng và độ sẵn sàng | Tài liệu tổng quan yêu cầu hỗ trợ ít nhất **150 tài khoản truy cập đồng thời**. Chưa có ngưỡng thời gian phản hồi/tỷ lệ lỗi, workload kiểm thử, uptime, RPO/RTO hoặc chính sách backup được phê duyệt; chưa thấy load-test chứng minh mức 150 đồng thời. Đây là mục tiêu được ghi trong tài liệu, chưa phải năng lực đã xác nhận. |
 | NFR-012 — Khả năng sử dụng | Giao diện phải phân biệt khu vực học viên và vận hành, cung cấp trạng thái thao tác rõ ràng và điều hướng phù hợp quyền người dùng. |

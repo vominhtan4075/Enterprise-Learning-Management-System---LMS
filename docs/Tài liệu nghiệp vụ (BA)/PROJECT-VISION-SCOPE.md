@@ -7,7 +7,7 @@
 | Dự án | Corporate LMS — NovaTech Solutions |
 | Mã đề tài | DT02 |
 | Phiên bản | 1.2 — đồng bộ hiện trạng repository |
-| Ngày | 10/12/2026 (Cập nhật đồng bộ mã nguồn: 28/12/2026 @ `develop` / `0fade77`, sau PR #101–#106) |
+| Ngày | 10/12/2026 (Cập nhật đồng bộ mã nguồn: 31/12/2026 — `develop` sau PR #101–#121 & deploy Azure Staging run `52883308646`) |
 | Trạng thái | Bản nháp; cần Product Owner/nghiệp vụ xác nhận |
 | Quy mô mục tiêu | Khoảng 150 nhân viên theo README dự án |
 
@@ -73,7 +73,7 @@ Hệ thống hướng tới một chu trình liên tục:
 - **Thông báo:** danh sách thông báo có phân trang, đánh dấu đã đọc, nhắc deadline, thông báo gia hạn (`DEADLINE_REMINDER`) và đánh dấu quá hạn.
 - **Báo cáo/năng lực:** dashboard vận hành nâng cấp (`/dashboard` — `Tổng quan đào tạo`) có bộ lọc Năm/Quý, biểu ngữ quá hạn drill-down và 5 biểu đồ tương tác (`roster`, `monthlyAttempts`); báo cáo hoàn thành/quiz hỗ trợ lọc năm/quý & khóa đã xóa còn lịch sử; ma trận năng lực cố định theo 4 nhóm kỹ năng `COURSE_SKILLS` (chỉ tính `EMPLOYEE` đang hoạt động, bỏ qua lượt `EXPIRED`) và xuất Excel khớp đủ 5 bộ lọc (PR #91, #97).
 - **HRM mô phỏng:** lấy dữ liệu nhân viên mock, đồng bộ vào LMS (`POST /hrm/sync-users` bảo toàn tài khoản đang khóa `isActive: false`, không tự gán lộ trình cho tài khoản bị khóa, đối chiếu danh mục `departments` và từ chối tài khoản xóa mềm `FAILED`), lưu log và xem trạng thái đào tạo.
-- **Vận hành, giao diện & kiểm thử:** 20 trang App Router (Staff Sidebar tổ chức theo 3 nhóm `Đào tạo`, `Theo dõi và báo cáo`, `Quản trị hệ thống` — PR #106), 16 controllers / 91 REST endpoints, 24 bảng PostgreSQL, healthcheck, Swagger, Docker Compose local/staging, Nginx reverse proxy và CI Gate siết chặt từ PR #105 (Frontend ESLint nghiêm ngặt, 258/258 Jest unit tests, 19 API E2E và 26 Playwright UI Smoke E2E chạy bắt buộc trong CI).
+- **Vận hành, giao diện & kiểm thử:** 20 trang App Router (Staff Sidebar tổ chức theo 3 nhóm `Đào tạo`, `Theo dõi và báo cáo`, `Quản trị hệ thống` — PR #106), 16 controllers / 91 REST endpoints, 24 bảng PostgreSQL, dữ liệu Content Bank 20 khóa thật / 380 câu hỏi + AI Tutor RAG 43/43 bài (`674` đoạn) đã nạp trên Azure Staging, healthcheck, Swagger, Docker Compose local/staging, Nginx reverse proxy, CD tự động kèm tùy chọn nạp Content Bank/AI RAG (`.github/workflows/cd.yml` — PR #121) và CI Gate chạy bắt buộc (Frontend ESLint nghiêm ngặt, 265/265 Jest unit tests, 27 API E2E và 26 Playwright UI Smoke E2E).
 
 ### 6.2 Vai trò trong phạm vi
 

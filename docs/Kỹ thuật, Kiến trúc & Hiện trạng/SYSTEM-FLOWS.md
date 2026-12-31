@@ -1,6 +1,6 @@
 # Sơ đồ tổng quan và luồng nghiệp vụ Corporate LMS
 
-> Các sơ đồ mô tả luồng và đối tượng theo repository hiện tại (đồng bộ tới 28/12/2026, nhánh `develop` @ `0fade77`, sau PR #101–#106), không phải thiết kế tương lai. Mã nguồn là căn cứ khi tài liệu thiết kế và hành vi triển khai khác nhau. Mermaid có thể xem trực tiếp trên GitHub hoặc trong Markdown preview của VS Code.
+> Các sơ đồ mô tả luồng và đối tượng theo repository hiện tại (đồng bộ tới 31/12/2026, nhánh `develop` sau PR #101–#121), không phải thiết kế tương lai. Mã nguồn là căn cứ khi tài liệu thiết kế và hành vi triển khai khác nhau. Mermaid có thể xem trực tiếp trên GitHub hoặc trong Markdown preview của VS Code.
 
 ## 1. Sơ đồ tổng quan hệ thống
 
