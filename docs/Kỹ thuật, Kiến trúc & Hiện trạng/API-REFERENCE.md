@@ -2,7 +2,7 @@
 
 ## 1. Phạm vi và cách dùng
 
-Tài liệu này là danh mục tra cứu API backend hiện được triển khai (**16 controller / 91 endpoint REST**, đồng bộ tới **28/12/2026**, nhánh `develop` @ `0fade77`, sau PR #101–#106). Endpoint đầy đủ request/response chi tiết được mô tả trong [backend/guideAPI.md](../../backend/guideAPI.md); các API được triển khai bằng controller NestJS và đặt dưới tiền tố `/api/v1`.
+Tài liệu này là danh mục tra cứu API backend hiện được triển khai (**16 controller / 91 endpoint REST**, đồng bộ tới **31/12/2026**, nhánh `develop` sau PR #101–#121). Endpoint đầy đủ request/response chi tiết được mô tả trong [backend/guideAPI.md](../../backend/guideAPI.md); các API được triển khai bằng controller NestJS và đặt dưới tiền tố `/api/v1`.
 
 Thuật ngữ nghiệp vụ và cách dịch thống nhất xem tại [Glossary](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/GLOSSARY.md).
 
@@ -116,7 +116,7 @@ Body chính: `title`, `code`, `targetPosition`, `description`, `isMandatory`, `e
 |---|---|---|---|
 | POST | `/api/v1/enrollments` | HR, TRAINER, ADMIN | Giao khóa học đơn theo người dùng, danh sách, phòng ban hoặc cấp bậc. |
 | POST | `/api/v1/assignments/path` | HR, ADMIN | Giao lộ trình cho cá nhân/nhóm; kiểm tra validator. |
-| GET | `/api/v1/enrollments` | JWT — scope | Danh sách CourseEnrollment/PathEnrollment theo phạm vi (TRAINER: do mình giao hoặc thuộc khóa mình tạo); hỗ trợ lọc khoảng ngày `from`/`to` (giờ Việt Nam), khớp chính xác `department` (không phân biệt hoa thường), trả kèm `course.isPublished`. |
+| GET | `/api/v1/enrollments` | JWT — scope | Danh sách CourseEnrollment/PathEnrollment theo phạm vi (TRAINER: do mình giao hoặc thuộc khóa mình tạo); hỗ trợ tìm kiếm server-side `search` (theo họ tên/email/mã NV hoặc mã/tên khóa học, lộ trình; khi đã chọn chương trình thì chỉ tìm học viên, có escape ký tự wildcard `%`/`_`/`\`), lọc khoảng ngày `from`/`to` (giờ Việt Nam), khớp chính xác `department` (không phân biệt hoa thường), trả kèm `course.isPublished`. |
 | POST | `/api/v1/enrollments/extend` | HR, TRAINER, ADMIN theo scope | Gia hạn hạn chót hàng loạt nguyên tử theo chế độ `COURSE`, `PATH` hoặc `MIXED` (hỗ trợ `previousDeadline` khóa lạc quan `409`; TRAINER bị chặn `403` với mục lộ trình và giới hạn theo khóa mình tạo/giao; đưa `OVERDUE -> IN_PROGRESS`, xóa `reminder:<id>:*`, tạo thông báo gia hạn `DEADLINE_REMINDER` và ghi `DEADLINE_CHANGE`). |
 | PUT | `/api/v1/enrollments/:id` | HR, TRAINER, ADMIN theo scope | Gia hạn deadline; hỗ trợ `previousDeadline` khóa lạc quan (`409`), đưa `OVERDUE -> IN_PROGRESS`, gửi thông báo gia hạn cho học viên và ghi `DEADLINE_CHANGE`; TRAINER chỉ sửa bài mình giao hoặc thuộc khóa mình tạo. |
 | DELETE | `/api/v1/enrollments/:id` | HR, ADMIN | Hủy enrollment, giữ lịch sử `UserProgress`/`QuizAttempt`, ghi nhật ký `UNENROLL` kèm snapshot JSONB `enrollment`. |
@@ -169,8 +169,8 @@ Body nộp bài: `{ attemptId, answers: [{ questionId, selectedOption }] }`. API
 | POST | `/api/v1/notifications/reminders/run` | HR, ADMIN | Quét nhắc hạn thủ công/quá hạn. |
 | GET | `/api/v1/reports/dashboard` | JWT — nội dung theo vai trò | Dashboard ADMIN/HR, TRAINER hoặc EMPLOYEE (cache `v6`); hỗ trợ `from`/`to`, bản quản trị trả thêm `roster` (khớp ghi danh đang hoạt động) và `monthlyAttempts` (đạt/chưa đạt theo tháng giờ Việt Nam UTC+7). |
 | GET | `/api/v1/reports/competency-matrix/me` | JWT — dữ liệu cá nhân | Hồ sơ năng lực người đang đăng nhập theo 4 nhóm kỹ năng chuẩn. |
-| GET | `/api/v1/reports/competency-matrix` | HR, ADMIN, TRAINER theo scope | Báo cáo ma trận năng lực trên 4 nhóm kỹ năng cố định (`Onboarding`, `Java Backend`, `React Frontend`, `Cloud & DevOps`), chỉ tính `EMPLOYEE` đang hoạt động, bỏ qua lượt `EXPIRED`; TRAINER giới hạn theo học viên và quiz thuộc khóa mình tạo. |
-| GET | `/api/v1/reports/competency-matrix/export` | HR, ADMIN, TRAINER theo scope | Tải ma trận năng lực `.xlsx` (hỗ trợ đủ 5 bộ lọc `department`, `position`, `learningPathId`, `status` [`PASSED\|GAP\|NOT_ASSESSED`], `search`). |
+| GET | `/api/v1/reports/competency-matrix` | HR, ADMIN, TRAINER theo scope | Báo cáo ma trận năng lực trên 4 nhóm kỹ năng cố định (`Onboarding`, `Java Backend`, `React Frontend`, `Cloud & DevOps`), chỉ tính `EMPLOYEE` đang hoạt động, bỏ qua lượt `EXPIRED`; TRAINER giới hạn theo học viên và quiz thuộc khóa mình tạo. Từ PR #121, `positionSummary` (5 cấp bậc) được tổng hợp trên tập nhân sự theo `department`/`learningPathId`/phạm vi `TRAINER` **trước** khi lọc danh sách `employees` theo `position`. |
+| GET | `/api/v1/reports/competency-matrix/export` | HR, ADMIN, TRAINER theo scope | Tải ma trận năng lực `.xlsx` (hỗ trợ đủ 5 bộ lọc `department`, `position`, `learningPathId`, `status` [`PASSED\|GAP\|NOT_ASSESSED`], `search`; sheet `Position Summary` luôn tổng hợp theo danh sách **sau lọc** đúng `MT-037`). |
 | GET | `/api/v1/reports/course-options` | HR, ADMIN, TRAINER theo scope | Danh sách khóa học dùng tra cứu báo cáo, bao gồm cả khóa đã xóa mềm nhưng còn lịch sử ghi danh hoặc lượt thi. |
 | GET | `/api/v1/reports/completion` | HR, ADMIN, TRAINER theo scope | Báo cáo hoàn thành/quá hạn (hỗ trợ lọc `department`, `position`, `courseId`, `learningPathId` và theo kỳ `year`, `quarter` giờ Việt Nam). |
 | GET | `/api/v1/reports/quiz-scores` | HR, ADMIN, TRAINER theo scope | Báo cáo điểm quiz (hỗ trợ lọc `department`, `position`, `courseId`, `learningPathId`, `year`, `quarter` giờ Việt Nam; truyền `quarter` không có `year` trả `400`). |
@@ -184,7 +184,7 @@ Body nộp bài: `{ attemptId, answers: [{ questionId, selectedOption }] }`. API
 | POST | `/api/v1/hrm/sync-users` | `x-api-key` hợp lệ hoặc JWT HR/ADMIN | Đồng bộ nhân viên vào `User` và ghi log; kiểm tra phòng ban phải thuộc danh mục `departments`, giữ nguyên trạng thái khóa (`isActive: false`, không tự mở khóa và bỏ qua gán lộ trình tự động), từ chối tài khoản đã xóa mềm (`FAILED`). |
 | GET | `/api/v1/hrm/sync-logs` | HR, ADMIN | Danh sách log đồng bộ có phân trang/lọc. |
 | GET | `/api/v1/hrm/sync-logs/:id` | HR, ADMIN | Chi tiết `HrmSyncLog`, gồm payload. |
-| GET | `/api/v1/hrm/training-status` | HR, ADMIN | Trạng thái đào tạo tổng hợp theo nhân viên (giữ lịch sử `COMPLETED` của khóa đã xóa; trang 1 không lọc trả thêm `departments` phục vụ bộ lọc phòng ban). |
+| GET | `/api/v1/hrm/training-status` | HR, ADMIN | Trạng thái đào tạo tổng hợp theo nhân viên; hỗ trợ tìm kiếm server-side `search` (họ tên, email, mã nhân viên — escape wildcard `%`/`_`/`\`), lọc `department`, giữ lịch sử `COMPLETED` của khóa đã xóa; trang 1 không lọc trả thêm `departments` phục vụ bộ lọc phòng ban. |
 
 `x-api-key` dùng header `x-api-key: <HRM_API_KEY>`. Nếu không gửi API key, các route cho phép API key vẫn chấp nhận JWT của HR/ADMIN; request không xác thực bị từ chối.
 

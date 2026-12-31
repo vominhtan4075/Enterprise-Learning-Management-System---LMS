@@ -1,7 +1,7 @@
 # BÁO CÁO TỔNG HỢP HIỆN TRẠNG TRIỂN KHAI HỆ THỐNG (SYSTEM IMPLEMENTATION SUMMARY)
 **Dự án:** Hệ thống Quản lý Đào tạo Nội bộ & Đánh giá Năng lực Nhân sự — **Corporate LMS NovaTech**  
 **Mục đích tài liệu:** Cung cấp hiện trạng nghiệp vụ và kỹ thuật **chính xác 100% theo mã nguồn thực tế** (Backend NestJS + Prisma PostgreSQL/pgvector + Redis & Frontend Next.js) để Business Analyst (BA) và QA đối chiếu thiết kế Test Case (API Testing & UI/E2E Testing).  
-**Ngày trích xuất mã nguồn:** 14/12/2026 (cập nhật đồng bộ tới 28/12/2026 — nhánh `develop` @ commit `0fade77`, PR #101–#106)
+**Ngày trích xuất mã nguồn:** 14/12/2026 (cập nhật đồng bộ tới 31/12/2026 — nhánh `develop` sau PR #101–#121 & deploy Azure Staging run `52883308646`)
 
 ---
 
@@ -9,7 +9,8 @@
 - **Backend API:** Chạy mặc định tại `http://localhost:3000`, tiền tố toàn cục `/api/v1` (Swagger UI tại `/api/docs`), gồm **16 controller / 91 REST endpoints**.
 - **Frontend Web Portal:** Chạy tại `http://localhost:3001` (Next.js App Router, **20 trang `page.tsx`**).
 - **Cơ sở dữ liệu & Bộ nhớ đệm:** PostgreSQL 16 tích hợp `pgvector` (**24 bảng dữ liệu / 10 enums / 10 migrations**: 21 bảng nghiệp vụ lõi gồm `departments`, `quiz_sessions`, `auth_sessions`, `user_audit_logs` + 3 bảng AI RAG `document_chunks`, `ai_chat_sessions`, `ai_chat_messages`) + Redis (dùng cho cache `v6` danh sách/dashboard, khóa đăng nhập sai và giới hạn tần suất hỏi AI Tutor; cả phiên đăng nhập `auth_sessions` lẫn phiên làm bài kiểm tra `quiz_sessions` đều lưu bền vững trực tiếp trên PostgreSQL).
-- **Kiểm thử tự động & CI (`.github/workflows/ci.yml`):** Backend Jest Unit Tests **17 suites / 258/258 runtime tests** (246 khai báo tĩnh); Playwright API E2E **5 tệp / 19 tests**; Playwright UI Smoke E2E **5 tệp / 26 runtime tests** (23 khai báo tĩnh) tích hợp chạy trực tiếp trong CI cùng kiểm tra chặt Frontend ESLint (PR #105).
+- **Kiểm thử tự động & CI (`.github/workflows/ci.yml`):** Backend Jest Unit Tests **17 suites / 265/265 runtime tests**; Playwright API E2E **7 tệp / 27 tests** (bổ sung `week10-assignment-e2e.spec.ts` `TC19–TC21` cho `GAP-07` và `week10-rbac-matrix.spec.ts` `TC22–TC26` cho `GAP-08` ở PR #116); Playwright UI Smoke E2E **5 tệp / 26 runtime tests** (23 khai báo tĩnh) tích hợp chạy trực tiếp trong CI cùng kiểm tra chặt Frontend ESLint (PR #105).
+- **Dữ liệu Content Bank & Azure Staging (PR #115, #120, #121):** Đã nạp hoàn chỉnh bộ dữ liệu thật qua `backend/prisma/import-training-data.ts` (và tích hợp tùy chọn `import_content_bank` / `sync_ai_rag_only` trong `.github/workflows/cd.yml`) gồm **20 khóa học thật, 40 học phần, 64 bài học (20 PDF `6.4 MB`), 28 đề Quiz / 380 câu hỏi, 13 lộ trình, 150 học viên theo 4 phòng ban, 936 lượt thi, 363 điểm năng lực** và **AI Tutor RAG đã đánh chỉ mục 43/43 bài (674 đoạn)**.
 - **Tài khoản Seed mặc định (mật khẩu chung `Password123!`):**
   - `admin@novatech.com` (`ADMIN` – cấp bậc `LEAD`)
   - `hr@novatech.com` (`HR` – cấp bậc `SENIOR`)

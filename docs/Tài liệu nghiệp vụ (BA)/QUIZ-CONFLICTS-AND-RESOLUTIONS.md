@@ -1,10 +1,10 @@
 # Báo cáo Rà soát Xung đột Liên phân hệ & Tài liệu — Phân hệ Quiz
 
-> **Cập nhật trạng thái (28/12/2026 — `develop` @ `0fade77`, sau PR #101–#106):**
+> **Cập nhật trạng thái (31/12/2026 — `develop` sau PR #101–#121):**
 > Tài liệu dưới đây là bản chụp lịch sử tại mốc rà soát `17/12/2026` (giữ nguyên phân tích gốc). Tiến độ xử lý các điểm tồn đọng sau PR #101–#106:
 > - **`CF-04` (Đã xử lý tại PR #101):** `POST /quizzes/:id/start` nay tạo/khôi phục phiên thi bền vững trong bảng PostgreSQL `QuizSession` kèm `QuizSnapshot` bất biến và trả `attemptId`; `POST /quizzes/:id/submit` bắt buộc truyền `attemptId` (kích hoạt chống gửi đúp `idempotencyKey = attemptId`).
 > - **`CF-05` (Đã đồng bộ tiếp tại PR #101–#106):** `API-REFERENCE.md` và `backend/guideAPI.md` đã đồng bộ đầy đủ 16 controllers / 91 endpoints, bao gồm 2 endpoint mới `GET /quizzes/:id/versions` và `GET /quizzes/:id/versions/:versionId`.
-> - **Độ phủ kiểm thử hiện tại:** `258/258` Jest unit tests (17 suites, trong đó `22` ca runtime tại `quiz.service.spec.ts`), `19/19` API E2E và `26` Playwright UI Smoke E2E trên CI.
+> - **Độ phủ kiểm thử hiện tại:** `265/265` Jest unit tests (17 suites, trong đó `22` ca runtime tại `quiz.service.spec.ts`), `27/27` API E2E và `26` Playwright UI Smoke E2E trên CI.
 
 ## 1. Thông tin tài liệu
 

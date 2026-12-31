@@ -1,6 +1,6 @@
 **KẾ HOẠCH XÂY DỰNG TEST CASE — CORPORATE LMS**
 
-Dự án: Corporate LMS — NovaTech Solutions \| Cập nhật: 28/12/2026 (`develop` @ `0fade77`, sau PR #101–#106)
+Dự án: Corporate LMS — NovaTech Solutions \| Cập nhật: 31/12/2026 (`develop` sau PR #101–#121 & deploy Azure Staging run `52883308646`)
 
 Tài liệu liên quan:
 
@@ -119,20 +119,19 @@ Mỗi thành viên phụ trách một mảng test; phần sửa lỗi do nhóm p
 - Mỗi case tự động hóa có đường dẫn tới test file/test title hiện có hoặc backlog automation rõ ràng.
 - Bản test case được review trước khi dùng làm bằng chứng nghiệm thu.
 
-## **6.1 Tình trạng hiện tại và Cổng chất lượng CI (`28/12/2026` @ `0fade77`, sau PR #101–#106)**
+## **6.1 Tình trạng hiện tại và Cổng chất lượng CI (`31/12/2026`, `develop` sau PR #101–#121)**
 
-- **Hạ tầng dữ liệu và API:** **24 bảng**, **10 enum** (`UserAuditAction` tăng từ 6 lên **35 hành động** thuộc 6 nhóm), **10 migrations** (`backend/prisma/migrations/`), **16 controllers / 91 REST endpoints** (`+5` `/users/departments*`, `+1` `POST /enrollments/extend`, `+2` `GET /quizzes/:id/versions*`).
+- **Hạ tầng dữ liệu và API:** **24 bảng**, **10 enum** (`UserAuditAction` gồm **35 hành động** thuộc 6 nhóm), **10 migrations** (`backend/prisma/migrations/`), **16 controllers / 91 REST endpoints**.
 - **Cổng chất lượng CI (`.github/workflows/ci.yml`, PR #105 `8faf93a`):**
-  - Siết chặt **Frontend ESLint** (`npm run lint`, bỏ `|| true` — mọi lỗi lint làm fail pipeline) và production build Next.js (`NODE_ENV=production`).
+  - Siết chặt **Frontend ESLint** (`npm run lint`, bỏ `|| true`) và production build Next.js (`NODE_ENV=production`).
   - Tích hợp **Playwright UI Smoke (`npm run test:ui-smoke`)** trực tiếp vào job `Corporate LMS CI` (tự khởi động Backend + Frontend qua `e2e/playwright.ui.config.ts`) và upload artifact `playwright-ui-smoke-report` lưu 7 ngày song song `playwright-e2e-report`.
-- **Backend Unit Tests (Jest ESM — kiểm chứng ngày 28/12/2026):** **17 suites / 258/258 runtime tests PASS** (246 khai báo `it`/`test` tĩnh + 6 khối `it.each`, chi tiết từng suite tại [TEST-CASE-CATALOG.md](./TEST-CASE-CATALOG.md)).
-- **Playwright API E2E (`e2e/tests/`):** **5 files / 19 runtime tests** (`auth-session.spec.ts` 1, `lms-e2e.spec.ts` 6, `week4-hrm.spec.ts` 4, `week4-reports.spec.ts` 4, `week5-regression.spec.ts` 4).
-- **Playwright UI Smoke E2E (`e2e/ui-tests/`):** **5 files / 26 runtime tests** (23 khai báo `test(` tĩnh; `+7` ca mới trong PR #101–#106: `admin-users.spec.ts` 4, `ai-tutor.spec.ts` 2, `audit-logs.spec.ts` 5, `session.spec.ts` 2, `ui-ux-smoke.spec.ts` 13).
+- **Backend Unit Tests (Jest ESM — kiểm chứng ngày 31/12/2026):** **17 suites / 265/265 runtime tests PASS** (chi tiết từng suite tại [TEST-CASE-CATALOG.md](./TEST-CASE-CATALOG.md)).
+- **Playwright API E2E (`e2e/tests/`):** **7 files / 27 runtime tests** (`auth-session.spec.ts` 1, `lms-e2e.spec.ts` 6, `week4-hrm.spec.ts` 4, `week4-reports.spec.ts` 4, `week5-regression.spec.ts` 4, `week10-assignment-e2e.spec.ts` 3, `week10-rbac-matrix.spec.ts` 5 — đóng `GAP-07` và `GAP-08` ở PR #116).
+- **Playwright UI Smoke E2E (`e2e/ui-tests/`):** **5 files / 26 runtime tests** (`admin-users.spec.ts` 4, `ai-tutor.spec.ts` 2, `audit-logs.spec.ts` 5, `session.spec.ts` 2, `ui-ux-smoke.spec.ts` 13).
 - **Manual Functional UAT (`MT-001`–`MT-044`):** **44/44 PASS** (Tuần 9, xem [full-44-manual-test-results.md](./full-44-manual-test-results.md)).
-- **AI Tutor (RAG):** đã tích hợp đầy đủ Backend (7 API `/api/v1/ai/*`, 32 unit tests) và Frontend (2 UI E2E tests tại 1440px & 375px), đã verify PASS trên Staging với `GEMINI_API_KEY` thật (PR #100); giữ ngoài 44 ca UAT chức năng MVP đợt này (`N/A`).
-- **Content Bank (`backend/prisma/content-bank/`):** **12/20 khóa `READY_TEST`**, còn **8 thư mục skeleton Java/React** cần hoàn thiện nội dung và kiểm định.
-- **UAT chéo `/audit-logs` (29/12/2026):** Đức Huy đã hoàn tất kiểm thử chéo Route 20 `/audit-logs` (`UI-R20-01`–`UI-R20-04`: **4/4 PASS** trên Azure Staging kết hợp `audit-logs.spec.ts` 5/5 PASS; xem [WEEK9-CROSS-UAT-DUC-HUY.md](./WEEK9-CROSS-UAT-DUC-HUY.md)).
-- **Các hạng mục còn xử lý trước bàn giao:** đóng **5 lỗi UI mở** (`BUG-UI-03`, `06`, `07`, `08`, `10` theo dõi tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md)), verify lại `BUG-UI-02`/`BUG-UI-04`, hoàn thiện các khóa Content Bank còn lại và bổ sung API E2E cho ma trận RBAC 91 endpoints / reminder integration / production NFR khi có ngưỡng duyệt.
+- **Content Bank & AI Tutor RAG trên Azure Staging (`31/12/2026`):** Đã nạp hoàn chỉnh **20/20 khóa học thật** (`40` học phần, `64` bài học / `20` PDF `6.4 MB`, `28` đề Quiz / **`380` câu hỏi**, `13` lộ trình, `150` học viên / `4` phòng ban, `936` lượt thi, `363` điểm năng lực) cùng **AI Tutor RAG `43/43` bài (`674` đoạn)** trả lời có trích dẫn chuẩn, `0` lỗi console.
+- **UAT chéo & các lỗi UI (`31/12/2026`):** Đã hoàn tất UAT chéo `/audit-logs` (`4/4 PASS`), `UI-R04-01..04` (`4/4 PASS`), 6 mục Admin/Staff mới PR #101–#106 (`6/6 PASS`); toàn bộ lỗi UI mở (`BUG-UI-02, 03, 04, 06, 07, 08, 10`) và tối ưu P1 đã sửa xong trong code & deploy Staging (PR #117, #118, #121).
+- **Các hạng mục còn lại trước Code Freeze (`04/01/2027`):** Hoàn tất 3 mục thủ công cuối (`UI-R07-11`, `UI-R13-08`, `UI-R13-09`) và Cross-UAT đóng sạch `BUG-UI-02..10` + nhóm P1 trên Azure Staging tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md).
 
 # **7. Quy tắc chạy và báo cáo**
 

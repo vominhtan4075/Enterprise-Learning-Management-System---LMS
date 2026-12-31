@@ -2,7 +2,7 @@
 
 ## 1. Mục đích và quy ước
 
-Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 15 Use Case trong [Use Cases](./USE-CASES.md) (đồng bộ `develop` @ `0fade77`, ngày `28/12/2026`, sau PR #101–#106). Mỗi AC dùng dạng **Given / When / Then** và bám theo hành vi hiện có trong repository; các chính sách chưa thống nhất được ghi **Cần xác nhận** thay vì coi là tiêu chí đã phê duyệt.
+Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 15 Use Case trong [Use Cases](./USE-CASES.md) (đồng bộ `develop`, ngày `31/12/2026`, sau PR #101–#121). Mỗi AC dùng dạng **Given / When / Then** và bám theo hành vi hiện có trong repository; các chính sách chưa thống nhất được ghi **Cần xác nhận** thay vì coi là tiêu chí đã phê duyệt.
 
 - **Đang triển khai:** tiêu chí phản ánh hành vi backend/frontend hiện có.
 - **Cần xác nhận:** cần Product Owner/HR quyết định trước khi dùng làm tiêu chí nghiệm thu chính thức.
@@ -201,7 +201,7 @@ Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 15
 2. Với tiêu chí phụ thuộc môi trường (email, `STRICT_LESSON_ORDER`, Mock HRM), test case phải ghi rõ cấu hình và dữ liệu trước khi chạy.
 3. Kết quả kiểm thử phải lưu request/dữ liệu đầu vào, kết quả mong đợi, kết quả thực tế và bằng chứng; không suy luận pass chỉ từ việc giao diện hiển thị thành công.
 4. Các ngưỡng quiz, deadline và năng lực cần thống nhất theo [Business Rules Catalog](./BUSINESS-RULES-CATALOG.md).
-5. AC-UC10-06 và AC-UC10-07 đã được triển khai, nâng cấp sang bảng PostgreSQL `QuizSession` kèm `QuizSnapshot` tại PR #101 và kiểm chứng trong bộ kiểm thử tự động trên CI (`258/258` Jest unit tests / 17 suites gồm `22` ca Quiz trong `quiz.service.spec.ts`, `19/19` API E2E và `26` ca Playwright UI Smoke E2E sau PR #105).
+5. AC-UC10-06 và AC-UC10-07 đã được triển khai, nâng cấp sang bảng PostgreSQL `QuizSession` kèm `QuizSnapshot` tại PR #101 và kiểm chứng trong bộ kiểm thử tự động trên CI (`265/265` Jest unit tests / 17 suites gồm `22` ca Quiz trong `quiz.service.spec.ts`, `27/27` API E2E và `26` ca Playwright UI Smoke E2E).
 
 ## 4. Tài liệu liên quan
 

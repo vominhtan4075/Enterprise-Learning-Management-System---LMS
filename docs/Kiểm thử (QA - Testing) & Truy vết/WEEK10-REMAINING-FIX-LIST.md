@@ -1,8 +1,8 @@
 # Danh Sách Công Việc Cần Sửa & Hoàn Thiện Còn Lại — Tuần 10
 
 - **Ngày đối chiếu:** `31/12/2026`
-- **Cơ sở mã nguồn:** nhánh `develop` @ `4ea03b2` (sau PR #108, #113–#118, #120; PR #119 đang `OPEN`)
-- **Trạng thái CI/CD & kiểm chứng local (`31/12/2026`):** Chốt Hướng B — giữ nguyên mốc **380 câu hỏi** đã nạp sạch cùng AI Tutor RAG (`43/43` bài / `674` đoạn) trên Azure Staging (đóng PR #119); hoàn tất `FIX-02` → `FIX-10` trên local với Backend `oxlint` (`0` lỗi), `tsc` (`0` lỗi), **`265/265` Jest Unit Tests (`17/17` suites)**, `import-training-data.ts --check` (`380` câu hỏi, `0` lỗi), Frontend `eslint` (`0` lỗi), Frontend `tsc` (`0` lỗi) và E2E `tsc` (`0` lỗi). Còn `FIX-11..13` (UAT chéo trên Staging & Báo cáo Tuần 10).
+- **Cơ sở mã nguồn:** nhánh `develop` sau **PR #121** (CI PASS & **CD Azure Staging deploy thành công** run `52883308646`, `31/12/2026`; PR #119 đã đóng theo Hướng B)
+- **Trạng thái CI/CD (`31/12/2026`):** `FIX-02` → `FIX-10` đã **MERGED vào `develop` và live trên Azure Staging** (`https://novatech-lms.duckdns.org`); CI xanh toàn phần (`next build`, `oxlint`, `eslint`, **`265/265` Jest Unit Tests**, **`27` API E2E**, **`26` UI Smoke**); dữ liệu Staging giữ nguyên mốc **20 khóa thật / 380 câu hỏi + AI Tutor RAG `43/43` bài (`674` đoạn)**. Chỉ còn `FIX-11..13` (Cross-UAT trên Staging & Báo cáo Tuần 10).
 - **Mốc hoàn thành:** Trước **Code Freeze ngày `04/01/2027`** (chốt kiểm thử & báo cáo ngày `03/01/2027`).
 - **Tài liệu liên quan:**
   - [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md) — Bảng 122 mục kiểm thử UI/UX (`119/122` đã kiểm, còn 3 mục trống & các lỗi chờ đóng).
