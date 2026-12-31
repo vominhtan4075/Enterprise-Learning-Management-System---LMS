@@ -17,10 +17,10 @@
 | `FIX-01` | **P0** | Xử lý PR #119 (5 file Quiz React) & đồng bộ số lượng câu hỏi Content Bank | Thanh Trọng (SV03) | Đức Huy (review), Ngọc Trâm (đối soát) | **Closed (Chốt Hướng B — giữ mốc `380` câu đang chạy ổn định trên Staging, đóng PR #119 để tránh reset lại `674` đoạn AI RAG)** |
 | `FIX-02` | **P0** | Chốt `reset_seed_data` trên Staging, đồng bộ lộ trình mặc định HRM (`lp-frs-01`) & xác nhận nạp 20 khóa + AI RAG trên Azure Staging | Quang Hưng (SV02) | Minh Tân (SV05 — Ops/CD) | **Staging ĐÃ NẠP XONG mốc 380 câu (Tân xác nhận 31/12):** 20 khóa, 40 HP, 64 bài (20 PDF `6.4 MB`), 28 Quiz/380 câu, 13 lộ trình, 150 HV/4 phòng ban, 936 lượt thi, 363 điểm năng lực, AI RAG `43/43` bài (`674` đoạn), `0` lỗi console. Code `cd.yml` + fallback `lp-frs-01` đã sửa local. |
 | `FIX-03` | **P1** | `BUG-UI-08` — Sửa gốc `positionSummary` ở Backend (`/competency`) & gỡ workaround FE | Quang Hưng (SV02 — BE) | Thanh Trọng (FE), Ngọc Trâm (verify) | **Fixed in Code** (BE + Excel `MT-037` + 2 unit tests + gỡ workaround FE + mock UI Smoke; chờ verify Staging) |
-| `FIX-04` | **P1** | `BUG-UI-02` — Sửa dòng đếm phụ & `syncTargets` dùng `prunedSelectedCodes` (`/hrm` Tab 1) | Thanh Trọng (SV03) | Đức Huy (verify) | **Fixed in Code** (chờ verify Staging) |
+| `FIX-04` | **P1** | `BUG-UI-02` — Sửa dòng đếm phụ & `syncTargets` dùng `prunedSelectedCodes` (`/hrm` Tab 1) | Thanh Trọng (SV03) | Đức Huy (verify) | **Closed (`31/12` — Đức Huy verify PASS trên Azure Staging)** |
 | `FIX-05` | **P1** | `BUG-UI-07` & `BUG-UI-06` — Bổ sung đủ thanh sticky mobile `< 1024px` & `scroll-mt-28` (`/quizzes/[id]`) | Thanh Trọng (SV03) | Ngọc Trâm (verify) | **Fixed in Code** (đủ timer, số câu đã làm, lưới câu hỏi, nút Nộp bài + `scroll-mt-28`; chờ verify Staging) |
 | `FIX-06` | **P1** | `BUG-UI-10` — Đổi ô nhập phương án trả lời sang `Textarea` nhiều dòng (`QuizManagerPanel`) | Thanh Trọng (SV03) | Ngọc Trâm (verify) | **Fixed in Code** (chờ verify Staging) |
-| `FIX-07` | **P1** | `BUG-UI-03` & `UI-RISK-07` — Debounce 250ms, bỏ lọc cục bộ thừa & sửa placeholder (`/hrm` Tab 3, `/enrollments`) | Thanh Trọng (SV03) | Đức Huy (`/hrm`), Minh Tân (`/enrollments`) | **Fixed in Code** (+ đồng bộ mock `/enrollments` UI Smoke; chờ verify Staging) |
+| `FIX-07` | **P1** | `BUG-UI-03` & `UI-RISK-07` — Debounce 250ms, bỏ lọc cục bộ thừa & sửa placeholder (`/hrm` Tab 3, `/enrollments`) | Thanh Trọng (SV03) | Đức Huy (`/hrm`), Minh Tân (`/enrollments`) | **Partial Verified (`31/12` — Đức Huy verify PASS `BUG-UI-03` `/hrm` Tab 3 trên Staging; chờ Minh Tân verify `/enrollments`)** |
 | `FIX-08` | **P1** | `UI-R09-04` — Bổ sung tiêu đề `<h1>` trên `/progress` | Thanh Trọng (SV03) | Minh Tân (verify) | **Fixed in Code** (chờ verify Staging) |
 | `FIX-09` | **P1** | `UI-R12-04` & `UI-R13-04` — Khóa nút chống bấm lặp (Xuất bản/Ẩn nháp ở `/courses`, xóa học phần/bài giảng ở Builder) | Thanh Trọng (SV03) | Minh Tân (verify) | **Fixed in Code** (chờ verify Staging) |
 | `FIX-10` | **P1** | `UI-RISK-05` — Bọc `overflow-x-auto` cho bảng lịch sử thi ở `/courses/[id]` | Thanh Trọng (SV03) | Minh Tân (verify) | **Fixed in Code** (chờ verify Staging) |
@@ -100,10 +100,11 @@
 
 ### SV01 — Đức Huy (BA / Lead)
 
-- [ ] **`FIX-01` (P0) — Review & chốt hợp nhất PR #119** sau khi Trọng đồng bộ `LMS_Content_Master.xlsx` và chạy `--check` xanh.
-- [ ] **Review PR cho `FIX-02` đến `FIX-10`** (đặc biệt kiểm tra hợp đồng API `BUG-UI-08` giữa Hưng và Trọng trước khi gộp).
-- [ ] **`FIX-12` (P1) — Kiểm thử chéo trên Azure Staging đóng `BUG-UI-02`, `BUG-UI-03`, `BUG-UI-04`.**
-- [ ] **`FIX-13` (P1) — Cập nhật `UI-UX-TEST-PLAN.md` (`122/122 PASS`, `0` bug mở) và hoàn thiện `docs/Tiến độ tuần/Báo cáo tuần 10.md`** trước mốc Code Freeze `04/01/2027`.
+- [x] **`FIX-01` (P0) — Chốt phương án xử lý PR #119:** Đã chốt Hướng B ngày `31/12/2026` (giữ mốc `380` câu + AI RAG trên Staging, đóng PR #119).
+- [x] **Review & gộp PR cho `FIX-02` đến `FIX-10`:** Đã gộp PR #121 (`e501018`) lên `develop` và dọn sạch 48 tệp trùng lặp cục bộ trên máy Mac (xác minh `oxlint` 0 lỗi, `tsc` 0 lỗi, `265/265` Jest tests PASS).
+- [x] **Soạn bộ 4 ADR kiến trúc tại `docs/adr/`** (`001`..`004` + `README.md`) và **đồng bộ `PROJECT-GAPS.md`** (đóng `GAP-07`, `GAP-08`, cập nhật mốc `380` câu & `265` unit tests).
+- [x] **`FIX-12` (phần Đức Huy) — Kiểm thử chéo trên Azure Staging (`31/12`):** Đã verify **PASS** và đóng `BUG-UI-02` (`/hrm` Tab 1) và `BUG-UI-03` (`/hrm` Tab 3); `BUG-UI-04` (`/notifications` Employee) đã xác minh có thanh phân trang trong code (`notifications/page.tsx:318-341`), đang chờ tài khoản Employee trên Staging có >15 thông báo để verify chuyển trang thực tế.
+- [ ] **`FIX-13` (P1) — Tổng hợp kết quả `FIX-11`/`FIX-12` từ Trâm & Tân để chốt `UI-UX-TEST-PLAN.md` (`122/122 PASS`, `0` bug mở) và hoàn thiện `docs/Tiến độ tuần/Báo cáo tuần 10.md`** trước mốc Code Freeze `04/01/2027`.
 
 ---
 
