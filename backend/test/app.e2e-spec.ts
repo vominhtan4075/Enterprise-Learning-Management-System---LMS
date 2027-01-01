@@ -56,8 +56,11 @@ describe('App Security & Global Guards (e2e)', () => {
         $queryRaw: async () => [{ '?column?': 1 }],
         user: {
           count: async () => 1,
-          findUnique: async ({ where }: { where: { id?: string } }) =>
-            where?.id ? (mockUsersById[where.id] ?? null) : null,
+          findFirst: async ({ where }: {
+            where: { id: string; authSessions: { some: { id: string } } };
+          }) => where.authSessions.some.id === `session-${where.id}`
+            ? (mockUsersById[where.id] ?? null)
+            : null,
         },
       })
       .overrideProvider(RedisService)
@@ -128,6 +131,7 @@ describe('App Security & Global Guards (e2e)', () => {
       position: PositionLevel.FRESHER,
       tokenVersion: 0,
       jti: 'e2e-emp-1',
+      sid: 'session-u-emp-active',
     });
 
     const syncLogsRes = await request(app.getHttpServer())
@@ -151,6 +155,7 @@ describe('App Security & Global Guards (e2e)', () => {
       position: PositionLevel.FRESHER,
       tokenVersion: 0,
       jti: 'e2e-emp-2',
+      sid: 'session-u-emp-must-change',
     });
 
     const res = await request(app.getHttpServer())
