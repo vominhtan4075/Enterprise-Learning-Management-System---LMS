@@ -3,7 +3,7 @@
 > **Người thực hiện:** Đức Huy (SV01 — BA Lead) · **Phạm vi:** Kiểm thử chéo phần của Minh Tân (SV05)  
 > **Môi trường:** Azure Staging (`https://novatech-lms.duckdns.org`) · **Thời gian:** 22/12/2026  
 > **Quy ước dữ liệu test:** Mọi dữ liệu tạo thử đều gắn tiền tố `[W9]` và đã dọn sạch (xóa mềm) sau khi hoàn tất.  
-> **Lưu ý lịch sử (`01/01/2027`):** Đây là biên bản Cross-UAT lịch sử Tuần 9 (`22–29/12/2026`). Trạng thái đóng lỗi hiện hành sau PR #117–#124 (gồm việc đã đóng `BUG-UI-02` & `BUG-UI-03` ngày `31/12/2026`) xem tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md) và [WEEK10-REMAINING-FIX-LIST.md](./WEEK10-REMAINING-FIX-LIST.md).
+> **Lưu ý lịch sử (`01/01/2027`):** Đây là biên bản Cross-UAT lịch sử Tuần 9 (`22–29/12/2026`). Trạng thái đóng lỗi hiện hành sau PR #117–#124 (gồm việc đã đóng `BUG-UI-02` & `BUG-UI-03` ngày `31/12/2026`) xem tại [UI-UX-TEST-PLAN.md](../Ki%E1%BB%83m%20th%E1%BB%AD%20%28QA%20-%20Testing%29%20&%20Truy%20v%E1%BA%BFt/UI-UX-TEST-PLAN.md) và [QA-SUMMARY-REPORT.md](../Ki%E1%BB%83m%20th%E1%BB%AD%20%28QA%20-%20Testing%29%20&%20Truy%20v%E1%BA%BFt/QA-SUMMARY-REPORT.md).
 
 ---
 
@@ -57,4 +57,4 @@ Kiểm thử chéo trực tiếp phần triển khai của Minh Tân (PR #87 và
   - Đức Huy đã hoàn tất UAT chéo Route 20 `/audit-logs` (`UI-R20-01..04`: **4/4 PASS**, 29/12/2026).
 - **Việc còn lại cần theo dõi & chốt:**
   - Verify lại trên Staging cho `BUG-UI-02`, `BUG-UI-04`.
-  - Theo dõi đóng nốt **5 lỗi UI còn mở trong code** (`BUG-UI-03`, `06`, `07`, `08`, `10`) tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md).
+  - Theo dõi đóng nốt **5 lỗi UI còn mở trong code** (`BUG-UI-03`, `06`, `07`, `08`, `10`) tại [UI-UX-TEST-PLAN.md](../Ki%E1%BB%83m%20th%E1%BB%AD%20%28QA%20-%20Testing%29%20&%20Truy%20v%E1%BA%BFt/UI-UX-TEST-PLAN.md).

@@ -7,7 +7,7 @@
 - **Môi trường kiểm thử:** Azure Staging Japan East (`https://novatech-lms.duckdns.org`, `docker-compose.staging.yml`, `5/5` container `healthy`, `GET /api/v1/health` `200` `database=connected, redis=connected`)
 - **Ngày cập nhật chốt Tuần 9:** 26/12/2026 *(UAT chéo Tuần 9: Đức Huy kiểm chéo `MT-033`, `MT-038`–`MT-042` **6/6 PASS** ngày 22/12; Ngọc Trâm hoàn tất bước chờ hết giờ `00:00` tự nộp ở `MT-031` ngày 22/12; Minh Tân xác minh độc lập đóng **8/8** lỗi cũ PR #68 & PR #71 và chạy chốt kiểm thử tự động ngày 26/12)*
 
-> **Lưu ý lịch sử (`01/01/2027`):** Tài liệu này lưu giữ biên bản chốt 44/44 kịch bản chức năng Tuần 9 (`26–28/12/2026`). Số liệu kiểm thử tự động hiện hành trên nhánh `develop` sau PR #124 (`269/269` Jest unit tests, `27` API E2E, `26` UI Smoke E2E) được duy trì tại [TEST-CASE-CATALOG.md](./TEST-CASE-CATALOG.md) và [TRACEABILITY-MATRIX.md](./TRACEABILITY-MATRIX.md).
+> **Lưu ý lịch sử (`01/01/2027`):** Tài liệu này lưu giữ biên bản chốt 44/44 kịch bản chức năng Tuần 9 (`26–28/12/2026`). Số liệu kiểm thử tự động hiện hành trên nhánh `develop` sau PR #124 (`269/269` Jest unit tests, `27` API E2E, `26` UI Smoke E2E) được duy trì tại [TEST-CASE-CATALOG.md](../Ki%E1%BB%83m%20th%E1%BB%AD%20%28QA%20-%20Testing%29%20&%20Truy%20v%E1%BA%BFt/TEST-CASE-CATALOG.md) và [TRACEABILITY-MATRIX.md](../Ki%E1%BB%83m%20th%E1%BB%AD%20%28QA%20-%20Testing%29%20&%20Truy%20v%E1%BA%BFt/TRACEABILITY-MATRIX.md).
 
 ---
 
@@ -103,7 +103,7 @@
 | **AI Tutor RAG (PR #82)** | Azure Staging (`GEMINI_API_KEY` thật) | **PASS** (`gemini-embedding-001` + `gemini-3.5-flash-lite` + trích dẫn nguồn bài học & phạm vi khóa học) |
 | **Content Bank (`backend/prisma/content-bank/`, PR #96, #98, #99)** | Backend `exceljs@4` + `unpdf@3` (`develop` @ `eeff5bd`) | **PASS (`0` lỗi)** — `12/20` khóa `READY_TEST` (`5/5` Onboarding + `5/5` Cloud + `JAV-L1-01` + `REA-L1-01`), `13/13` Video khớp URL Master, `14/14` MD sạch, `12/12` PDF không lỗi font `< 2 MB`, `17/17` file Quiz đủ `230/230` câu |
 
-> **Lưu ý tách bạch phạm vi:** Các lỗi giao diện UI/UX phát sinh trong đợt rà soát 113 mục Tuần 9 (`BUG-UI-02/03/04/06/07/08/09/10`; đã đóng `BUG-UI-01`, `BUG-UI-05`, `UI-RISK-03`, `UI-RISK-06`) được theo dõi và nghiệm thu độc lập trong [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md) để giữ bảng 44 kịch bản chức năng này minh bạch theo đúng chuẩn UAT.
+> **Lưu ý tách bạch phạm vi:** Các lỗi giao diện UI/UX phát sinh trong đợt rà soát 113 mục Tuần 9 (`BUG-UI-02/03/04/06/07/08/09/10`; đã đóng `BUG-UI-01`, `BUG-UI-05`, `UI-RISK-03`, `UI-RISK-06`) được theo dõi và nghiệm thu độc lập trong [UI-UX-TEST-PLAN.md](../Ki%E1%BB%83m%20th%E1%BB%AD%20%28QA%20-%20Testing%29%20&%20Truy%20v%E1%BA%BFt/UI-UX-TEST-PLAN.md) để giữ bảng 44 kịch bản chức năng này minh bạch theo đúng chuẩn UAT.
 
 ### 4.1 Cập nhật tự động hóa sau PR #101–#106 (28/12/2026 @ `0fade77`)
 

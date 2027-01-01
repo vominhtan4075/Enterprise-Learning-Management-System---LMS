@@ -2,8 +2,8 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.2 — đồng bộ hiện trạng repository (24 bảng, 91 REST endpoints, 20 trang App Router) |
-| Ngày cập nhật | 01/01/2027 (`develop` sau PR #101–#124) |
+| Phiên bản | 1.3 — đồng bộ hiện trạng repository (24 bảng, 91 REST endpoints, 20 trang App Router) |
+| Ngày cập nhật | 02/01/2027 (nhánh `develop` sau PR #101–#131, commit `9489640`) |
 | Mã dự án | DT02 — Corporate LMS (NovaTech Solutions) |
 
 ## 1. Mục đích và quy ước
@@ -409,7 +409,7 @@ Không suy ra target số từ dữ liệu seed/demo; HR và Sponsor cần thố
 ## 9. Giả định và câu hỏi cần xác nhận
 
 1. Xác nhận từng bước AS-IS với HR: bảng tính đang dùng, người phê duyệt và kênh trao đổi hiện hữu. *(Cần xác nhận / TBC)*
-2. Chốt cấu trúc lộ trình linh hoạt hay số bước cố định cho vận hành chính thức. *(Cần xác nhận / TBC)*
+2. Baseline MVP v1.0 đã chốt cấu trúc lộ trình linh hoạt có Quiz ở học phần cuối (`TBC-03`); chỉ cần rà soát lại nếu vận hành Production yêu cầu số bước cố định. *(Cần xác nhận trước Production)*
 3. Chốt phạm vi và mặc định của `STRICT_LESSON_ORDER`. *(Cần xác nhận / TBC)*
 4. Chốt quy trình xử lý ngoại lệ khi học viên hết toàn bộ lượt thi quiz (giao lại khóa, mở thêm lượt hay HR phê duyệt). *(Cần xác nhận / TBC)*
 5. Chốt kênh nhắc hạn (trong ứng dụng/email), lịch ngày nghỉ lễ và SLA xử lý quá hạn. *(Cần xác nhận / TBC)*

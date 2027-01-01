@@ -2,8 +2,8 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.3 — đồng bộ 100% theo `backend/prisma/schema.prisma` |
-| Ngày cập nhật | 01/01/2027 (`develop` sau PR #101–#124) |
+| Phiên bản | 1.4 — đồng bộ 100% theo `backend/prisma/schema.prisma` |
+| Ngày cập nhật | 02/01/2027 (nhánh `develop` sau PR #101–#131, commit `9489640`) |
 | Mã dự án | DT02 — Corporate LMS (NovaTech Solutions) |
 | Hệ quản trị CSDL | PostgreSQL + extension `pgvector` (`vector(768)`) |
 | Quy mô lược đồ | **24 bảng** (14 bảng lõi `[W2]` + 3 bảng mở rộng `[EXT-09..11]` + 3 bảng AI Tutor RAG `[EXT-17..18]` + 2 bảng Phiên đăng nhập & Nhật ký quản trị `auth_sessions`, `user_audit_logs` + 2 bảng mới `departments`, `quiz_sessions`), **10 Enum** và **11 migrations** trong `backend/prisma/migrations/` |
@@ -449,6 +449,37 @@ erDiagram
 - **Lưu trữ (`archived_at`):** `learning_paths`.
 - **Delete Cascade:** `auth_sessions` (theo `users`), `quiz_sessions` (theo `users`), `notifications` (theo `users`), `document_chunks` (theo `lessons`), `ai_chat_sessions` (theo `users`), `ai_chat_messages` (theo `ai_chat_sessions`).
 - **Delete Restrict / Update Cascade:** `users.department` → `departments.name` (`ON UPDATE CASCADE`, `ON DELETE RESTRICT` cấm xóa phòng ban khi còn nhân sự trực thuộc); `quiz_sessions.quiz_id` → `quizzes.id` (`ON DELETE RESTRICT` cấm xóa quiz khi còn phiên thi hoạt động; tầng nghiệp vụ cũng chặn `422` cho cả `ADMIN` và `TRAINER` nếu đã có lượt thi hoặc phiên thi).
+
+### 4.4 Từ điển dữ liệu tổng hợp (Data Dictionary — 24 bảng)
+
+Bảng dưới đây đối chiếu trực tiếp từ `backend/prisma/schema.prisma` để dùng cho Chương Thiết kế Cơ sở dữ liệu trong báo cáo:
+
+| # | Tên bảng (PostgreSQL) | Model Prisma | Khóa chính / Duy nhất | Khóa ngoại (FK) & Quy tắc xóa | Vai trò nghiệp vụ chính |
+| :-: | :--- | :--- | :--- | :--- | :--- |
+| 1 | `roles` | `Role` | PK `id` (Int), UK `code` (`RoleCode`) | Không | Danh mục 4 vai trò hệ thống (`EMPLOYEE`, `TRAINER`, `HR`, `ADMIN`). |
+| 2 | `departments` | `Department` | PK `id` (UUID), UK `name`, UK `lower(name)` | Không | Danh mục phòng ban chuẩn hóa (`CHECK btrim(name) <> ''`). |
+| 3 | `users` | `User` | PK `id` (UUID), UK `email`, UK `employee_code` | `role_id → roles.id`; `department → departments.name` (`ON UPDATE CASCADE`, `ON DELETE RESTRICT`) | Tài khoản, hồ sơ, cấp bậc (`PositionLevel`), trạng thái khóa, `token_version` và xóa mềm (`deleted_at`). |
+| 4 | `auth_sessions` | `AuthSession` | PK `id` (String `sid`), UK `refresh_hash` | `user_id → users.id` (`ON DELETE CASCADE`) | Phiên đăng nhập hạn cố định 8 giờ, lưu SHA-256 refresh token phục vụ xoay vòng và cô lập từng trình duyệt. |
+| 5 | `user_audit_logs` | `UserAuditLog` | PK `id` (UUID) | Không dùng FK cứng (lưu snapshot) | Nhật ký quản trị bất biến cho 35 hành động `UserAuditAction` thuộc 6 nhóm, gồm `enrollment` JSONB. |
+| 6 | `courses` | `Course` | PK `id` (UUID), UK `code` | `created_by → users.id` | Khóa học gắn 1 trong 4 nhóm kỹ năng `COURSE_SKILLS`, trạng thái xuất bản và xóa mềm. |
+| 7 | `modules` | `Module` | PK `id` (UUID) | `course_id → courses.id` | Học phần sắp theo `module_order`, hỗ trợ mốc `day_start`/`day_end` và xóa mềm. |
+| 8 | `lessons` | `Lesson` | PK `id` (UUID) | `module_id → modules.id`; `file_id → files.id` | Bài giảng `VIDEO`, `PDF` hoặc `MARKDOWN`, gắn cờ `is_required`, thời lượng và xóa mềm. |
+| 9 | `files` | `File` | PK `id` (UUID), UK `storage_key` | `uploaded_by → users.id` | Metadata tệp PDF tải lên (`size_bytes <= 20 MB`, `checksum` SHA-256); tệp nhị phân lưu ngoài DB. |
+| 10 | `learning_paths` | `LearningPath` | PK `id` (UUID), UK `code` | Không | Lộ trình đào tạo theo `target_position`, hỗ trợ `is_mandatory`, `estimated_days` và lưu trữ (`archived_at`). |
+| 11 | `path_courses` | `PathCourse` | PK `id` (UUID), UK `(path_id, course_id)` | `path_id → learning_paths.id`; `course_id → courses.id` | Bảng trung gian gắn khóa học vào lộ trình theo thứ tự `step_order`. |
+| 12 | `course_enrollments` | `CourseEnrollment` | PK `id` (UUID), UK `(user_id, course_id)` | `user_id → users.id`; `course_id → courses.id`; `assigned_by → users.id` | Ghi danh khóa học lẻ kèm hạn chót, tiến độ (`0–100`), trạng thái và nguồn giao (`MANUAL`/`HRM`/`AUTO_ONBOARDING`). |
+| 13 | `path_enrollments` | `PathEnrollment` | PK `id` (UUID), UK `(user_id, path_id)` | `user_id → users.id`; `path_id → learning_paths.id`; `assigned_by → users.id` | Ghi danh lộ trình học tập kèm hạn chót, tiến độ và nguồn giao. |
+| 14 | `user_progresses` | `UserProgress` | PK `id` (UUID), UK `(user_id, lesson_id)` | `user_id → users.id`; `lesson_id → lessons.id` | Trạng thái hoàn thành từng bài học của học viên (`is_completed`, `completed_at`). |
+| 15 | `quizzes` | `Quiz` | PK `id` (UUID), UK `module_id` (1–1) | `module_id → modules.id` | Cấu hình đề kiểm tra (`passing_score`, `time_limit_min`, `max_attempts`, `shuffle_questions`, `is_published`). |
+| 16 | `questions` | `Question` | PK `id` (UUID v7) | `quiz_id → quizzes.id`; `related_lesson_id → lessons.id` | Câu hỏi trắc nghiệm MCQ (`2–6` phương án JSON, `correct_answer`, `explanation`, xóa mềm `deleted_at`). |
+| 17 | `quiz_sessions` | `QuizSession` | PK `id` (UUID), UK `(quiz_id, user_id)` | `quiz_id → quizzes.id` (`ON DELETE RESTRICT`); `user_id → users.id` (`ON DELETE CASCADE`) | Phiên làm bài đang mở trên PostgreSQL lưu `started_at`, `expires_at` và `snapshot` JSONB đóng băng thứ tự câu hỏi. |
+| 18 | `quiz_attempts` | `QuizAttempt` | PK `id` (UUID), UK `idempotency_key` | `quiz_id → quizzes.id` (`user_id` là liên kết logic) | Lịch sử từng lượt nộp bài (`score`, `is_passed`, `status`, `answers`, `quiz_snapshot`, `version_id` SHA-256). |
+| 19 | `competency_matrices` | `CompetencyMatrix` | PK `id` (UUID), UK `(user_id, skill_name)` | `user_id → users.id` | Điểm năng lực (`0–100`) theo 4 nhóm kỹ năng chuẩn của từng học viên. |
+| 20 | `notifications` | `Notification` | PK `id` (UUID), UK `dedupe_key` | `user_id → users.id` (`ON DELETE CASCADE`) | Thông báo trong ứng dụng kèm khóa chống gửi trùng và tham chiếu đa hình `ref_type`/`ref_id`. |
+| 21 | `hrm_sync_logs` | `HrmSyncLog` | PK `id` (UUID) | Không dùng FK cứng (`user_id`, `assigned_path_id` logic) | Nhật ký đối soát đồng bộ HRM (`payload` JSON gốc, `status`, `message`). |
+| 22 | `document_chunks` | `DocumentChunk` | PK `id` (UUID), UK `(lesson_id, chunk_index)` | `lesson_id → lessons.id` (`ON DELETE CASCADE`) | Đoạn văn bản tách từ bài học/PDF kèm vector `pgvector(768)` phục vụ tìm kiếm ngữ nghĩa RAG. |
+| 23 | `ai_chat_sessions` | `AiChatSession` | PK `id` (UUID) | `user_id → users.id` (`ON DELETE CASCADE`) | Phiên hội thoại AI Tutor của học viên (lưu phạm vi `course_id`/`lesson_id` và xóa mềm). |
+| 24 | `ai_chat_messages` | `AiChatMessage` | PK `id` (UUID) | `session_id → ai_chat_sessions.id` (`ON DELETE CASCADE`) | Tin nhắn hỏi đáp AI Tutor kèm `citations` JSON và `latency_ms`. |
 
 ---
 

@@ -1,6 +1,6 @@
 # Tài Liệu API Backend – Corporate LMS NovaTech (DT02)
 
-> **Tài liệu chuẩn hóa tích hợp Frontend & Kiểm thử QA/BA.** Khớp 100% với mã nguồn Backend hiện hành (**16 Controllers / 91 REST Endpoints**, cập nhật `01/01/2027` @ `5ac7018`, sau PR #124) và Swagger OpenAPI (`/api/docs`).
+> **Tài liệu tra cứu nhanh cho lập trình viên Backend/Frontend.** Khớp mã nguồn Backend hiện hành (**16 Controllers / 91 REST Endpoints**, cập nhật `02/01/2027` @ `9489640`, sau PR #101–#131) và Swagger OpenAPI (`/api/docs`, điều khiển qua `ENABLE_SWAGGER`). Bản đặc tả chuẩn phục vụ báo cáo và ví dụ JSON chi tiết nằm tại [`docs/Kỹ thuật, Kiến trúc & Hiện trạng/API-REFERENCE.md`](../docs/K%E1%BB%B9%20thu%E1%BA%ADt%2C%20Ki%E1%BA%BFn%20tr%C3%BAc%20&%20Hi%E1%BB%87n%20tr%E1%BA%A1ng/API-REFERENCE.md) và [`API-CONTRACT-EXAMPLES.md`](../docs/K%E1%BB%B9%20thu%E1%BA%ADt%2C%20Ki%E1%BA%BFn%20tr%C3%BAc%20&%20Hi%E1%BB%87n%20tr%E1%BA%A1ng/API-CONTRACT-EXAMPLES.md).
 
 ---
 
@@ -9,7 +9,7 @@
 | Mục | Giá trị mặc định | Ghi chú tích hợp Frontend |
 | :--- | :--- | :--- |
 | **Base URL (Local / Docker / CI)** | `http://localhost:3000/api/v1` | Đồng bộ `PORT=3000` trên cả `backend/.env` và `docker-compose.yml` |
-| **Swagger UI** | `http://localhost:3000/api/docs` | Hỗ trợ test trực tiếp cả `Bearer JWT`, `x-api-key` (HRM) và upload file PDF |
+| **Swagger UI** | `http://localhost:3000/api/docs` | Điều khiển qua `ENABLE_SWAGGER` (mặc định tắt ở `production`, bật ở dev/test/staging); cấu hình proxy qua `TRUST_PROXY_HOPS` và giới hạn tốc độ qua `THROTTLE_GLOBAL_LIMIT` (PR #129) |
 | **Xác thực & Phiên** | `Authorization: Bearer <accessToken>` | Access Token **`45m`** (`sessionStorage`) + Phiên cố định **8 giờ** (`auth_sessions`) với HttpOnly cookie `lms_refresh` tự xoay vòng qua `POST /auth/refresh` |
 | **Upload & Giới hạn** | JSON `<= 1 MB`, Markdown `.md` `<= 1 MB`, PDF `<= 20 MB`, Excel `<= 5 MB` | Upload dùng `multipart/form-data` với field tên `file` |
 
@@ -38,17 +38,9 @@
 
 ### 1.3. Chuẩn Phân Trang & Lỗi
 - **Phân trang chuẩn:** `{ data: T[], total: number, page: number, limit: number, totalPages: number }`.
-  *(Ngoại lệ: `GET /learning-paths` trả mảng `[]`; `GET /hrm/employees` trả `{ mockEmployees, data: { total, mockEmployees } }`; `GET /users` không truyền query trả mảng `[]`, truyền query trả chuẩn phân trang).*
+  *(Ngoại lệ: `GET /learning-paths` trả mảng `[]`; `GET /hrm/employees` trả `{ mockEmployees, data: { total, mockEmployees } }`; `GET /users` trả mảng `[]` cho `ADMIN`/`HR` khi không truyền query, còn `TRAINER` luôn nhận cấu trúc phân trang chuẩn).*
 - **JSON Lỗi chuẩn:** `{ statusCode, message, errorCode, timestamp, path, method, requestId, details? }`.
-- **`errorCode` chính:**
-  - `AUTH_UNAUTHORIZED` (`401`): Chưa đăng nhập / token hết hạn sau 45 phút / bị thu hồi → về `/login`.
-  - `AUTH_MUST_CHANGE_PASSWORD` (`403`): Chưa đổi mật khẩu lần đầu → chuyển sang `/change-password`.
-  - `AUTH_FORBIDDEN` (`403`) / `NOT_ENROLLED` (`403`): Không đủ quyền hoặc chưa được giao khóa học.
-  - `BR02_LOCK_CONSTRAINT` (`422`): Bài học hoặc bài Quiz đang bị khóa tuần tự.
-  - `QUIZ_MAX_ATTEMPTS_REACHED` (`422`): Đã dùng hết số lượt làm Quiz tối đa.
-  - `PATH_IN_USE` (`422`) / `PATH_STRUCTURE_INVALID` (`422`): Lộ trình đang có học viên `IN_PROGRESS` hoặc chưa có bài Quiz đã xuất bản ở cuối lộ trình.
-  - `AI_RATE_LIMIT_EXCEEDED` (`429`) / `AI_SERVICE_UNAVAILABLE` (`503`): Vượt giới hạn câu hỏi AI Tutor/phút hoặc dịch vụ Gemini chưa cấu hình.
-  - `CONFLICT` (`409`) / `UNPROCESSABLE_ENTITY` (`422`): Trùng dữ liệu hoặc vi phạm ràng buộc xóa/xuất bản.
+- **Đủ 16 mã `errorCode` (`error-codes.ts`):** `BAD_REQUEST` (`400`), `AUTH_UNAUTHORIZED` (`401`), `AUTH_FORBIDDEN` (`403`), `AUTH_MUST_CHANGE_PASSWORD` (`403`), `NOT_ENROLLED` (`403`), `NOT_FOUND` (`404`), `CONFLICT` (`409`), `BR02_LOCK_CONSTRAINT` (`422`), `PATH_IN_USE` (`422`), `PATH_STRUCTURE_INVALID` (`422`), `QUIZ_MAX_ATTEMPTS_REACHED` (`422`), `UNPROCESSABLE_ENTITY` (`422`), `TOO_MANY_REQUESTS` (`429`), `AI_RATE_LIMIT_EXCEEDED` (`429`), `AI_SERVICE_UNAVAILABLE` (`503`), `INTERNAL_SERVER_ERROR` (`500`).
 
 ---
 
@@ -137,7 +129,7 @@
 - **`GET /users/audit-logs`** (`ADMIN`, `Cache-Control: private, no-store`):
   - Query: `page=1, limit=25 (tối đa 100), search?, action?: UserAuditAction, from?, to? (YYYY-MM-DD giờ Việt Nam)`.
   - Trả nhật ký quản trị bất biến trên 35 hành động thuộc 6 nhóm (`actor`, `target` với `targetEmail` có thể `null` cho tài nguyên quản trị, `action`, `previousValue`, `newValue`, `changedFields`, `enrollment` JSONB; không lưu mật khẩu/mã băm).
-- **`PUT /users/:id`** (`ADMIN`): `{ fullName?, position?, jobTitle?, department?, employeeCode?, password? }`.
+- **`PUT /users/:id`** (`ADMIN`): `{ email?, fullName?, position?, jobTitle?, department?, password? }` *(không nhận `employeeCode`, `role`, `roleId` — truyền vào bị `ValidationPipe` từ chối `400`)*.
 - **`DELETE /users/:id`** (`ADMIN`): Xóa mềm & vô hiệu hóa phiên đăng nhập.
 - **`PATCH /users/:id/role`** (`ADMIN`): Body `{ "role": "TRAINER" }` *(chặn tự đổi quyền mình / hạ Admin cuối cùng)*.
 - **`PATCH /users/:id/status`** (`ADMIN`): Body `{ "isActive": false }` *(chặn tự khóa / khóa Admin cuối cùng)*.
@@ -184,7 +176,7 @@
 - **`POST /assignments/path`** (`HR, ADMIN` — **Giao lộ trình**, kiểm tra `PathStructureValidator` với `HR`, `ADMIN` hỗ trợ `allowIncomplete`):
   - Body: `{ pathId, deadline, userId? | userIds? | department? | targetPosition?, allowIncomplete? }`.
   - **Response `201` chung của 2 API giao bài:** `{ createdCount, skippedCount, matched, enrollmentIds[], skipped: [{ userId, reason }], enrollmentId?, assignedAt?, deadline?, status? }`. *(Giao đơn lẻ bị trùng trả `409 CONFLICT`)*.
-- **`GET /enrollments`**: Query `page, limit, type: 'COURSE'|'PATH', userId, courseId, pathId, department, status, overdue`. `HR/ADMIN` xem toàn bộ, `TRAINER` xem bài mình giao hoặc thuộc khóa mình tạo, `EMPLOYEE` xem bài của chính mình.
+- **`GET /enrollments`**: Query `page, limit, search, type: 'COURSE'|'PATH', userId, courseId, pathId, department, status, overdue`. `HR/ADMIN` xem toàn bộ, `TRAINER` xem bài mình giao hoặc thuộc khóa mình tạo, `EMPLOYEE` xem bài của chính mình.
   - `from` và `to` lọc theo ngày giao, bao gồm cả hai ngày theo giờ Việt Nam (`YYYY-MM-DD`).
 - **`PUT /enrollments/:id`** nhận `{ deadline, previousDeadline? }` cho một ghi danh. Chỉ chấp nhận hạn mới trong tương lai, sau hạn hiện tại và chưa hoàn thành.
 - **`POST /enrollments/extend`** nhận `{ type, targetId, changes: [{ id, previousDeadline, deadline }] }`. Mỗi `id` là mã ghi danh trực tiếp của khóa (`COURSE`) hoặc lộ trình (`PATH`). Gửi nguyên mốc `previousDeadline` từ danh sách. HR và Admin có thể gia hạn cả hai loại. Trainer chỉ được gia hạn khóa mình giao hoặc quản lý.
@@ -248,7 +240,7 @@
 - **`GET /reports/competency-matrix/export`** (`HR, ADMIN, TRAINER` — query `department?, position?, learningPathId?, status?: 'PASSED'|'GAP'|'NOT_ASSESSED', search?`): Tải tệp `.xlsx` khớp đủ 5 bộ lọc cùng sheet `Position Summary` đồng bộ; ô chưa thi hiển thị `"Chưa đánh giá"`.
 - **`GET /reports/course-options`** (`HR, ADMIN, TRAINER`): Danh sách khóa học dùng tra cứu báo cáo, bao gồm cả khóa đã xóa mềm nhưng còn lịch sử ghi danh hoặc lượt thi.
 - **`GET /reports/completion`** (`HR, ADMIN, TRAINER` — query `department?, position?, learningPathId?, courseId?, year?, quarter?`): Hỗ trợ lọc theo năm/quý giờ Việt Nam (`quarter` bắt buộc kèm `year`, thiếu `year` trả `400`); bảo toàn lịch sử các ghi danh `COMPLETED` của khóa đã xóa mềm.
-- **`GET /reports/quiz-scores`** (`HR, ADMIN, TRAINER` — query `department?, position?, courseId?, learningPathId?, year?, quarter?`):
+- **`GET /reports/quiz-scores`** (`HR, ADMIN, TRAINER` — query hiệu lực `courseId?, learningPathId?, year?, quarter?`; *lưu ý `department`/`position` hiện chưa được áp dụng lọc trong `reports.service.ts`*):
   - Đo hiệu suất theo toàn bộ lượt thi (`Attempt-based`); `overallAvgScore` chỉ tính trung bình trên các đề đã có ít nhất 1 lượt làm bài (`totalAttempts > 0`).
 - **`POST /competency/recalculate`** (`ADMIN, HR`): `{ processedUsers, updatedRecords }`.
 
@@ -263,7 +255,7 @@
 
 ### MODULE 14: AI TUTOR – RAG (`/api/v1/ai`)
 - **`GET /ai/status`** (`EMPLOYEE` — query `courseId?, lessonId?`): Kiểm tra trạng thái sẵn sàng theo phạm vi (`state`, `ready`, số lượng bài giảng / đoạn học liệu đã nhúng vector).
-- **`POST /ai/chat`** (`EMPLOYEE`): Body `{ question, courseId, lessonId?, sessionId? }` → Trả lời học liệu qua `pgvector` kèm trích dẫn `citations[]` (chỉ truy xuất trên các bài giảng thuộc khóa đã ghi danh và đã mở khóa `BR-02`; giới hạn tần suất câu hỏi/phút).
+- **`POST /ai/chat`** (`EMPLOYEE`): Body `{ question, courseId?, lessonId?, sessionId? }` → Trả lời học liệu qua `pgvector` kèm trích dẫn `citations[]` (chỉ truy xuất trên các bài giảng thuộc khóa đã ghi danh và đã mở khóa `BR-02`; giới hạn tần suất câu hỏi/phút).
 - **`GET /ai/sessions`**, **`GET /ai/sessions/:id`**, **`DELETE /ai/sessions/:id`** (`EMPLOYEE`): Quản lý lịch sử phiên hội thoại AI của chính học viên.
 - **`POST /ai/index/lesson/:lessonId`** (`TRAINER` owner, `ADMIN`): Lập chỉ mục vector thủ công cho 1 bài học.
 - **`POST /ai/index/rebuild`** (`ADMIN`): Body `{ courseId?, force? }` → Đồng bộ chỉ mục vector toàn hệ thống (dùng sau khi `db:seed`).

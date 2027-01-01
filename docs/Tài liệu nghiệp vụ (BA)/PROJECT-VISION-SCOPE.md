@@ -6,12 +6,12 @@
 |---|---|
 | Dự án | Corporate LMS — NovaTech Solutions |
 | Mã đề tài | DT02 |
-| Phiên bản | 1.2 — đồng bộ hiện trạng repository |
-| Ngày | 10/12/2026 (Cập nhật đồng bộ mã nguồn: 01/01/2027 — `develop` sau PR #101–#124 & deploy Azure Staging run `52883308646`) |
-| Trạng thái | Bản nháp; cần Product Owner/nghiệp vụ xác nhận |
-| Quy mô mục tiêu | Khoảng 150 nhân viên theo README dự án |
+| Phiên bản | 1.3 — đồng bộ hiện trạng repository |
+| Ngày | 10/12/2026 (Đồng bộ mã nguồn ngày 02/01/2027, nhánh `develop` sau PR #101–#131, commit `9489640`) |
+| Trạng thái | Bản đồng bộ theo mã nguồn hiện hành; các điểm mở cho Production tại Mục 10 cần Product Owner xác nhận trước khi vận hành chính thức |
+| Quy mô mục tiêu | 150 nhân viên theo bài toán NovaTech Solutions (đã dựng đủ 150 học viên trên Azure Staging và kiểm chứng chịu tải `k6` 150 VU đồng thời) |
 
-> Quy mô 150 nhân viên là quy mô mục tiêu được nêu trong README, không phải số lượng tài khoản hiện có trong dữ liệu seed hoặc bằng chứng về khả năng tải production.
+> Cần phân biệt rõ giữa bộ dữ liệu seed mẫu cho CI (`prisma/seed.ts`: 100 tài khoản, 230 câu hỏi), bộ Content Bank đang chạy trên Azure Staging (`prisma/import-training-data.ts`: 150 học viên, 20 khóa thật, 380 câu hỏi) và quy mô vận hành Production chính thức (cần duyệt thêm SLA uptime, RPO và backup tự động off-site).
 
 ## 2. Bối cảnh và vấn đề
 
@@ -63,17 +63,19 @@ Hệ thống hướng tới một chu trình liên tục:
 
 ### 6.1 Chức năng trong phạm vi
 
-- **Tài khoản, phòng ban và phân quyền:** đăng nhập JWT kèm phiên làm việc 8 giờ & refresh token xoay vòng (`auth_sessions`), đổi mật khẩu bắt buộc, hồ sơ cá nhân, vai trò, quản trị người dùng, quản trị danh mục phòng ban (`departments`) kèm điều chuyển nhân sự an toàn (giao dịch `Serializable` có `expectedCount`, `ON UPDATE CASCADE`/`ON DELETE RESTRICT`) và Nhật ký quản trị hệ thống bất biến mở rộng **35 loại thao tác thuộc 6 nhóm** (`/audit-logs`, `user_audit_logs`).
-- **Quản lý nội dung:** khóa học gắn chuẩn **4 nhóm kỹ năng cố định (`COURSE_SKILLS`: `Onboarding`, `Java Backend`, `React Frontend`, `Cloud & DevOps`)**, học phần, bài học VIDEO/PDF/MARKDOWN (hỗ trợ tải lên tệp PDF `<= 20 MB` và tệp `.md` UTF-8 `<= 1 MB` — PR #93).
-- **Quiz:** cấu hình quiz (gồm tùy chọn trộn thứ tự câu hỏi `shuffleQuestions` mặc định bật không tạo `versionId` mới và khóa lạc quan `expected` trả `409` khi chỉnh sửa đồng thời — PR #124), câu hỏi trắc nghiệm MCQ 1 đáp án đúng (`DEC-QUIZ-01`), xóa mềm câu hỏi bảo toàn lịch sử, nhập câu hỏi Excel, ẩn danh sách câu hỏi trước khi bắt đầu phiên cho `EMPLOYEE` (`questionCount`, `questions: []`), phiên thi bền vững trên PostgreSQL (`quiz_sessions` thay thế Redis) kèm chụp snapshot đề (`quizSnapshot`) và quản lý lịch sử phiên bản đề (`versionId` SHA-256 theo thứ tự biên soạn UUID v7, `/quizzes/:id/versions*`), chặn xóa quiz (`422`) cho cả `ADMIN` và `TRAINER` khi đã có lượt thi/phiên thi, chấm điểm, giới hạn lượt thi và gợi ý ôn tập.
-- **Trợ lý AI Tutor (RAG):** hỏi đáp kiến thức dựa trên học liệu đã mở khóa dùng PostgreSQL `pgvector` + Google Gemini cho `EMPLOYEE` (đã triển khai Backend, UI, Playwright UI E2E và verify PASS trên Azure Staging; chốt giữ ngoài phạm vi 44 ca UAT chức năng MVP đợt này).
-- **Lộ trình:** quản lý lộ trình theo vị trí, sắp thứ tự khóa học và kiểm định cấu trúc.
-- **Giao đào tạo:** giao khóa học hoặc lộ trình cho cá nhân/nhóm, đặt deadline, theo dõi/hủy ghi danh và **gia hạn hàng loạt đa khóa/lộ trình** (`POST /enrollments/extend` hỗ trợ `COURSE`, `PATH`, `MIXED` với khóa lạc quan `previousDeadline`, hoàn tác nguyên tử, thông báo gia hạn và nhật ký `DEADLINE_CHANGE`; `TRAINER` không gia hạn `PATH`); bảo toàn lịch sử hoàn thành trong báo cáo khi khóa học bị xóa mềm (PR #97).
-- **Học tập:** xem nội dung đã giao, đánh dấu hoàn thành, tính tiến độ và mở khóa theo công thức thống nhất (`requiredLessons`).
-- **Thông báo:** danh sách thông báo có phân trang, đánh dấu đã đọc, nhắc deadline, thông báo gia hạn (`DEADLINE_REMINDER`) và đánh dấu quá hạn.
-- **Báo cáo/năng lực:** dashboard vận hành nâng cấp (`/dashboard` — `Tổng quan đào tạo`) có bộ lọc Năm/Quý, biểu ngữ quá hạn drill-down và 5 biểu đồ tương tác (`roster`, `monthlyAttempts`); báo cáo hoàn thành/quiz hỗ trợ lọc năm/quý & khóa đã xóa còn lịch sử; ma trận năng lực cố định theo 4 nhóm kỹ năng `COURSE_SKILLS` (chỉ tính `EMPLOYEE` đang hoạt động, bỏ qua lượt `EXPIRED`) và xuất Excel khớp đủ 5 bộ lọc (PR #91, #97).
-- **HRM mô phỏng:** lấy dữ liệu nhân viên mock, đồng bộ vào LMS (`POST /hrm/sync-users` bảo toàn tài khoản đang khóa `isActive: false`, không tự gán lộ trình cho tài khoản bị khóa, đối chiếu danh mục `departments` và từ chối tài khoản xóa mềm `FAILED`), lưu log và xem trạng thái đào tạo.
-- **Vận hành, giao diện & kiểm thử:** 20 trang App Router (Staff Sidebar tổ chức theo 3 nhóm `Đào tạo`, `Theo dõi và báo cáo`, `Quản trị hệ thống` — PR #106), 16 controllers / 91 REST endpoints, 24 bảng PostgreSQL (11 migrations), dữ liệu Content Bank 20 khóa thật / 380 câu hỏi + AI Tutor RAG 43/43 bài (`674` đoạn) đã nạp trên Azure Staging, healthcheck, Swagger, Docker Compose local/staging, Nginx reverse proxy, CD tự động kèm tùy chọn nạp Content Bank/AI RAG (`.github/workflows/cd.yml` — PR #121) và CI Gate chạy bắt buộc (Frontend ESLint nghiêm ngặt, 269/269 Jest unit tests, 27 API E2E và 26 Playwright UI Smoke E2E).
+Hệ thống triển khai đầy đủ 10 nhóm chức năng cốt lõi trên 20 trang App Router, 16 controllers / 91 REST endpoints và 24 bảng PostgreSQL (11 migrations):
+
+- Tài khoản, phòng ban và phân quyền: đăng nhập JWT kèm phiên làm việc cố định 8 giờ và refresh token xoay vòng (`auth_sessions`), buộc đổi mật khẩu lần đầu, hồ sơ cá nhân, phân quyền 4 vai trò. Quản trị viên quản lý danh mục phòng ban (`departments`), chuyển nhân sự an toàn trong giao dịch `Serializable` (có kiểm tra `expectedCount`, `ON UPDATE CASCADE`/`ON DELETE RESTRICT`) và tra cứu Nhật ký quản trị bất biến gồm 35 loại thao tác thuộc 6 nhóm (`/audit-logs`).
+- Quản lý nội dung đào tạo: biên soạn khóa học gắn chuẩn 4 nhóm kỹ năng cố định (`Onboarding`, `Java Backend`, `React Frontend`, `Cloud & DevOps`), quản lý học phần và bài học dạng VIDEO, PDF (tải lên tối đa 20 MB, kiểm tra `%PDF-`) hoặc MARKDOWN (soạn trực tiếp hoặc tải tệp `.md` UTF-8 tối đa 1 MB).
+- Kiểm tra và đánh giá (Quiz): tạo đề trắc nghiệm 1 đáp án đúng (`2–6` phương án `A–F`), bật hoặc tắt trộn thứ tự câu hỏi (`shuffleQuestions`, mặc định bật, không tạo phiên bản đề mới), sửa cấu hình an toàn nhờ khóa lạc quan (`expected`, trả `409` khi xung đột). Trước khi bắt đầu làm bài, học viên chỉ thấy số câu và lịch sử thi; khi vào thi, hệ thống mở phiên `quiz_sessions` bền vững trên PostgreSQL, đóng băng snapshot đề (`quizSnapshot`), lưu mã phiên bản (`versionId` SHA-256 theo thứ tự biên soạn UUID v7), chặn xóa đề đã có lượt thi kể cả với `ADMIN`, giới hạn số lượt và gợi ý bài ôn tập khi chưa đạt.
+- Trợ lý AI Tutor (RAG): hỗ trợ học viên hỏi đáp trên học liệu đã mở khóa bằng `pgvector` và Google Gemini kèm trích dẫn nguồn. Phân hệ đã triển khai hoàn chỉnh ở backend, frontend, có Playwright UI E2E và kiểm chứng trên Azure Staging, được giữ tách riêng ngoài bộ 44 ca UAT chức năng MVP đợt đầu.
+- Lộ trình học tập: tạo và sắp xếp khóa học theo 5 cấp bậc (`INTERN` đến `LEAD`), kiểm định điều kiện cấu trúc trước khi giao.
+- Giao đào tạo và gia hạn: giao khóa học hoặc lộ trình cho cá nhân hoặc nhóm theo phòng ban, cấp bậc; gia hạn đơn lẻ hoặc gia hạn hàng loạt theo 3 chế độ `COURSE`, `PATH`, `MIXED` (`POST /enrollments/extend`) với khóa lạc quan `previousDeadline`, hoàn tác nguyên tử, gửi thông báo gia hạn và ghi `DEADLINE_CHANGE`; hủy ghi danh nhưng vẫn giữ lịch sử học và kết quả thi trong báo cáo.
+- Học tập và tiến độ: theo dõi nội dung được giao, đánh dấu hoàn thành bài học, tính phần trăm tiến độ và mở khóa tuần tự theo quy tắc thống nhất `requiredLessons`.
+- Thông báo: danh sách thông báo phân trang, đánh dấu đã đọc, nhắc hạn theo mốc D-3/D-1/D-0, thông báo gia hạn và tự động đánh dấu quá hạn.
+- Báo cáo và ma trận năng lực: trang tổng quan vận hành theo vai trò hỗ trợ lọc Năm/Quý, cảnh báo quá hạn có drill-down và 5 biểu đồ tương tác; báo cáo hoàn thành và điểm quiz lọc theo kỳ; ma trận năng lực cố định theo 4 nhóm kỹ năng chuẩn (chỉ tính `EMPLOYEE` đang hoạt động, bỏ qua lượt `EXPIRED`) và xuất Excel khớp đủ 5 bộ lọc.
+- Đồng bộ HRM mô phỏng: đọc danh sách nhân sự mẫu, đồng bộ vào LMS (`POST /hrm/sync-users`) có đối chiếu danh mục phòng ban, giữ nguyên trạng thái khóa của tài khoản bị khóa thủ công, từ chối tài khoản đã xóa mềm, lưu nhật ký đồng bộ và hiển thị trạng thái đào tạo tổng hợp.
+- Đóng gói, bảo mật vận hành và kiểm thử: Docker Compose 4 container local và 5 container Staging qua Nginx đứng sau Caddy v2 (HTTPS) với `TRUST_PROXY_HOPS=2`, `THROTTLE_GLOBAL_LIMIT=200`, `ENABLE_SWAGGER`; dữ liệu Content Bank 20 khóa thật / 380 câu hỏi + AI RAG 43/43 bài đã nạp trên Azure Staging; kiểm chứng chịu tải `k6` 150 VU đạt 0% lỗi (`p95 = 809.76 ms`) và diễn tập Backup/Restore RTO `2.00s`; CI Gate chạy bắt buộc ESLint, 279/279 Jest unit tests, 27 API E2E và 26 UI Smoke E2E.
 
 ### 6.2 Vai trò trong phạm vi
 
@@ -95,7 +97,7 @@ Các nội dung dưới đây không được repository hiện tại chứng mi
 - Hỗ trợ SCORM/xAPI hoặc nhập khóa học từ các nền tảng chuẩn e-learning khác.
 - Cấp chứng chỉ điện tử, thanh toán, tuyển dụng, chấm công hoặc tính lương.
 - Định nghĩa KPI/OKR nhân viên ngoài các chỉ số học tập và năng lực đang có.
-- Cam kết production về tải đồng thời, uptime, SLA, backup, RPO/RTO, đa vùng hoặc disaster recovery.
+- Cam kết vận hành Production về SLA uptime, chính sách RPO/failover đa vùng, sao lưu tự động off-site và kế hoạch khôi phục thảm họa dài hạn *(môi trường Azure Staging đã kiểm chứng chịu tải 150 VU và diễn tập khôi phục dữ liệu RTO `2.00s`)*.
 
 ## 8. Tiêu chí thành công và nghiệm thu đề xuất
 
@@ -126,7 +128,7 @@ Không nên đặt một con số mục tiêu cho các chỉ số này trước 
 
 ## 9. Giả định, phụ thuộc và ràng buộc
 
-- Quy mô mục tiêu là khoảng 150 nhân viên; repository có dữ liệu seed phục vụ demo/kiểm thử, không phải danh sách production.
+- Quy mô mục tiêu là 150 nhân viên; trên Azure Staging đã nạp đủ 150 học viên mẫu thuộc 4 phòng ban qua `import-training-data.ts`, còn bộ `seed.ts` (100 tài khoản) dùng riêng cho kiểm thử tự động CI. Cả hai đều là dữ liệu kiểm thử/demo, không phải danh sách nhân sự thật.
 - Nhân viên có một vai trò chính và một cấp bậc trong mô hình hiện tại.
 - Cấp bậc hiện có: INTERN, FRESHER, JUNIOR, SENIOR, LEAD.
 - Điểm đạt quiz mặc định được tài liệu hóa là 70%; ngưỡng có thể cấu hình trong giới hạn hiện tại.
@@ -140,15 +142,15 @@ Không nên đặt một con số mục tiêu cho các chỉ số này trước 
 | ID | Vấn đề/rủi ro | Tác động | Quyết định cần có |
 |---|---|---|---|
 | R-01 | Chưa có baseline/KPI quy trình đào tạo thủ công. | Không định lượng được lợi ích sau triển khai. | Khảo sát quy trình hiện tại và phê duyệt chỉ số/target. |
-| R-02 | Quy tắc số lượng bước của lộ trình chưa thống nhất. | Có thể khác kỳ vọng khi giao hoặc nghiệm thu lộ trình. | Chọn lộ trình linh hoạt hay cấu trúc cố định. |
-| R-03 | Mặc định khóa tuần tự có cấu hình và E2E mô tả khác nhau theo dữ liệu. | Luồng học có thể không đồng nhất giữa môi trường. | Chốt giá trị mặc định và cấp độ áp dụng. |
-| R-04 | HRM mới là mock. | Không chứng minh được đồng bộ production, retry hoặc tính nhất quán dữ liệu. | Đặc tả API, xác thực, đồng bộ, xử lý nghỉ việc và retry cho HRM thật. |
-| R-05 | Công thức competency mới chốt ở mức triển khai kỹ thuật (4 nhóm kỹ năng `COURSE_SKILLS`, trung bình max score theo kỹ năng, bỏ `EXPIRED`). | Báo cáo năng lực có thể bị hiểu khác nếu chính sách nghiệp vụ mở rộng thêm kỹ năng hoặc đổi công thức. | Xác nhận chính thức công thức điểm, danh mục 4 kỹ năng, trạng thái chưa đánh giá và tần suất tính. |
-| R-06 | Chưa có yêu cầu production về hiệu năng/khả dụng/backup. | Chưa đủ cơ sở nghiệm thu vận hành production. | Xác định SLA, tải, backup, RPO/RTO và quy trình vận hành. |
+| R-02 | Quy tắc số lượng bước của lộ trình (đã chốt cho MVP tại `TBC-03`). | Baseline MVP áp dụng 13 lộ trình theo 5 cấp bậc kết hợp chuyên môn, số chặng linh hoạt có Quiz ở học phần cuối. | Xác nhận lại nếu vận hành Production cần áp khung số chặng cố định. |
+| R-03 | Mặc định khóa tuần tự (`STRICT_LESSON_ORDER=false`) và yêu cầu tuần tự cấp bài học. | Luồng học giữa các môi trường có thể khác kỳ vọng nếu thay đổi cấu hình. | Chốt phạm vi áp dụng ở Production (theo khóa/học phần như MVP hay siết tới từng bài học). |
+| R-04 | HRM mới là mock. | Chưa chứng minh được đồng bộ Production, cơ chế retry hay fallback khi hệ thống HRM thật gián đoạn. | Đặc tả API, xác thực, lịch đồng bộ, xử lý nghỉ việc và retry cho HRM thật ở Phase 2. |
+| R-05 | Công thức năng lực đã chốt cho MVP (4 nhóm kỹ năng `COURSE_SKILLS`, trung bình `bestScore` theo kỹ năng, bỏ lượt `EXPIRED`). | Báo cáo năng lực sẽ thay đổi nếu doanh nghiệp mở rộng thêm kỹ năng hoặc đổi cách tính. | HR/PO phê duyệt chính thức danh mục kỹ năng và công thức khi áp dụng đánh giá nhân sự thật. |
+| R-06 | Đã có bằng chứng tải 150 VU (`p95 = 809.76 ms`, `0%` lỗi) và diễn tập khôi phục dữ liệu RTO `2.00s` trên Azure Staging; chưa chốt cam kết vận hành Production. | Đủ cơ sở nghiệm thu Demo/Staging nhưng chưa đủ cho vận hành Production dài hạn. | Phê duyệt SLA uptime, RPO, lịch backup tự động off-site, cảnh báo và cơ chế failover. |
 
-## 11. Định nghĩa thành công của tài liệu/phạm vi
+## 11. Điều kiện chốt tài liệu phạm vi
 
-Tài liệu Vision/Scope có thể được coi là baseline khi:
+Tài liệu Vision & Scope được coi là bản chốt nghiệm thu khi:
 
 - Product Owner/nghiệp vụ phê duyệt vấn đề, mục tiêu và ranh giới trong/ngoài phạm vi.
 - Từng vai trò người dùng và trách nhiệm của họ được thống nhất.
