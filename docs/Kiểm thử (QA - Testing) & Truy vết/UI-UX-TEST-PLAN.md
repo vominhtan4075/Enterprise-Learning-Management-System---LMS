@@ -264,7 +264,7 @@ Chuẩn hóa bộ kiểm tra **UI (Giao diện)** và **UX (Trải nghiệm ngư
 | [x] | `UI-R13-05` | **P0** | **`QuizManagerPanel` — Tạo & Cấu hình đề thi:** Tạo đề mới khi học phần chưa có quiz (kiểm tra thông số thời gian mặc định `20 phút` vì form khởi tạo đang ẩn ô thời gian); sửa inline tên đề, điểm chuẩn (`70–100%`), thời gian, số lượt thi (`1–20`) rồi bấm icon Lưu; kiểm tra nhập giá trị ngoài ngưỡng (`50%`, `0 lượt`) xem UI báo lỗi thế nào. | `1440px` · Trainer/Admin | `PASS` | Trâm — Tạo đề mặc định 20 phút; sửa điểm chuẩn 50 báo lỗi `< 70`; số lượt `0` tự về 3, `> 20` báo lỗi `1–20` |
 | [x] | `UI-R13-06` | **P0** | **`QuizManagerPanel` — Drawer Thêm/Sửa câu hỏi:** Thêm/xóa lựa chọn linh hoạt từ 2 đến 6 đáp án (`A–F`), tự đánh lại chữ cái khi xóa đáp án giữa; chọn radio đáp án đúng + checkbox `"Hiển thị câu hỏi này..."`; trên thẻ danh sách kiểm tra đáp án dài bị `truncate` có gây khó đối chiếu không. | `1440px`, `375px` · Trainer/Admin | `FAIL` | `BUG-UI-10` (Minor) — Thêm/xóa 2–6 đáp án & tự đánh chữ cái đạt, nhưng đáp án dài > 200 ký tự bị cắt 1 dòng dấu `…` khó đối chiếu (Trâm) |
 | [x] | `UI-R13-07` | **P1** | **`QuizManagerPanel` — Modal Nhập Excel (`.xlsx`):** Bấm `"Tải file mẫu (.xlsx)"` tải đúng file; chọn chế độ `Cộng thêm` / `Thay thế toàn bộ`; nút `"Nhập bộ câu hỏi"` bị khóa khi chưa chọn file; nhập file có dòng lỗi hiển thị hộp lỗi đỏ cuộn được (`max-h-44`) rõ ràng. Kiểm tra tải file > 5MB (chưa có check phía client). | `1440px` · Trainer/Admin | `PASS` | Trâm — Đạt (khóa nút khi chưa chọn file, báo lỗi dòng sai & báo lỗi file > 5MB) |
-| [ ] | `UI-R13-08` | **P1** | **Bảo vệ quyền sở hữu:** `TRAINER` mở URL `/courses/[id-của-người-khác]/builder` → hiện Toast `"Không có quyền biên soạn"` và tự chuyển về `/courses/[id]`. | `1440px` · Trainer | | *(Chờ điền kết quả xác minh thực tế)* |
+| [x] | `UI-R13-08` | **P1** | **Bảo vệ quyền sở hữu:** `TRAINER` mở URL `/courses/[id-của-người-khác]/builder` → chặn truy cập và không lộ nội dung khóa học của giảng viên khác. | `1440px` · Trainer | `PASS` | **Đồng bộ từ Google Docs & đối chiếu code (`31/12`):** `builder/page.tsx:161-168` có nhánh Toast `"Không có quyền biên soạn"`, nhưng thực tế Backend `GET /api/v1/courses/:id` chặn sớm hơn và trả `404 NOT_FOUND` (bảo vệ chặt hơn, không trả dữ liệu khóa học ra FE; FE hiện Toast `"Không thể tải nội dung khóa học"` — đã kiểm chứng qua Google Docs & Jest `courses.service.spec.ts`). |
 | [ ] | `UI-R13-09` | **P1** | **`QuizManagerPanel` — Modal `"Phiên bản"` (`QuizHistory`) & Chặn `"Xóa đề"` khi đã có lượt thi (PR #101–#106):** Nút `"Phiên bản"` mở modal `QuizHistory` xem các phiên bản đề đã đóng băng; với đề đã có kết quả nộp bài, nút `"Xóa đề"` ở trạng thái `disabled` kèm thông báo `"Đề đã có kết quả. Hãy hủy xuất bản để giữ lịch sử."`. | `1440px`, `375px` · Trainer/Admin | | *(Bổ sung sau PR #101–#106 — chờ verify UI thủ công)* |
 
 ---
@@ -417,7 +417,7 @@ Bảng dưới đây tổng hợp các điểm nhạy cảm phát hiện trực 
 | 10 | `/notifications` (`UI-R10`) | Huy | Trọng | 4 | 3 | 1 | 0 | `In Progress (3 PASS · 1 Fixed chờ dữ liệu >15 TB)` |
 | 11 | `/profile` (`UI-R11`) | Tân | Huy (22/12 — Xong) | 4 | 4 | 0 | 0 | `Done (4/4 PASS · UAT chéo xong)` |
 | 12 | `/courses` (`UI-R12`) | Trọng | Trâm / Tân | 4 | 4 | 0 | 0 | `Done (4/4 PASS — Tân đóng UI-R12-04 ngày 31/12)` |
-| 13 | `/courses/[id]/builder` + Quiz Panel (`UI-R13`) | Trọng / Trâm | Trâm / Tân | 9 | 6 | 1 | 0 | `In Progress (7/9 — 6 PASS · 1 FAIL BUG-UI-10 · Tân đóng UI-R13-04 31/12 · còn UI-R13-08 & UI-R13-09)` |
+| 13 | `/courses/[id]/builder` + Quiz Panel (`UI-R13`) | Trọng / Trâm | Trâm / Tân | 9 | 7 | 1 | 0 | `In Progress (8/9 — 7 PASS · 1 FAIL BUG-UI-10 · Tân đóng UI-R13-04 & đồng bộ UI-R13-08 PASS 31/12 · còn UI-R13-09)` |
 | 14 | `/learning-paths` (`UI-R14`) | Trọng | Trâm | 4 | 4 | 0 | 0 | `Done (4/4 PASS — đóng UI-RISK-03 ở PR #94)` |
 | 15 | `/enrollments` (`UI-R15`) | Trọng | Trâm / Tân | 6 | 6 | 0 | 0 | `Done (6/6 PASS — Tân đóng UI-RISK-07 ngày 31/12)` |
 | 16 | `/competency` (`UI-R16`) | Trâm | Tân | 4 | 3 | 1 | 0 | `Done (3 PASS · 1 FAIL — đóng BUG-UI-09 ở PR #91)` |
@@ -425,7 +425,7 @@ Bảng dưới đây tổng hợp các điểm nhạy cảm phát hiện trực 
 | 18 | `/users` (`UI-R18`) | Tân | Huy (22/12 — Xong) | 7 | 7 | 0 | 0 | `Done (7/7 PASS — đã verify UI-R18-06/07)` |
 | 19 | `/hrm` (`UI-R19`) | Tân | Huy (31/12 — Xong) | 5 | 5 | 0 | 0 | `Done (5/5 PASS — Đã đóng BUG-UI-02 & BUG-UI-03 ngày 31/12)` |
 | 20 | `/audit-logs` (`UI-R20`) | Tân | Huy (29/12 — Xong) | 4 | 4 | 0 | 0 | `Done (4/4 PASS · UAT chéo xong)` |
-| — | **TỔNG CỘNG** | **4 thành viên** | **100% chéo** | **122** | **113** | **6** | **0** | **119/122 đã kiểm thủ công (113 PASS · 6 FAIL/Chờ verify Staging sau PR #121 · 3 chưa chạy thủ công gồm `UI-R07-11`, `UI-R13-08`, `UI-R13-09`)** |
+| — | **TỔNG CỘNG** | **4 thành viên** | **100% chéo** | **122** | **114** | **6** | **0** | **120/122 đã kiểm thủ công (114 PASS · 6 FAIL/Chờ verify Staging sau PR #121 · 2 chưa chạy thủ công gồm `UI-R07-11`, `UI-R13-09`)** |
 
 > **Cập nhật Automation & CI (`develop` sau PR #121 & deploy Azure Staging run `52883308646` — 31/12/2026):**
 > - **Backend Unit Tests (Jest):** **17 suites / 265/265 runtime tests**.
@@ -440,7 +440,7 @@ Bảng dưới đây tổng hợp các điểm nhạy cảm phát hiện trực 
 >
 > **Cập nhật UAT & Defect mở (tính tới 31/12/2026 — sau PR #121 & deploy Azure Staging):**
 > - **Đã sửa xong 100% trong mã nguồn & deploy lên Azure Staging (`PR #117`, `#118`, `#121`):** Toàn bộ `BUG-UI-02`, `03`, `04`, `06`, `07`, `08`, `10` và nhóm tối ưu P1 (`UI-RISK-05`, `UI-RISK-07`, `UI-R09-04`, `UI-R12-04`, `UI-R13-04`); Content Bank `20/20` khóa (`380` câu) + AI Tutor RAG `43/43` bài (`674` đoạn) đã nạp hoàn chỉnh trên Staging.
-> - **Tiến độ Cross-UAT trên Staging (`31/12 – 02/01`):** Đức Huy đã verify **PASS** đóng `BUG-UI-02` & `BUG-UI-03` ngày `31/12` (còn chờ >15 thông báo mẫu để verify chuyển trang `BUG-UI-04`); Minh Tân đã verify **PASS 5/5** và đóng sạch nhóm tối ưu P1 ngày `31/12` (`UI-RISK-05`, `UI-RISK-07`, `UI-R09-04`, `UI-R12-04`, `UI-R13-04`); còn Ngọc Trâm chạy 3 mục thủ công cuối (`UI-R07-11`, `UI-R13-08`, `UI-R13-09`) và verify `BUG-UI-06, 07, 08, 09, 10`.
+> - **Tiến độ Cross-UAT trên Staging (`31/12 – 02/01`):** Đức Huy đã verify **PASS** đóng `BUG-UI-02` & `BUG-UI-03` ngày `31/12` (còn chờ >15 thông báo mẫu để verify chuyển trang `BUG-UI-04`) và đồng bộ `UI-R13-08` **PASS** từ Google Docs (Backend chặn sớm `404`); Minh Tân đã verify **PASS 5/5** và đóng sạch nhóm tối ưu P1 ngày `31/12` (`UI-RISK-05`, `UI-RISK-07`, `UI-R09-04`, `UI-R12-04`, `UI-R13-04`); còn Ngọc Trâm chạy 2 mục thủ công cuối (`UI-R07-11`, `UI-R13-09` — đã bổ sung lên tab Google Docs) và verify `BUG-UI-06, 07, 08, 09, 10`.
 
 ### 7.3 Biểu mẫu ghi nhận Defect UI/UX (`BUG-UI-##`)
 

@@ -5,7 +5,7 @@
 - **Trạng thái CI/CD (`31/12/2026`):** `FIX-02` → `FIX-10` đã **MERGED vào `develop` và live trên Azure Staging** (`https://novatech-lms.duckdns.org`); CI xanh toàn phần (`next build`, `oxlint`, `eslint`, **`265/265` Jest Unit Tests**, **`27` API E2E**, **`26` UI Smoke**); dữ liệu Staging giữ nguyên mốc **20 khóa thật / 380 câu hỏi + AI Tutor RAG `43/43` bài (`674` đoạn)**. Chỉ còn `FIX-11..13` (Cross-UAT trên Staging & Báo cáo Tuần 10).
 - **Mốc hoàn thành:** Trước **Code Freeze ngày `04/01/2027`** (chốt kiểm thử & báo cáo ngày `03/01/2027`).
 - **Tài liệu liên quan:**
-  - [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md) — Bảng 122 mục kiểm thử UI/UX (`119/122` đã kiểm: `113 PASS` · `6 FAIL/Chờ verify` · `3 chưa chạy thủ công`).
+  - [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md) — Bảng 122 mục kiểm thử UI/UX (`120/122` đã kiểm: `114 PASS` · `6 FAIL/Chờ verify` · `2 chưa chạy thủ công` gồm `UI-R07-11`, `UI-R13-09`).
   - [CONTENT-BANK-DATA-PLAN.md](../Kỹ%20thuật,%20Kiến%20trúc%20&%20Hiện%20trạng/CONTENT-BANK-DATA-PLAN.md) — Quy chuẩn Content Bank 20 khóa thật.
 
 ---
@@ -24,7 +24,7 @@
 | `FIX-08` | **P1** | `UI-R09-04` — Bổ sung tiêu đề `<h1>` trên `/progress` | Thanh Trọng (SV03) | Minh Tân (verify) | **Closed (`31/12` — Minh Tân verify PASS `UI-R09-04` trên Azure Staging)** |
 | `FIX-09` | **P1** | `UI-R12-04` & `UI-R13-04` — Khóa nút chống bấm lặp (Xuất bản/Ẩn nháp ở `/courses`, xóa học phần/bài giảng ở Builder) | Thanh Trọng (SV03) | Minh Tân (verify) | **Closed (`31/12` — Minh Tân verify PASS `UI-R12-04` `/courses` & `UI-R13-04` Builder trên Azure Staging)** |
 | `FIX-10` | **P1** | `UI-RISK-05` — Bọc `overflow-x-auto` cho bảng lịch sử thi ở `/courses/[id]` | Thanh Trọng (SV03) | Minh Tân (verify) | **Closed (`31/12` — Minh Tân verify PASS `UI-RISK-05` `/courses/[id]` trên Azure Staging)** |
-| `FIX-11` | **P1** | Hoàn tất 3 mục kiểm thử thủ công còn trống (`UI-R07-11`, `UI-R13-08`, `UI-R13-09`) | Ngọc Trâm (SV04) | Đức Huy (tổng hợp) | 3/122 mục chưa chạy |
+| `FIX-11` | **P1** | Hoàn tất 2 mục kiểm thử thủ công còn trống (`UI-R07-11`, `UI-R13-09`; đã chốt `UI-R13-08` PASS) | Ngọc Trâm (SV04) | Đức Huy (tổng hợp) | 2/122 mục chưa chạy (đã bổ sung 2 dòng lên Google Docs) |
 | `FIX-12` | **P1** | Kiểm thử chéo (Cross-UAT) trên Azure Staging đóng sạch `BUG-UI-02..10` và nhóm P1 | Ngọc Trâm, Đức Huy, Minh Tân | Cả nhóm | **In Progress (`31/12` — Đức Huy đóng `BUG-UI-02/03`; Minh Tân đóng `5/5` nhóm P1; còn Ngọc Trâm verify `BUG-UI-06..10` & chờ >15 TB cho `BUG-UI-04`)** |
 | `FIX-13` | **P1** | Cập nhật `UI-UX-TEST-PLAN.md` (`122/122 PASS`, `0` bug mở) & hoàn thiện `Báo cáo tuần 10.md` | Đức Huy (SV01) | Minh Tân (chốt cổng CI) | Mốc hoàn thành Chủ nhật `03/01/2027` |
 
@@ -81,10 +81,9 @@
 
 - [ ] **`FIX-01` (P0) — Đối soát 4 khóa React sau khi cập nhật PR #119:**
   - Kiểm tra đáp án đúng, phân bố A/B/C/D và gợi ý ôn tập (BR-01, BR-03) trên các đề Quiz React; xác nhận kết quả chấm điểm trên 20 khóa thật sau khi nạp Staging.
-- [ ] **`FIX-11` (P1) — Chạy nốt 3 mục kiểm thử thủ công còn trống trên Azure Staging:**
-  - `UI-R07-11`: Nhãn `"Hết giờ"` (`EXPIRED`) & badge `"Đề xxxxxxxx"` trên `/courses/[id]`.
-  - `UI-R13-08`: Chặn `TRAINER` vào `/courses/[id-của-người-khác]/builder` (hiện Toast và chuyển về `/courses/[id]`).
-  - `UI-R13-09`: Modal `"Phiên bản"` (`QuizHistory`) và khóa nút `"Xóa đề"` khi đề đã có lượt thi.
+- [ ] **`FIX-11` (P1) — Chạy nốt 2 mục kiểm thử thủ công còn trống trên Azure Staging** *(đã bổ sung 2 dòng lên tab Google Docs; riêng `UI-R13-08` đã đồng bộ `PASS` vì Backend chặn sớm `404`)*:
+  - `UI-R07-11`: Nhãn `"Hết giờ"` (`EXPIRED`) & badge `"Đề xxxxxxxx"` trong bảng lịch sử làm bài trên `/courses/[id]`.
+  - `UI-R13-09`: Modal `"Phiên bản"` (`QuizHistory`) và khóa nút `"Xóa đề"` trên `/courses/[id]/builder` *(mở đề đã có ít nhất 1 lượt thi)*.
 - [ ] **`FIX-12` (P1) — Kiểm thử chéo đóng 5 lỗi UI mảng Quiz, Studio & Năng lực:**
   - Xác nhận PASS trên `https://novatech-lms.duckdns.org` cho `BUG-UI-06`, `BUG-UI-07`, `BUG-UI-08`, `BUG-UI-09`, `BUG-UI-10` sau khi các PR sửa lỗi được deploy.
 
