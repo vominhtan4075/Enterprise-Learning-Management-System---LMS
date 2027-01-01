@@ -2,7 +2,7 @@
 
 ## 1. Mục đích và quy ước
 
-Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 15 Use Case trong [Use Cases](./USE-CASES.md) (đồng bộ `develop`, ngày `31/12/2026`, sau PR #101–#121). Mỗi AC dùng dạng **Given / When / Then** và bám theo hành vi hiện có trong repository; các chính sách chưa thống nhất được ghi **Cần xác nhận** thay vì coi là tiêu chí đã phê duyệt.
+Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 15 Use Case trong [Use Cases](./USE-CASES.md) (đồng bộ `develop`, ngày `01/01/2027`, sau PR #101–#124). Mỗi AC dùng dạng **Given / When / Then** và bám theo hành vi hiện có trong repository; các chính sách chưa thống nhất được ghi **Cần xác nhận** thay vì coi là tiêu chí đã phê duyệt.
 
 - **Đang triển khai:** tiêu chí phản ánh hành vi backend/frontend hiện có.
 - **Cần xác nhận:** cần Product Owner/HR quyết định trước khi dùng làm tiêu chí nghiệm thu chính thức.
@@ -68,11 +68,12 @@ Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 15
 |---|---|---|
 | AC-UC05-01 | **Given** module đã có quiz, **When** tạo quiz thứ hai cho cùng module, **Then** API từ chối do quan hệ một quiz trên mỗi module. | Đang triển khai |
 | AC-UC05-02 | **Given** TRAINER hoặc ADMIN xuất bản quiz chưa có câu hỏi active, **When** yêu cầu publish, **Then** API từ chối (`422 UNPROCESSABLE_ENTITY`); quiz phải có ít nhất một câu active mới đủ điều kiện xuất bản (`DEC-QUIZ-05`). | Đã chốt & triển khai |
-| AC-UC05-03 | **Given** học viên (hoặc HR) xem quiz trước khi nộp, **When** lấy chi tiết quiz, **Then** dữ liệu không chứa `correctAnswer` hoặc `explanation`. | Đã triển khai |
-| AC-UC05-04 | **Given** cấu hình quiz, **When** lưu `passingScore` ngoài 70–100 hoặc `maxAttempts` ngoài 1–20, **Then** backend từ chối validation. | Đã triển khai |
+| AC-UC05-03 | **Given** học viên (hoặc HR) xem quiz trước khi nộp, **When** lấy chi tiết quiz qua `GET /api/v1/quizzes/:id`, **Then** `EMPLOYEE` chưa bắt đầu phiên chỉ nhận `questionCount`, lịch sử lượt thi và `questions: []`; trong phiên đang mở (`POST /start` hoặc `GET` khi có `activeSession`) và ở chế độ xem trước của `HR` (khóa published), dữ liệu câu hỏi không chứa `correctAnswer` hoặc `explanation`. | Đã triển khai (`PR #124`) |
+| AC-UC05-04 | **Given** cấu hình quiz, **When** lưu `passingScore` ngoài 70–100, `maxAttempts` ngoài 1–20 hoặc `shuffleQuestions` không phải kiểu boolean (`null`/chuỗi/số), **Then** backend từ chối validation (`400`); chỉ `timeLimitMin` cho phép truyền `null` để bỏ giới hạn thời gian. | Đã triển khai (`PR #124`) |
 | AC-UC05-05 | **Given** ADMIN publish quiz chưa có câu active, **When** lưu quiz, **Then** backend chặn đồng nhất như luồng TRAINER (`422`, xác minh bằng unit test `quiz.service.spec.ts` và chốt tại `DEC-QUIZ-05`). | Đã chốt & triển khai |
 | AC-UC05-06 | **Given** quiz đã có lượt thi hoặc còn phiên thi đang mở (`QuizSession`), **When** TRAINER hoặc ADMIN gửi `DELETE /api/v1/quizzes/:id`, **Then** backend chặn **cả ADMIN và TRAINER** (`422 UNPROCESSABLE_ENTITY`) để bảo toàn dữ liệu đánh giá; thao tác `DELETE /api/v1/questions/:id` xóa mềm câu hỏi và vẫn giữ nguyên snapshot của các lượt thi cũ. | Đã triển khai (`PR #101`, `quiz.service.spec.ts`) |
-| AC-UC05-07 | **Given** quiz đã phát sinh phiên bản snapshot từ các lượt làm bài, **When** ADMIN hoặc TRAINER chủ khóa gọi `GET /api/v1/quizzes/:id/versions` và `GET /api/v1/quizzes/:id/versions/:versionId`, **Then** hệ thống trả danh sách và nội dung đề thi lịch sử theo `versionId` (SHA-256); vai trò không hợp lệ hoặc TRAINER không sở hữu khóa bị từ chối. | Đã triển khai (`PR #101`, `quiz.service.spec.ts`) |
+| AC-UC05-07 | **Given** quiz đã phát sinh phiên bản snapshot từ các lượt làm bài, **When** ADMIN hoặc TRAINER chủ khóa gọi `GET /api/v1/quizzes/:id/versions` và `GET /api/v1/quizzes/:id/versions/:versionId`, **Then** hệ thống trả danh sách và nội dung đề thi lịch sử theo `versionId` (SHA-256) với thứ tự câu hỏi biên soạn UUID v7; vai trò không hợp lệ (gồm `HR`) hoặc TRAINER không sở hữu khóa bị từ chối. | Đã triển khai (`PR #101`, `PR #124`, `quiz.service.spec.ts`) |
+| AC-UC05-08 | **Given** hai người biên soạn mở cùng cấu hình đề thi trên `QuizManagerPanel`, **When** gửi `PUT /api/v1/quizzes/:id` chỉ gồm các trường đã sửa kèm khóa lạc quan `expected`, **Then** các thay đổi trên trường độc lập được lưu bình thường (`200`, ghi `QUIZ_SETTINGS_CHANGE` gồm cả `shuffleQuestions` `Bật`/`Tắt`), còn ghi đè lên trường có giá trị gốc đã thay đổi trả `409 CONFLICT` và không ghi audit; thao tác thêm/sửa/xóa câu hỏi giữ nguyên cấu hình chưa lưu. | Đã triển khai (`PR #124`, `quiz.service.spec.ts`, `week10-rbac-matrix.spec.ts`) |
 
 ### UC-06 — Quản lý và kiểm định lộ trình
 
@@ -137,7 +138,8 @@ Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 15
 | AC-UC10-04 | **Given** EMPLOYEE không đạt, **When** nhận kết quả, **Then** API trả `suggestedLessons` theo `relatedLessonId` (fallback bài đầu module) và UI lớp học hiển thị danh sách bài giảng của học phần vừa trượt (`DEC-QUIZ-04`); khi đạt, danh sách gợi ý rỗng. Nếu còn lượt sau khi đạt, học viên vẫn được phép làm lại cải thiện `bestScore` (`DEC-QUIZ-02`). | Đã chốt & triển khai |
 | AC-UC10-05 | **Given** người gọi là TRAINER/HR/ADMIN, **When** gửi bài thi tính điểm qua endpoint submit, **Then** backend từ chối; xem trước nội dung không tạo QuizAttempt. | Đang triển khai |
 | AC-UC10-06 | **Given** phiên thi được khởi tạo hoặc khôi phục qua `POST /quizzes/:id/start` lưu bền vững trong bảng PostgreSQL `QuizSession` kèm `QuizSnapshot` bất biến và `attemptId`, **When** gọi `POST /quizzes/:id/submit`, **Then** request bắt buộc truyền `attemptId`; nếu quá hạn `expiresAt` (+ `15 giây` ân hạn mạng), server ghi nhận lượt thi `EXPIRED` (`0%`) và trả `422`. | Đã triển khai (`PR #101`, `quiz.service.spec.ts`, `MT-031` PASS) |
-| AC-UC10-07 | **Given** EMPLOYEE đang làm quiz trong một `QuizSession` đang mở và đã chọn đáp án, **When** tải lại trang bằng F5 (hoặc ngay cả khi khởi động lại dịch vụ cache), **Then** phiên thi cùng `QuizSnapshot` và mốc thời gian gốc được khôi phục từ PostgreSQL `QuizSession`, các đáp án đã chọn không bị mất và thời lượng không bị đặt lại. | Đã triển khai (`PR #101`, `quiz.service.spec.ts`, `MT-031` PASS) |
+| AC-UC10-07 | **Given** EMPLOYEE đang làm quiz trong một `QuizSession` đang mở và đã chọn đáp án, **When** tải lại trang bằng F5 (hoặc ngay cả khi khởi động lại dịch vụ cache), **Then** phiên thi cùng `QuizSnapshot` (giữ nguyên thứ tự câu hỏi của phiên) và mốc thời gian gốc được khôi phục từ PostgreSQL `QuizSession`, các đáp án đã chọn không bị mất và thời lượng không bị đặt lại. | Đã triển khai (`PR #101`, `PR #124`, `quiz.service.spec.ts`, `MT-031` PASS) |
+| AC-UC10-08 | **Given** đề thi có cờ `shuffleQuestions` (mặc định `true`), **When** học viên bắt đầu lượt thi mới qua `POST /quizzes/:id/start` và nộp bài, **Then** khi bật trộn câu hỏi, thứ tự câu được xáo 1 lần bằng Fisher–Yates cho phiên mới (giữ nguyên thứ tự các phương án `options`, giữ nguyên khi F5/resume, thay đổi cấu hình chỉ áp dụng cho lượt mới); khi tắt, câu hỏi giữ thứ tự biên soạn UUID v7; chấm điểm tính theo `questionId` và `versionId` tính theo thứ tự UUID v7 nên trộn câu không tạo phiên bản đề mới. | Đã triển khai (`PR #124`, `quiz.service.spec.ts`) |
 
 ### UC-11 — Xem thông báo và chạy nhắc hạn
 
@@ -201,7 +203,7 @@ Tài liệu này bổ sung tiêu chí nghiệm thu có thể kiểm thử cho 15
 2. Với tiêu chí phụ thuộc môi trường (email, `STRICT_LESSON_ORDER`, Mock HRM), test case phải ghi rõ cấu hình và dữ liệu trước khi chạy.
 3. Kết quả kiểm thử phải lưu request/dữ liệu đầu vào, kết quả mong đợi, kết quả thực tế và bằng chứng; không suy luận pass chỉ từ việc giao diện hiển thị thành công.
 4. Các ngưỡng quiz, deadline và năng lực cần thống nhất theo [Business Rules Catalog](./BUSINESS-RULES-CATALOG.md).
-5. AC-UC10-06 và AC-UC10-07 đã được triển khai, nâng cấp sang bảng PostgreSQL `QuizSession` kèm `QuizSnapshot` tại PR #101 và kiểm chứng trong bộ kiểm thử tự động trên CI (`265/265` Jest unit tests / 17 suites gồm `22` ca Quiz trong `quiz.service.spec.ts`, `27/27` API E2E và `26` ca Playwright UI Smoke E2E).
+5. AC-UC10-06, AC-UC10-07 và AC-UC10-08 đã được triển khai, nâng cấp sang bảng PostgreSQL `QuizSession` kèm `QuizSnapshot` tại PR #101, bổ sung trộn câu hỏi `shuffleQuestions` / khóa lạc quan `expected` tại PR #124 và kiểm chứng trong bộ kiểm thử tự động trên CI (`269/269` Jest unit tests / 17 suites gồm `26` ca Quiz trong `quiz.service.spec.ts`, `27/27` API E2E và `26` ca Playwright UI Smoke E2E).
 
 ## 4. Tài liệu liên quan
 

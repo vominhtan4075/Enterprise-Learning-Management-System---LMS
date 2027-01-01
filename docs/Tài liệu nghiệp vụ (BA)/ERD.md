@@ -3,10 +3,10 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản | 1.3 — đồng bộ 100% theo `backend/prisma/schema.prisma` |
-| Ngày cập nhật | 31/12/2026 (`develop` sau PR #101–#121) |
+| Ngày cập nhật | 01/01/2027 (`develop` sau PR #101–#124) |
 | Mã dự án | DT02 — Corporate LMS (NovaTech Solutions) |
 | Hệ quản trị CSDL | PostgreSQL + extension `pgvector` (`vector(768)`) |
-| Quy mô lược đồ | **24 bảng** (14 bảng lõi `[W2]` + 3 bảng mở rộng `[EXT-09..11]` + 3 bảng AI Tutor RAG `[EXT-17..18]` + 2 bảng Phiên đăng nhập & Nhật ký quản trị `auth_sessions`, `user_audit_logs` + 2 bảng mới `departments`, `quiz_sessions`), **10 Enum** và **10 migrations** trong `backend/prisma/migrations/` |
+| Quy mô lược đồ | **24 bảng** (14 bảng lõi `[W2]` + 3 bảng mở rộng `[EXT-09..11]` + 3 bảng AI Tutor RAG `[EXT-17..18]` + 2 bảng Phiên đăng nhập & Nhật ký quản trị `auth_sessions`, `user_audit_logs` + 2 bảng mới `departments`, `quiz_sessions`), **10 Enum** và **11 migrations** trong `backend/prisma/migrations/` |
 
 ---
 
@@ -294,6 +294,7 @@ erDiagram
         int time_limit_min "> 0"
         QuizType quiz_type "MODULE|FINAL"
         int max_attempts "default 3 (1-20)"
+        boolean shuffle_questions "default true"
         boolean is_published "default false"
         datetime created_at
     }
@@ -319,7 +320,7 @@ erDiagram
         uuid user_id FK "ON DELETE CASCADE"
         datetime started_at
         datetime expires_at "index"
-        json snapshot "ảnh chụp đề thi lúc bắt đầu"
+        json snapshot "ảnh chụp đề thi lúc bắt đầu (thứ tự đã trộn nếu shuffle_questions=true)"
     }
 
     QUIZ_ATTEMPTS {
@@ -331,8 +332,8 @@ erDiagram
         int attempt_number
         string status "ACTIVE|SUBMITTED|EXPIRED"
         json answers "snapshot đáp án"
-        json quiz_snapshot "snapshot bộ câu hỏi"
-        string version_id "SHA-256, index(quiz_id, version_id)"
+        json quiz_snapshot "snapshot bộ câu hỏi theo thứ tự phiên thi"
+        string version_id "SHA-256 theo thứ tự biên soạn UUID v7, index(quiz_id, version_id)"
         int total_questions
         int correct_count
         string idempotency_key UK

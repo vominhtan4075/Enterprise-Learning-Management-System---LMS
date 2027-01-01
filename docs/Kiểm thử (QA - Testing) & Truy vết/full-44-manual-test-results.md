@@ -7,6 +7,8 @@
 - **Môi trường kiểm thử:** Azure Staging Japan East (`https://novatech-lms.duckdns.org`, `docker-compose.staging.yml`, `5/5` container `healthy`, `GET /api/v1/health` `200` `database=connected, redis=connected`)
 - **Ngày cập nhật chốt Tuần 9:** 26/12/2026 *(UAT chéo Tuần 9: Đức Huy kiểm chéo `MT-033`, `MT-038`–`MT-042` **6/6 PASS** ngày 22/12; Ngọc Trâm hoàn tất bước chờ hết giờ `00:00` tự nộp ở `MT-031` ngày 22/12; Minh Tân xác minh độc lập đóng **8/8** lỗi cũ PR #68 & PR #71 và chạy chốt kiểm thử tự động ngày 26/12)*
 
+> **Lưu ý lịch sử (`01/01/2027`):** Tài liệu này lưu giữ biên bản chốt 44/44 kịch bản chức năng Tuần 9 (`26–28/12/2026`). Số liệu kiểm thử tự động hiện hành trên nhánh `develop` sau PR #124 (`269/269` Jest unit tests, `27` API E2E, `26` UI Smoke E2E) được duy trì tại [TEST-CASE-CATALOG.md](./TEST-CASE-CATALOG.md) và [TRACEABILITY-MATRIX.md](./TRACEABILITY-MATRIX.md).
+
 ---
 
 ## 1. Tóm Tắt Kết Quả Toàn Bộ 44 Kịch Bản (`develop` @ `eeff5bd`)

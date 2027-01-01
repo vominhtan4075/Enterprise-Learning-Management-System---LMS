@@ -5,7 +5,7 @@
 Bộ test này gồm **44 kịch bản chức năng MVP v1.0** (`MT-001`–`MT-044`) dùng để test thủ công giao diện và API của Corporate LMS theo 4 vai trò:
 EMPLOYEE, TRAINER, HR và ADMIN.
 
-> **Trạng thái cập nhật (`28/12/2026` @ `0fade77`, sau PR #101–#106):** Toàn bộ 44/44 kịch bản trong bộ này đã được thực thi và chốt **44/44 PASS** tại [full-44-manual-test-results.md](./full-44-manual-test-results.md) (giữ cố định mã `MT-001`–`MT-044` để khớp biểu mẫu Mục 11 Google Docs). Các nhãn menu/nút trong bước kiểm thử dưới đây đã được đồng bộ theo bản chuẩn hóa giao diện PR #106. Bộ kiểm thử tự động hiện đạt **258/258 Jest unit tests** (17 suites), **19 API E2E** và **26 Playwright UI Smoke E2E** (tích hợp chạy tự động trên CI cùng Frontend ESLint nghiêm ngặt từ PR #105), bao phủ thêm các tính năng mới ở PR #101–#106 (quản lý & chuyển nhân sự phòng ban trên `/users`, gia hạn hàng loạt đa khóa trên `/enrollments`, phiên bản đề thi & chặn xóa đề đã có lượt thi, 35 hành động nhật ký quản trị trên `/audit-logs`, bảo vệ tài khoản đã khóa khi đồng bộ HRM và 5 biểu đồ điều hành trên `/dashboard`) cùng checklist mở rộng tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md).
+> **Trạng thái cập nhật (`01/01/2027` @ `5ac7018`, sau PR #101–#124):** Toàn bộ 44/44 kịch bản trong bộ này đã được thực thi và chốt **44/44 PASS** tại [full-44-manual-test-results.md](./full-44-manual-test-results.md) (giữ cố định mã `MT-001`–`MT-044` để khớp biểu mẫu Mục 11 Google Docs). Các nhãn menu/nút trong bước kiểm thử dưới đây đã được đồng bộ theo bản chuẩn hóa giao diện PR #106. Bộ kiểm thử tự động hiện đạt **269/269 Jest unit tests** (17 suites), **27 API E2E** (gồm `GAP-07`/`GAP-08` tại PR #116) và **26 Playwright UI Smoke E2E** (tích hợp chạy tự động trên CI cùng Frontend ESLint nghiêm ngặt từ PR #105), bao phủ thêm các tính năng mới ở PR #101–#124 (quản lý & chuyển nhân sự phòng ban trên `/users`, gia hạn hàng loạt đa khóa trên `/enrollments`, phiên bản đề thi, trộn câu hỏi `shuffleQuestions` + khóa lạc quan `expected` + ẩn câu hỏi trước `/start`, chặn xóa đề đã có lượt thi, 35 hành động nhật ký quản trị trên `/audit-logs`, bảo vệ tài khoản đã khóa khi đồng bộ HRM và 5 biểu đồ điều hành trên `/dashboard`) cùng checklist mở rộng tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md).
 
 Tài liệu bám theo:
 
@@ -387,7 +387,7 @@ browser log hoặc console và dữ liệu test.
   3. Nhập passing score, time limit và số lượt.
   4. Thêm câu hỏi MCQ (2–6 phương án `A–F`), đáp án đúng và giải thích *(nhãn kỹ năng đánh giá kế thừa tự động từ `Course.skillName`)*.
   5. Lưu/publish quiz.
-- **Kết quả mong đợi:** Quiz/câu hỏi hợp lệ được lưu; giá trị ngoài phạm vi (`passingScore` ngoài `70–100%`, `maxAttempts` ngoài `1–20`) bị từ
+- **Kết quả mong đợi:** Quiz/câu hỏi hợp lệ được lưu (từ PR #124 có thêm tùy chọn `shuffleQuestions` mặc định bật và lưu từng trường kèm khóa lạc quan `expected` trả `409` khi chỉnh sửa đồng thời); giá trị ngoài phạm vi (`passingScore` ngoài `70–100%`, `maxAttempts` ngoài `1–20`) bị từ
   chối; cả `TRAINER` và `ADMIN` đều bị chặn `422` khi publish quiz chưa có câu active (`DEC-QUIZ-05`).
 
 ### MT-027 — Không tạo quiz trùng trong cùng module
@@ -408,8 +408,7 @@ browser log hoặc console và dữ liệu test.
   1. Mở quiz đang làm.
   2. Xem danh sách câu hỏi và phương án.
   3. Mở Developer Tools/Network để kiểm tra response nếu cần.
-- **Kết quả mong đợi:** Không hiển thị `correctAnswer` hoặc `explanation` trước nộp
-  bài; quiz của role không được phép làm không tạo attempt.
+- **Kết quả mong đợi:** Từ PR #124, trước khi bấm Bắt đầu phiên, `GET /quizzes/:id` chỉ trả `questionCount`, lịch sử lượt thi và `questions: []`; sau khi bấm Bắt đầu (`POST /start`), danh sách câu hỏi không chứa `correctAnswer` hoặc `explanation` trước khi nộp bài; quiz của role không được phép làm không tạo attempt.
 
 ### MT-029 — Nộp quiz trượt và thi lại
 

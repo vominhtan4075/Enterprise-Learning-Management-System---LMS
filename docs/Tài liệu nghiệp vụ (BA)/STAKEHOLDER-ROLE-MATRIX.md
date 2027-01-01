@@ -10,7 +10,7 @@ Ma trận quyền được tổng hợp từ controller/guard backend, API Refer
 |---|---|
 | Dự án | Corporate LMS — NovaTech Solutions |
 | Phiên bản | 1.2 — đồng bộ hiện trạng repository (24 bảng, 91 REST endpoints, 20 trang App Router) |
-| Ngày cập nhật | 31/12/2026 (`develop` sau PR #101–#121) |
+| Ngày cập nhật | 01/01/2027 (`develop` sau PR #101–#124) |
 | Trạng thái | Đã triển khai theo baseline repository; các điểm mở mục 8 cần Product Owner/nghiệp vụ xác nhận |
 | Cơ sở kỹ thuật | API dưới `/api/v1` (16 controllers / 91 endpoints), JWT/RBAC, PostgreSQL (24 bảng) và Next.js App Router (20 trang) |
 
@@ -40,14 +40,14 @@ Ma trận quyền được tổng hợp từ controller/guard backend, API Refer
 - Xem khóa học/lộ trình được giao và phạm vi nội dung của bản thân.
 - Đọc nội dung đã được mở; bị chặn nếu chưa ghi danh (`403 NOT_ENROLLED`) hoặc chưa mở khóa (`422 BR02_LOCK_CONSTRAINT`).
 - Đánh dấu bài học hoàn thành và xem tiến độ cá nhân theo quy tắc thống nhất `requiredLessons`.
-- Làm quiz chính thức qua phiên thi bền vững `QuizSession` (`POST /quizzes/:id/start`, `POST /quizzes/:id/submit` kèm `attemptId`), xem điểm/lượt thi còn lại và gợi ý ôn tập.
+- Làm quiz chính thức qua phiên thi bền vững `QuizSession` (`POST /quizzes/:id/start`, `POST /quizzes/:id/submit` kèm `attemptId`), xem điểm/lượt thi còn lại và gợi ý ôn tập; trước khi bắt đầu phiên, `GET /quizzes/:id` chỉ trả thông tin đề, `questionCount`, lịch sử lượt thi và `questions: []`, chỉ trả câu hỏi (ẩn đáp án) khi bắt đầu/tiếp tục phiên.
 - Sử dụng AI Tutor (`/ai/chat`, `/ai/sessions`) trong phạm vi học liệu đã mở khóa (15 câu/60 giây).
 - Xem hồ sơ năng lực cá nhân, `Hồ sơ cá nhân` (`/profile`) và `Thông báo` (`/notifications`).
 - Không được biên soạn khóa học/quiz, giao/gia hạn ghi danh hoặc quản trị người dùng/phòng ban.
 
 ### 3.2 TRAINER — Giảng viên
 
-- Tạo và quản lý khóa học do mình sở hữu (bắt buộc chọn 1 trong 4 nhóm kỹ năng chuẩn `COURSE_SKILLS`); biên soạn module, lesson, file PDF/Markdown, quiz và câu hỏi.
+- Tạo và quản lý khóa học do mình sở hữu (bắt buộc chọn 1 trong 4 nhóm kỹ năng chuẩn `COURSE_SKILLS`); biên soạn module, lesson, file PDF/Markdown, quiz (gồm tùy chọn trộn câu hỏi `shuffleQuestions` và khóa lạc quan `expected` trả `409` khi chỉnh sửa đồng thời) và câu hỏi.
 - Xem lịch sử phiên bản đề thi (`GET /quizzes/:id/versions` và `GET /quizzes/:id/versions/:versionId`) của các khóa do mình tạo.
 - Bị chặn xóa quiz (`422`) nếu đề đã có `QuizAttempt` hoặc `QuizSession` hoạt động (phải dùng hủy xuất bản `unpublish`); xóa câu hỏi thực hiện xóa mềm (`deletedAt`, `isActive: false`).
 - Giao khóa học đơn; xem và gia hạn deadline (kể cả hàng loạt qua `POST /enrollments/extend`) **chỉ trên các khóa học mình tạo hoặc trực tiếp phụ trách** — bị chặn `403` đối với mọi lộ trình và không có quyền hủy ghi danh (`DELETE /enrollments/:id`).
@@ -101,10 +101,10 @@ Ký hiệu:
 | Tạo/sửa/xóa/publish khóa học (chọn 4 nhóm `COURSE_SKILLS`) | Không | Scope — khóa mình sở hữu | Không | Toàn quyền |
 | Soạn module, lesson, upload file PDF / `.md` | Không | Scope — khóa mình sở hữu | Không | Toàn quyền |
 | Xem bài học/PDF | Scope — cần enrollment và mở khóa | Theo quyền xem trước/scope | Theo quyền xem | Theo quyền quản trị |
-| Tạo/sửa/publish/unpublish quiz và tạo/sửa/xóa mềm câu hỏi | Không | Scope — khóa mình sở hữu | Không | Toàn quyền |
+| Tạo/sửa/publish/unpublish quiz (gồm `shuffleQuestions`, khóa lạc quan `expected`) và tạo/sửa/xóa mềm câu hỏi | Không | Scope — khóa mình sở hữu | Không | Toàn quyền |
 | Xóa quiz đã có `QuizAttempt` hoặc `QuizSession` (`DELETE /quizzes/:id`) | Không | Bị chặn (`422` — dùng `unpublish`) | Không | Bị chặn (`422` — dùng `unpublish`) |
 | Xem lịch sử phiên bản đề thi (`GET /quizzes/:id/versions*`) | Không | Scope — khóa mình tạo | Không | Toàn quyền |
-| Xem quiz/đáp án cho mục đích quản trị | Không — đáp án bị ẩn | Đầy đủ đáp án (khóa mình tạo) | Xem đề ẩn đáp án (khóa published) | Đầy đủ đáp án |
+| Xem quiz/đáp án cho mục đích quản trị | Không — trước phiên chỉ nhận `questionCount` & `questions: []`; trong phiên ẩn đáp án | Đầy đủ đáp án (khóa mình tạo) | Xem đề ẩn đáp án (khóa published) | Đầy đủ đáp án |
 | Bắt đầu/nộp quiz chính thức (`QuizSession` / `attemptId`) | Có — nếu mở khóa và còn lượt | Không (`403`) | Không (`403`) | Không (`403`) |
 | Xem lộ trình | Scope — lộ trình được giao | Có | Có | Có |
 | Kiểm định lộ trình | Không | Xem/validate | Có | Có |

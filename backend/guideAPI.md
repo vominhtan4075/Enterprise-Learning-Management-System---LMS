@@ -1,6 +1,6 @@
 # Tài Liệu API Backend – Corporate LMS NovaTech (DT02)
 
-> **Tài liệu chuẩn hóa tích hợp Frontend & Kiểm thử QA/BA.** Khớp 100% với mã nguồn Backend hiện hành (**16 Controllers / 91 REST Endpoints**, cập nhật `29/12/2026` @ `308a72b`) và Swagger OpenAPI (`/api/docs`).
+> **Tài liệu chuẩn hóa tích hợp Frontend & Kiểm thử QA/BA.** Khớp 100% với mã nguồn Backend hiện hành (**16 Controllers / 91 REST Endpoints**, cập nhật `01/01/2027` @ `5ac7018`, sau PR #124) và Swagger OpenAPI (`/api/docs`).
 
 ---
 
@@ -87,11 +87,11 @@
 | | `POST /progress/update` | `EMPLOYEE` | Đánh dấu hoàn thành bài học (kiểm tra `BR-02`) |
 | **Notif** | `GET /notifications`, `PATCH /notifications/:id/read`, `PATCH /notifications/read-all` | Mọi Role | Danh sách thông báo (`unreadCount`) & đánh dấu đã đọc |
 | | `POST /notifications/reminders/run` | `ADMIN, HR` | Chạy thủ công tiến trình quét nhắc hạn (`D-3, D-1, D-0`) & đánh dấu `OVERDUE` |
-| **Quizzes** | `GET /quizzes/:id` | Mọi Role *(theo scope)* | `EMPLOYEE`: ẩn đáp án + lịch sử thi + `activeSession`; `HR`: ẩn đáp án (khóa đã publish); `TRAINER` *(owner)* / `ADMIN`: đầy đủ đáp án & cấu hình (`TRAINER` khác nhận `404`) |
-| | `POST /quizzes/:id/start`, `POST /quizzes/:id/submit` | `EMPLOYEE` | Khởi tạo/khôi phục phiên đếm ngược (chống F5) & Nộp bài chấm điểm (`BR-01`, `maxAttempts`) |
+| **Quizzes** | `GET /quizzes/:id` | Mọi Role *(theo scope)* | `EMPLOYEE`: chưa mở phiên chỉ nhận `questionCount` + lịch sử + `questions: []`, trong phiên nhận câu hỏi ẩn đáp án + `activeSession`; `HR`: ẩn đáp án (khóa đã publish); `TRAINER` *(owner)* / `ADMIN`: đầy đủ đáp án & cấu hình (`TRAINER` khác nhận `404`) |
+| | `POST /quizzes/:id/start`, `POST /quizzes/:id/submit` | `EMPLOYEE` | Khởi tạo/khôi phục phiên đếm ngược (trộn câu hỏi nếu `shuffleQuestions=true`, chống F5) & Nộp bài chấm điểm (`BR-01`, `maxAttempts`, `versionId` theo UUID v7) |
 | | `GET /quizzes/:id/retake-suggestions` | Mọi Role *(lịch sử cá nhân)* | Gợi ý bài học cần ôn tập từ lượt thi chưa đạt (`BR-03`) |
-| | `POST /modules/:moduleId/quiz`, `PUT/DELETE /quizzes/:id` | `TRAINER` *(owner)*, `ADMIN` | Tạo (`1-1` Module), cấu hình/xuất bản (cả `ADMIN` cần `>= 1` câu active), xóa đề (chặn cả `ADMIN` khi đã có lượt thi/phiên thi) |
-| | `GET /quizzes/:id/versions`, `GET /quizzes/:id/versions/:versionId` | `TRAINER` *(owner)*, `ADMIN` | Danh sách các phiên bản đề đã có kết quả & xem lại `QuizSnapshot` đóng băng (câu hỏi và đáp án gốc) |
+| | `POST /modules/:moduleId/quiz`, `PUT/DELETE /quizzes/:id` | `TRAINER` *(owner)*, `ADMIN` | Tạo (`1-1` Module, gồm `shuffleQuestions`), cấu hình/xuất bản (khóa lạc quan `expected` trả `409`, cả `ADMIN` cần `>= 1` câu active), xóa đề (chặn cả `ADMIN` khi đã có lượt thi/phiên thi) |
+| | `GET /quizzes/:id/versions`, `GET /quizzes/:id/versions/:versionId` | `TRAINER` *(owner)*, `ADMIN` | Danh sách các phiên bản đề đã có kết quả & xem lại `QuizSnapshot` đóng băng (câu hỏi và đáp án gốc theo thứ tự UUID v7) |
 | | `POST /quizzes/:id/questions`, `PUT/DELETE /questions/:id` | `TRAINER` *(owner)*, `ADMIN` | Thêm, sửa, xóa mềm câu hỏi trắc nghiệm MCQ (`2–6` phương án) |
 | | `GET /quizzes/questions-template`, `POST /quizzes/:id/questions/import-excel` | `TRAINER` *(owner)*, `ADMIN` | Tải file Excel mẫu & Nhập hàng loạt bộ câu hỏi từ `.xlsx` |
 | **Reports** | `GET /reports/dashboard`, `GET /reports/competency-matrix/me` | Mọi Role | Dashboard theo 4 Role & Hồ sơ năng lực cá nhân (`NOT_ASSESSED` cho môn chưa thi) |
@@ -212,26 +212,26 @@
 - Đồng bộ HRM giữ nguyên khóa tài khoản. Nhân sự đã khóa không được tự gán lộ trình khi đồng bộ và không nhận nhắc hạn.
 
 ### MODULE 11: QUIZZES & QUESTIONS (`/api/v1/quizzes`, `/api/v1/modules/:moduleId/quiz`, `/api/v1/questions`)
-> Hệ thống MVP v1.0 sử dụng câu hỏi **trắc nghiệm 1 đáp án đúng (MCQ `2–6` lựa chọn `A–F`)** (`options: [{ key, text }]` + `selectedOption`). Thứ tự câu hỏi cố định theo ID tuần tự thời gian (UUID v7, `orderBy: { id: 'asc' }`), đảm bảo chỉnh sửa nội dung không làm nhảy vị trí câu hỏi.
+> Hệ thống MVP v1.0 sử dụng câu hỏi **trắc nghiệm 1 đáp án đúng (MCQ `2–6` lựa chọn `A–F`)** (`options: [{ key, text }]` + `selectedOption`). Màn hình biên soạn và lịch sử phiên bản giữ thứ tự câu hỏi cố định theo ID tuần tự thời gian (UUID v7, `orderBy: { id: 'asc' }`). Từ PR #124, mỗi đề có cờ `shuffleQuestions` (mặc định `true`) trộn thứ tự câu hỏi 1 lần bằng Fisher–Yates khi bắt đầu phiên mới (giữ nguyên khi F5/resume, giữ nguyên thứ tự phương án `options`, chỉ áp dụng cho lượt mới và không tạo `versionId` mới).
 
 - **`GET /quizzes/:id`**:
-  - **`EMPLOYEE`:** Kiểm tra mở khóa `BR-02`. Trả `{ id, moduleId, title, passingScore, timeLimitMin, quizType, maxAttempts, isPublished, attemptsUsed, remainingAttempts, bestScore, hasPassed, attemptHistory[], activeSession, module: { id, title, moduleOrder, courseId }, questions: [{ id, questionText, options, skillName, conceptTag, relatedLessonId }] }` *(ẩn hoàn toàn `correctAnswer` & `explanation`)*.
+  - **`EMPLOYEE`:** Kiểm tra mở khóa `BR-02`. Trả `{ id, moduleId, title, passingScore, timeLimitMin, quizType, maxAttempts, shuffleQuestions, isPublished, attemptsUsed, remainingAttempts, bestScore, hasPassed, attemptHistory[], activeSession, questionCount, module: { id, title, moduleOrder, courseId }, questions }` — **khi chưa có phiên đang làm (`activeSession === null`), `questions` là mảng rỗng `[]`**; chỉ trả nội dung câu hỏi (ẩn hoàn toàn `correctAnswer` & `explanation`) trong phiên đang làm.
   - **`HR`:** Chỉ xem được đề của khóa học đã xuất bản và **bị ẩn hoàn toàn `correctAnswer` & `explanation`**.
-  - **`TRAINER` (chủ khóa học) & `ADMIN`:** Trả đầy đủ cả câu hỏi `isActive = false`, `correctAnswer`, `explanation`, `relatedLesson { id, title, lessonOrder }` và `_count: { quizAttempts }`. (`TRAINER` không phải chủ khóa học nhận `404`).
+  - **`TRAINER` (chủ khóa học) & `ADMIN`:** Trả đầy đủ cả `shuffleQuestions`, câu hỏi `isActive = false`, `correctAnswer`, `explanation`, `relatedLesson { id, title, lessonOrder }` và `_count: { quizAttempts }`. (`TRAINER` không phải chủ khóa học nhận `404`).
 - **`POST /quizzes/:id/start`** (`EMPLOYEE`):
-  - Mỗi cặp học viên và đề chỉ có một phiên đang mở trên PostgreSQL. Mở lại trả về cùng mã phiên, nội dung, ngưỡng điểm và mốc thời gian ban đầu.
+  - Mỗi cặp học viên và đề chỉ có một phiên đang mở trên PostgreSQL. Nếu `shuffleQuestions = true`, câu hỏi được trộn 1 lần bằng Fisher–Yates khi tạo phiên mới; mở lại/F5 trả về cùng mã phiên, cùng thứ tự câu hỏi đã đóng băng, ngưỡng điểm và mốc thời gian ban đầu.
   - `200 OK` trả `{ attemptId, quizId, startedAt, expiresAt, remainingSeconds, title, passingScore, maxAttempts, timeLimitMin, questions }`. Câu hỏi không chứa đáp án đúng. Hết lượt trả `422 QUIZ_MAX_ATTEMPTS_REACHED`.
 - **`POST /quizzes/:id/submit`** (`EMPLOYEE`):
   - Body: `{ "attemptId": "<mã từ /start>", "answers": [{ "questionId": "...", "selectedOption": "A" }] }`
-  - Gửi lại cùng `attemptId` trả kết quả đã lưu, không chấm lại. Thiếu mã trả `400`, mã lạ hoặc sai người dùng trả `409`.
+  - Gửi lại cùng `attemptId` trả kết quả đã lưu, không chấm lại. Thiếu mã trả `400`, mã lạ hoặc sai người dùng trả `409`. Chấm điểm theo `questionId` từ `QuizSession.snapshot` và tính `versionId` (SHA-256) trên thứ tự biên soạn UUID v7 nên trộn câu không tạo phiên bản đề mới.
   - `201`: `{ attemptId, score, isPassed, attemptNumber, maxAttempts, remainingAttempts, suggestedLessons: [{ lessonId, lessonTitle }] }` *(chặn `422 QUIZ_MAX_ATTEMPTS_REACHED` nếu hết lượt; quá hạn giờ + 15s ân hạn mạng sẽ ghi nhận 1 lượt `EXPIRED`, `0%` và trả `422`)*.
 - **`GET /quizzes/:id/retake-suggestions`**:
   - `{ quizId?, lastAttemptScore?, message, suggestedLessons: [{ lessonId, lessonTitle }] }` *(nếu học viên đã có bất kỳ lượt nào Đạt thì trả thông báo đã hoàn thành kèm `suggestedLessons: []`; nếu chưa đạt thì hiển thị theo đúng `passingScore` cấu hình của đề)*.
 - **Quản trị Đề thi & Câu hỏi (`TRAINER` owner / `ADMIN`):**
-  - `POST /modules/:moduleId/quiz`: `{ title, passingScore?: 70..100, timeLimitMin?: 1..240 | null, maxAttempts?: 1..20, isPublished?: false }` *(quan hệ 1-1 với học phần, trùng trả `409`)*.
-  - `PUT /quizzes/:id`: Cập nhật cấu hình / bật `isPublished: true` *(bắt buộc `>= 1` câu hỏi `isActive = true` đối với cả `TRAINER` và `ADMIN`; chặn `TRAINER` hủy xuất bản khi khóa học đang có học viên `IN_PROGRESS`)*.
+  - `POST /modules/:moduleId/quiz`: `{ title, passingScore?: 70..100, timeLimitMin?: 1..240 | null, maxAttempts?: 1..20, shuffleQuestions?: boolean (default true), isPublished?: false }` *(quan hệ 1-1 với học phần, trùng trả `409`; chỉ `timeLimitMin` cho phép `null`)*.
+  - `PUT /quizzes/:id`: Cập nhật từng phần cấu hình (`title`, `quizType`, `passingScore`, `timeLimitMin` cho phép `null`, `maxAttempts`, `shuffleQuestions`, `isPublished`) kèm tùy chọn khóa lạc quan `expected` chứa giá trị gốc của các trường đang sửa — nếu giá trị gốc đã thay đổi đồng thời trả `409 CONFLICT` và không ghi audit; khi thành công ghi `QUIZ_SETTINGS_CHANGE` gồm cả `shuffleQuestions` (`Bật`/`Tắt`) *(bắt buộc `>= 1` câu hỏi `isActive = true` khi bật `isPublished: true` đối với cả `TRAINER` và `ADMIN`; chặn `TRAINER` hủy xuất bản khi khóa học đang có học viên `IN_PROGRESS`)*.
   - `DELETE /quizzes/:id` chặn cả Admin và Trainer khi có phiên đang mở hoặc có kết quả. Trainer còn bị chặn khi đề đang xuất bản và có người học.
-  - `GET /quizzes/:id/versions` liệt kê các phiên bản đã có kết quả. `GET /quizzes/:id/versions/:versionId` trả đề và đáp án gốc cho Admin hoặc Trainer phụ trách. Lượt thi cũ thiếu bản chụp vẫn giữ điểm.
+  - `GET /quizzes/:id/versions` liệt kê các phiên bản đã có kết quả. `GET /quizzes/:id/versions/:versionId` trả đề và đáp án gốc (theo thứ tự biên soạn UUID v7) cho Admin hoặc Trainer phụ trách. Lượt thi cũ thiếu bản chụp vẫn giữ điểm.
   - `POST /quizzes/:id/questions`: `{ questionText, options: [{ key, text }] (2–6 lựa chọn), correctAnswer, relatedLessonId?, skillName?, explanation?, conceptTag?, isActive? }` *(tự động kế thừa `Course.skillName` nếu bỏ trống `skillName`)*.
   - `PUT /questions/:id`, `DELETE /questions/:id` *(xóa mềm; chặn `TRAINER` tắt/xóa câu active cuối cùng nếu đề đang `isPublished: true`)*.
   - `GET /quizzes/questions-template`: Tải file mẫu `mau-nhap-cau-hoi-quiz.xlsx`.

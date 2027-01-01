@@ -19,7 +19,7 @@ Glossary thống nhất thuật ngữ tiếng Việt dùng trong SRS, Use Case, 
 | Quiz / bài kiểm tra | `Quiz` | Bài đánh giá gắn với một học phần; dùng thuật ngữ “quiz” khi nói về API/code, “bài kiểm tra” trong nội dung hướng người dùng. |
 | Câu hỏi | `Question` | Một câu hỏi thuộc quiz, có lựa chọn và đáp án đúng; thông tin đáp án/lời giải không được trả cho học viên trước khi nộp; hỗ trợ xóa mềm để bảo toàn snapshot lượt thi lịch sử. |
 | Phiên làm bài bền vững | `QuizSession` (`quiz_sessions`) | Bản ghi phiên thi đang mở lưu trong PostgreSQL (duy nhất theo `(quizId, userId)`), thay thế lưu trữ phiên trên Redis; giữ thời gian bắt đầu, hạn nộp và ảnh chụp đề thi. |
-| Ảnh chụp & phiên bản đề thi | `QuizSnapshot` / `versionId` | Ảnh chụp bộ câu hỏi tại thời điểm bắt đầu làm bài cùng mã băm SHA-256 (`versionId`) lưu trên `QuizAttempt` (kèm `totalQuestions`, `correctCount`) phục vụ chấm điểm nhất quán và tra cứu lịch sử qua `/quizzes/:id/versions*`. |
+| Ảnh chụp & phiên bản đề thi | `QuizSnapshot` / `versionId` | Ảnh chụp bộ câu hỏi tại thời điểm bắt đầu làm bài (giữ thứ tự câu của phiên thi, đã trộn nếu bật `shuffleQuestions`) lưu trên `QuizSession`/`QuizAttempt`, cùng mã băm SHA-256 (`versionId`) tính trên thứ tự biên soạn gốc UUID v7 (`versionSnapshot`) phục vụ chấm điểm nhất quán, không tạo phiên bản mới khi trộn câu và tra cứu lịch sử qua `/quizzes/:id/versions*`. |
 | Lượt làm bài | `QuizAttempt` | Một lần học viên nộp bài quiz; mỗi lượt có điểm, số thứ tự, snapshot/phiên bản đề và trạng thái đạt/không đạt. Không đồng nghĩa với chính quiz. |
 | Tiến độ bài học | `UserProgress` | Trạng thái hoàn thành của một bài học đối với một người dùng. |
 | Học liệu | Lesson content / `File` | Nội dung đính kèm hoặc văn bản của bài học. Metadata file được lưu trong DB; file nhị phân nằm trong vùng lưu trữ file. |
@@ -51,7 +51,9 @@ Glossary thống nhất thuật ngữ tiếng Việt dùng trong SRS, Use Case, 
 | Điểm đạt quiz | `passingScore` | Ngưỡng phần trăm được cấu hình trên một quiz; mặc định hiện tại là 70%, giá trị backend chấp nhận từ 70 đến 100. |
 | Điểm quiz | `score` | Điểm phần trăm của một lượt thi. Không đồng nhất với điểm năng lực đã tổng hợp theo kỹ năng. |
 | Số lượt tối đa | `maxAttempts` | Số lần nộp quiz tối đa cho một người dùng; mặc định 3, DTO hiện cho phép 1–20. |
-| Thời lượng quiz | `timeLimitMin` | Thời lượng làm quiz tính bằng phút (`1–240`) nếu được cấu hình. Khác với deadline enrollment; phiên thi bền vững lưu trong PostgreSQL (`quiz_sessions`) khởi tạo và kiểm soát hết giờ phía server qua `POST /quizzes/:id/start`. |
+| Thời lượng quiz | `timeLimitMin` | Thời lượng làm quiz tính bằng phút (`1–240`, truyền `null` để bỏ giới hạn) nếu được cấu hình. Khác với deadline enrollment; phiên thi bền vững lưu trong PostgreSQL (`quiz_sessions`) khởi tạo và kiểm soát hết giờ phía server qua `POST /quizzes/:id/start`. |
+| Trộn thứ tự câu hỏi | `shuffleQuestions` | Cờ boolean trên `Quiz` (mặc định `true`, từ PR #124): khi bật, trộn thứ tự câu hỏi 1 lần bằng Fisher–Yates lúc tạo phiên mới (`POST /quizzes/:id/start`), giữ nguyên khi F5/resume, giữ nguyên thứ tự phương án, chỉ áp dụng cho lượt mới và không tạo `versionId` mới. |
+| Khóa lạc quan cấu hình đề | `expected` (`PUT /quizzes/:id`) | Trường tùy chọn chứa giá trị gốc của các trường cấu hình đang sửa để kiểm tra tranh chấp đồng thời; trả `409 CONFLICT` và không ghi audit nếu đề đã bị người khác thay đổi trước đó. |
 | Quiz học phần | `MODULE` | Loại quiz gắn với học phần. |
 | Quiz cuối | `FINAL` | Giá trị `QuizType` dành cho quiz cuối. Không tự suy ra điều kiện mở khóa đặc biệt chỉ từ nhãn này; xem [Business Rules Catalog](./BUSINESS-RULES-CATALOG.md). |
 | Năng lực | Competency | Mức độ thể hiện kỹ năng của nhân viên, được đánh giá từ kết quả quiz theo logic hiện tại. |

@@ -1,6 +1,6 @@
 # Sơ đồ tổng quan và luồng nghiệp vụ Corporate LMS
 
-> Các sơ đồ mô tả luồng và đối tượng theo repository hiện tại (đồng bộ tới 31/12/2026, nhánh `develop` sau PR #101–#121), không phải thiết kế tương lai. Mã nguồn là căn cứ khi tài liệu thiết kế và hành vi triển khai khác nhau. Mermaid có thể xem trực tiếp trên GitHub hoặc trong Markdown preview của VS Code.
+> Các sơ đồ mô tả luồng và đối tượng theo repository hiện tại (đồng bộ tới 01/01/2027, nhánh `develop` sau PR #101–#124), không phải thiết kế tương lai. Mã nguồn là căn cứ khi tài liệu thiết kế và hành vi triển khai khác nhau. Mermaid có thể xem trực tiếp trên GitHub hoặc trong Markdown preview của VS Code.
 
 ## 1. Sơ đồ tổng quan hệ thống
 
@@ -131,7 +131,7 @@ flowchart TD
     Handler --> Logout["POST /auth/logout thu hồi phiên/token"]
 ```
 
-**Mô tả luồng:** Người dùng xác thực bằng email và mật khẩu. Nếu tài khoản yêu cầu đổi mật khẩu lần đầu, hệ thống đưa người dùng qua luồng đổi mật khẩu trước khi sử dụng các API được bảo vệ. Với mỗi request tiếp theo, backend lần lượt kiểm tra giới hạn tốc độ, JWT, trạng thái đổi mật khẩu bắt buộc và quyền vai trò. Request không đạt điều kiện bị từ chối bằng lỗi phù hợp; request hợp lệ mới được chuyển đến xử lý nghiệp vụ. Đăng xuất hoặc đổi mật khẩu làm token hiện tại mất hiệu lực theo cơ chế token version.
+**Mô tả luồng:** Người dùng xác thực bằng email và mật khẩu. Nếu tài khoản yêu cầu đổi mật khẩu lần đầu, hệ thống đưa người dùng qua luồng đổi mật khẩu trước khi sử dụng các API được bảo vệ. Với mỗi request tiếp theo, backend lần lượt kiểm tra giới hạn tốc độ, JWT, trạng thái đổi mật khẩu bắt buộc và quyền vai trò. Request không đạt điều kiện bị từ chối bằng lỗi phù hợp; request hợp lệ mới được chuyển đến xử lý nghiệp vụ. Đổi mật khẩu (hoặc đổi vai trò, khóa tài khoản) làm tăng `tokenVersion` và thu hồi toàn bộ phiên của tài khoản; còn đăng xuất (`POST /auth/logout`) chỉ xóa bản ghi `auth_sessions` của phiên trình duyệt hiện tại và xóa cookie `lms_refresh` để cô lập phiên giữa các trình duyệt.
 
 ## 4. Luồng biên soạn và xuất bản khóa học
 
@@ -214,17 +214,17 @@ flowchart TD
     Complete --> SaveProgress["POST /progress/update lưu UserProgress"]
     SaveProgress --> Next{"Còn nội dung cần học hoặc quiz đã mở?"}
     Next -- "Còn bài học" --> Study
-    Next -- "Quiz mở" --> QuizInfo["GET /quizzes/:id xem thông tin đề ẩn đáp án"]
+    Next -- "Quiz mở" --> QuizInfo["GET /quizzes/:id xem questionCount và lịch sử (chưa trả câu hỏi trước khi bắt đầu)"]
     Next -- "Hết nội dung" --> CompleteEnrollment["Đối soát điều kiện hoàn tất, cập nhật ghi danh nếu đạt"]
     QuizInfo --> Limit{"Còn lượt thi và quiz có thể làm?"}
     Limit -- "Không" --> BlockQuiz["Chặn làm bài (hết lượt hoặc chưa mở khóa)"]
-    Limit -- "Có" --> StartQuiz["POST /quizzes/:id/start tạo hoặc khôi phục QuizSession trên PostgreSQL"]
-    StartQuiz --> Snapshot["Trả attemptId và QuizSnapshot đóng băng (ẩn correctAnswer)"]
+    Limit -- "Có" --> StartQuiz["POST /quizzes/:id/start tạo hoặc khôi phục QuizSession (trộn câu hỏi nếu shuffleQuestions=true)"]
+    StartQuiz --> Snapshot["Trả attemptId và QuizSnapshot đóng băng (ẩn correctAnswer, giữ nguyên thứ tự khi F5)"]
     Snapshot --> Take["Chọn đáp án và theo dõi đồng hồ từ expiresAt"]
     Take --> Submit["POST /quizzes/:id/submit với attemptId và answers (idempotent)"]
     Submit --> ExpiredCheck{"Quá hạn expiresAt + 15 giây trễ mạng?"}
     ExpiredCheck -- "Có" --> RecordExpired["Lưu QuizAttempt EXPIRED (0%, trả 422)"]
-    ExpiredCheck -- "Không" --> Grade["Chấm từ QuizSession.snapshot, tính SHA-256 versionId, lưu QuizAttempt"]
+    ExpiredCheck -- "Không" --> Grade["Chấm từ QuizSession.snapshot, tính versionId theo UUID v7, lưu QuizAttempt"]
     Grade --> Passed{"Điểm >= passingScore?"}
     Passed -- "Có" --> PassedFlow["Đánh dấu đạt, cập nhật tiến độ và ma trận năng lực"]
     Passed -- "Không" --> Suggest["Trả gợi ý bài học liên quan để ôn tập (BR-03)"]
@@ -236,7 +236,7 @@ flowchart TD
 
 **Mô tả luồng:** Học viên chỉ truy cập khóa học mình được giao. Backend kiểm tra enrollment và trạng thái mở khóa trước khi trả nội dung. Khi hoàn thành bài, tiến độ được ghi vào `UserProgress`, sau đó hệ thống xác định nội dung tiếp theo hoặc quiz sẵn sàng làm.
 
-**Phiên thi bền vững và đóng băng phiên bản đề (`QuizSession` & `QuizSnapshot`):** Khi bắt đầu làm bài, `POST /quizzes/:id/start` khởi tạo hoặc khôi phục bản ghi `QuizSession` trên PostgreSQL (thay thế cơ chế lưu phiên trên Redis) kèm mốc `expiresAt` và bản chụp `QuizSnapshot` bất biến (ẩn `correctAnswer`), trả về `attemptId`. Khi nộp bài qua `POST /quizzes/:id/submit`, backend yêu cầu `{ attemptId, answers }` và đảm bảo idempotent theo `idempotencyKey = attemptId`, chấm điểm trực tiếp từ `QuizSession.snapshot`, tính mã băm SHA-256 `versionId` và lưu `quizSnapshot`, `totalQuestions`, `correctCount` vào `QuizAttempt`. Nếu nộp vượt quá `expiresAt` kèm 15 giây trễ mạng, lượt thi bị ghi nhận `EXPIRED` (`0%`, `422`). Để bảo toàn lịch sử thi, `DELETE /quizzes/:id` chặn cả `ADMIN` lẫn `TRAINER` (`422`) khi đề đã có lượt thi hoặc phiên thi đang mở (hướng dẫn hủy xuất bản thay thế); `DELETE /questions/:id` thực hiện xóa mềm (`deletedAt`, `isActive: false`); giảng viên chủ khóa và `ADMIN` có thể tra cứu lịch sử phiên bản đề qua `GET /quizzes/:id/versions` và `GET /quizzes/:id/versions/:versionId`.
+**Phiên thi bền vững, trộn câu hỏi và đóng băng phiên bản đề (`QuizSession` & `QuizSnapshot`):** Khi `EMPLOYEE` mở trang đề thi trước khi bắt đầu phiên, `GET /quizzes/:id` chỉ trả thông tin đề, `questionCount`, lịch sử lượt thi và `questions: []`. Khi bắt đầu làm bài, `POST /quizzes/:id/start` khởi tạo hoặc khôi phục bản ghi `QuizSession` trên PostgreSQL kèm mốc `expiresAt` và bản chụp `QuizSnapshot` bất biến (ẩn `correctAnswer`), trả về `attemptId`. Nếu `shuffleQuestions = true` (mặc định từ PR #124), hệ thống trộn thứ tự câu hỏi một lần bằng Fisher–Yates khi tạo phiên mới (giữ nguyên thứ tự các phương án `options`, giữ nguyên thứ tự câu khi F5/tiếp tục phiên, thay đổi cài đặt chỉ áp dụng cho lượt mới). Khi nộp bài qua `POST /quizzes/:id/submit`, backend yêu cầu `{ attemptId, answers }` và đảm bảo idempotent theo `idempotencyKey = attemptId`, chấm điểm trực tiếp từ `QuizSession.snapshot`, tính mã băm SHA-256 `versionId` trên `versionSnapshot` đã sắp lại theo thứ tự biên soạn UUID v7 (do đó việc trộn câu không tạo phiên bản đề mới) và lưu `quizSnapshot`, `totalQuestions`, `correctCount` vào `QuizAttempt`. Nếu nộp vượt quá `expiresAt` kèm 15 giây trễ mạng, lượt thi bị ghi nhận `EXPIRED` (`0%`, `422`). Để bảo toàn lịch sử thi, `DELETE /quizzes/:id` chặn cả `ADMIN` lẫn `TRAINER` (`422`) khi đề đã có lượt thi hoặc phiên thi đang mở (hướng dẫn hủy xuất bản thay thế); `DELETE /questions/:id` thực hiện xóa mềm (`deletedAt`, `isActive: false`); giảng viên chủ khóa và `ADMIN` có thể tra cứu lịch sử phiên bản đề qua `GET /quizzes/:id/versions` và `GET /quizzes/:id/versions/:versionId` (trả theo thứ tự biên soạn UUID v7). Khi sửa cấu hình đề qua `PUT /quizzes/:id`, backend hỗ trợ trường `expected` khóa lạc quan (`409 CONFLICT` nếu giá trị gốc đã thay đổi đồng thời) và ghi nhận thêm `shuffleQuestions` vào nhật ký `QUIZ_SETTINGS_CHANGE`.
 
 **Quy tắc mở khóa và tính bài học bắt buộc (`requiredLessons`):** Hàm `requiredLessons(lessons, hasPublishedQuiz)` trong `unlock-engine.ts` được dùng thống nhất trên `unlock-engine`, `courses`, `enrollments` và `learning-paths`: nếu một học phần không có quiz xuất bản và tất cả bài học trong học phần đều đánh dấu tùy chọn (`isRequired = false`), toàn bộ bài học trong học phần đó vẫn được tính vào tiến độ và điều kiện mở khóa để học phần không tự hoàn thành khống ở mức 0%. Cấu hình `STRICT_LESSON_ORDER` mặc định là `false`.
 
@@ -274,7 +274,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    Cron["Scheduler theo REMINDER_CRON (mặc định 08:00, Asia/Ho_Chi_Minh)"] --> Scan["Quét ghi danh và deadline"]
+    Cron["Scheduler @Cron('0 8 * * *', Asia/Ho_Chi_Minh) chạy 08:00 hằng ngày"] --> Scan["Quét ghi danh và deadline"]
     HRAction["HR / ADMIN chạy thủ công"] --> Scan
     Scan --> Due{"Đến mốc nhắc D-3 / D-1 / D-0?"}
     Due -- "Có" --> Reminder["Tạo DEADLINE_REMINDER"]
@@ -369,7 +369,7 @@ Bảng `user_audit_logs` được mở rộng từ 6 lên **35 giá trị `UserA
 
 ## 11. Sơ đồ đối tượng / quan hệ dữ liệu (24 bảng)
 
-> Xem đầy đủ sơ đồ ERD chi tiết thuộc tính, 10 Enum và danh mục ràng buộc/chỉ mục (10 migrations) tại [ERD.md](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/ERD.md).
+> Xem đầy đủ sơ đồ ERD chi tiết thuộc tính, 10 Enum và danh mục ràng buộc/chỉ mục (11 migrations) tại [ERD.md](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/ERD.md).
 
 ```mermaid
 erDiagram
@@ -411,7 +411,7 @@ erDiagram
 | `Role`, `Department`, `User` | Danh tính, quyền, vị trí, danh mục phòng ban chuẩn hóa (`ON UPDATE CASCADE`, `ON DELETE RESTRICT`) và trạng thái nhân sự. |
 | `AuthSession`, `UserAuditLog` | Phiên đăng nhập trình duyệt 8 giờ trên PostgreSQL và nhật ký quản trị bất biến cho 35 hành động `UserAuditAction` (kèm `enrollment` JSONB). |
 | `Course`, `Module`, `Lesson`, `File` | Cấu trúc khóa học (4 nhóm kỹ năng chuẩn) và học liệu; PDF được lưu ngoài DB, metadata lưu trong bảng `File`. |
-| `Quiz`, `Question`, `QuizSession`, `QuizAttempt` | Cấu hình đề thi, câu hỏi xóa mềm, phiên thi bền vững lưu `snapshot` trên PostgreSQL và kết quả lượt thi lưu `quizSnapshot`, `versionId` (SHA-256), `totalQuestions`, `correctCount`. |
+| `Quiz`, `Question`, `QuizSession`, `QuizAttempt` | Cấu hình đề thi (gồm cờ `shuffleQuestions`), câu hỏi xóa mềm, phiên thi bền vững lưu `snapshot` trên PostgreSQL và kết quả lượt thi lưu `quizSnapshot`, `versionId` (SHA-256 theo thứ tự biên soạn UUID v7), `totalQuestions`, `correctCount`. |
 | `LearningPath`, `PathCourse` | Lộ trình và các khóa học được sắp thứ tự bằng `stepOrder`. |
 | `CourseEnrollment`, `PathEnrollment` | Giao khóa/lộ trình cho một người, kèm deadline, trạng thái, tiến độ, nguồn và người giao. |
 | `UserProgress` | Trạng thái hoàn thành bài học của từng người. |

@@ -2,7 +2,7 @@
 
 > **Mục đích:** Tổng hợp ngắn gọn, dễ hiểu các điểm vướng về trải nghiệm người dùng cần thống nhất sớm trong Tuần 9 để cả nhóm (BA, Dev, Tester, QA) cùng xem, góp ý và chốt cách làm chung.
 >
-> **Trạng thái (cập nhật 26/12/2026 @ `e6a5897`):** Mục 1 (`UI-RISK-06` & `BUG-UI-02`) đã hoàn tất triển khai code cho **3/3 màn hình** (PR #88, PR #90, PR #94) · Mục 2 (`UI-RISK-08` / `BUG-UI-09`) đã triển khai **Phương án A** (PR #91) và xác minh PASS trên Azure Staging (`24/12`, `MT-037`).
+> **Trạng thái (cập nhật 26/12/2026 @ `e6a5897`, bổ sung 01/01/2027):** Biên bản trao đổi lịch sử Tuần 9 — Mục 1 (`UI-RISK-06` & `BUG-UI-02`) đã hoàn tất triển khai code cho **3/3 màn hình** (PR #88, PR #90, PR #94) và **đã verify đóng hoàn toàn `BUG-UI-02` trên Azure Staging ngày `31/12/2026` (PR #121)** · Mục 2 (`UI-RISK-08` / `BUG-UI-09`) đã triển khai **Phương án A** (PR #91) và xác minh PASS trên Azure Staging (`24/12`, `MT-037`).
 
 ---
 
