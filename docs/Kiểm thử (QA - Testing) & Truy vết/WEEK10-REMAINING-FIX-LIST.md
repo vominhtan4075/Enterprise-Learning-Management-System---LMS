@@ -5,7 +5,7 @@
 - **Trạng thái CI/CD (`31/12/2026`):** `FIX-02` → `FIX-10` đã **MERGED vào `develop` và live trên Azure Staging** (`https://novatech-lms.duckdns.org`); CI xanh toàn phần (`next build`, `oxlint`, `eslint`, **`265/265` Jest Unit Tests**, **`27` API E2E**, **`26` UI Smoke**); dữ liệu Staging giữ nguyên mốc **20 khóa thật / 380 câu hỏi + AI Tutor RAG `43/43` bài (`674` đoạn)**. Chỉ còn `FIX-11..13` (Cross-UAT trên Staging & Báo cáo Tuần 10).
 - **Mốc hoàn thành:** Trước **Code Freeze ngày `04/01/2027`** (chốt kiểm thử & báo cáo ngày `03/01/2027`).
 - **Tài liệu liên quan:**
-  - [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md) — Bảng 122 mục kiểm thử UI/UX (`120/122` đã kiểm, còn 2 mục trống `UI-R07-11`, `UI-R13-09` & các lỗi chờ verify đóng).
+  - [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md) — Bảng 122 mục kiểm thử UI/UX (`120/122` đã kiểm: `114 PASS` · `6 FAIL/Chờ verify` · `2 chưa chạy thủ công` gồm `UI-R07-11`, `UI-R13-09`).
   - [CONTENT-BANK-DATA-PLAN.md](../Kỹ%20thuật,%20Kiến%20trúc%20&%20Hiện%20trạng/CONTENT-BANK-DATA-PLAN.md) — Quy chuẩn Content Bank 20 khóa thật.
 
 ---
@@ -20,12 +20,12 @@
 | `FIX-04` | **P1** | `BUG-UI-02` — Sửa dòng đếm phụ & `syncTargets` dùng `prunedSelectedCodes` (`/hrm` Tab 1) | Thanh Trọng (SV03) | Đức Huy (verify) | **Closed (`31/12` — Đức Huy verify PASS trên Azure Staging)** |
 | `FIX-05` | **P1** | `BUG-UI-07` & `BUG-UI-06` — Bổ sung đủ thanh sticky mobile `< 1024px` & `scroll-mt-28` (`/quizzes/[id]`) | Thanh Trọng (SV03) | Ngọc Trâm (verify) | **Fixed in Code** (đủ timer, số câu đã làm, lưới câu hỏi, nút Nộp bài + `scroll-mt-28`; chờ verify Staging) |
 | `FIX-06` | **P1** | `BUG-UI-10` — Đổi ô nhập phương án trả lời sang `Textarea` nhiều dòng (`QuizManagerPanel`) | Thanh Trọng (SV03) | Ngọc Trâm (verify) | **Fixed in Code** (chờ verify Staging) |
-| `FIX-07` | **P1** | `BUG-UI-03` & `UI-RISK-07` — Debounce 250ms, bỏ lọc cục bộ thừa & sửa placeholder (`/hrm` Tab 3, `/enrollments`) | Thanh Trọng (SV03) | Đức Huy (`/hrm`), Minh Tân (`/enrollments`) | **Partial Verified (`31/12` — Đức Huy verify PASS `BUG-UI-03` `/hrm` Tab 3 trên Staging; chờ Minh Tân verify `/enrollments`)** |
-| `FIX-08` | **P1** | `UI-R09-04` — Bổ sung tiêu đề `<h1>` trên `/progress` | Thanh Trọng (SV03) | Minh Tân (verify) | **Fixed in Code** (chờ verify Staging) |
-| `FIX-09` | **P1** | `UI-R12-04` & `UI-R13-04` — Khóa nút chống bấm lặp (Xuất bản/Ẩn nháp ở `/courses`, xóa học phần/bài giảng ở Builder) | Thanh Trọng (SV03) | Minh Tân (verify) | **Fixed in Code** (chờ verify Staging) |
-| `FIX-10` | **P1** | `UI-RISK-05` — Bọc `overflow-x-auto` cho bảng lịch sử thi ở `/courses/[id]` | Thanh Trọng (SV03) | Minh Tân (verify) | **Fixed in Code** (chờ verify Staging) |
+| `FIX-07` | **P1** | `BUG-UI-03` & `UI-RISK-07` — Debounce 250ms, bỏ lọc cục bộ thừa & sửa placeholder (`/hrm` Tab 3, `/enrollments`) | Thanh Trọng (SV03) | Đức Huy (`/hrm`), Minh Tân (`/enrollments`) | **Closed (`31/12` — Đức Huy verify PASS `BUG-UI-03` `/hrm` Tab 3 & Minh Tân verify PASS `UI-RISK-07` `/enrollments` trên Azure Staging)** |
+| `FIX-08` | **P1** | `UI-R09-04` — Bổ sung tiêu đề `<h1>` trên `/progress` | Thanh Trọng (SV03) | Minh Tân (verify) | **Closed (`31/12` — Minh Tân verify PASS `UI-R09-04` trên Azure Staging)** |
+| `FIX-09` | **P1** | `UI-R12-04` & `UI-R13-04` — Khóa nút chống bấm lặp (Xuất bản/Ẩn nháp ở `/courses`, xóa học phần/bài giảng ở Builder) | Thanh Trọng (SV03) | Minh Tân (verify) | **Closed (`31/12` — Minh Tân verify PASS `UI-R12-04` `/courses` & `UI-R13-04` Builder trên Azure Staging)** |
+| `FIX-10` | **P1** | `UI-RISK-05` — Bọc `overflow-x-auto` cho bảng lịch sử thi ở `/courses/[id]` | Thanh Trọng (SV03) | Minh Tân (verify) | **Closed (`31/12` — Minh Tân verify PASS `UI-RISK-05` `/courses/[id]` trên Azure Staging)** |
 | `FIX-11` | **P1** | Hoàn tất 2 mục kiểm thử thủ công còn trống (`UI-R07-11`, `UI-R13-09`; đã chốt `UI-R13-08` PASS) | Ngọc Trâm (SV04) | Đức Huy (tổng hợp) | 2/122 mục chưa chạy (đã bổ sung 2 dòng lên Google Docs) |
-| `FIX-12` | **P1** | Kiểm thử chéo (Cross-UAT) trên Azure Staging đóng sạch `BUG-UI-02..10` và nhóm P1 | Ngọc Trâm, Đức Huy, Minh Tân | Cả nhóm | Chờ gộp các bản sửa `FIX-01..10` để verify đóng |
+| `FIX-12` | **P1** | Kiểm thử chéo (Cross-UAT) trên Azure Staging đóng sạch `BUG-UI-02..10` và nhóm P1 | Ngọc Trâm, Đức Huy, Minh Tân | Cả nhóm | **In Progress (`31/12` — Đức Huy đóng `BUG-UI-02/03`; Minh Tân đóng `5/5` nhóm P1; còn Ngọc Trâm verify `BUG-UI-06..10` & chờ >15 TB cho `BUG-UI-04`)** |
 | `FIX-13` | **P1** | Cập nhật `UI-UX-TEST-PLAN.md` (`122/122 PASS`, `0` bug mở) & hoàn thiện `Báo cáo tuần 10.md` | Đức Huy (SV01) | Minh Tân (chốt cổng CI) | Mốc hoàn thành Chủ nhật `03/01/2027` |
 
 *(Nhóm P2 như ẩn/hiện mật khẩu ở `/change-password`, `/profile` (`UI-RISK-10`) và kiểm tra file Excel > 5MB phía client (`UI-RISK-09`) chỉ thực hiện sau khi đóng toàn bộ 13 mục trên.)*
@@ -92,7 +92,7 @@
 - [x] **`FIX-02` (P0) — Phối hợp vận hành nạp Content Bank 20 khóa + AI RAG trên Azure Staging:** *(Minh Tân đã xác nhận nạp xong trên Azure Staging ngày `31/12/2026` ở mốc `380` câu: 20 khóa, 40 HP, 64 bài / 20 PDF `6.4 MB`, 28 Quiz / `380` câu, 13 lộ trình, 150 HV / 4 phòng ban, 936 lượt thi, 363 điểm năng lực, AI Tutor RAG `43/43` bài / `674` đoạn có trích dẫn chuẩn, `0` lỗi console. Đồng thời đã cập nhật `.github/workflows/cd.yml` tách tùy chọn `import_content_bank` / `sync_ai_rag_only`.)*
   - Rà soát và cập nhật bước `reset_seed_data` trong `.github/workflows/cd.yml` (dòng 102–106) thống nhất với Hưng để tránh ghi đè dữ liệu giả lập cũ lên Staging.
   - Chạy và xác nhận dung lượng thư mục `uploads/` không phình khi chạy nạp lại trên Azure VM; lưu bằng chứng trạng thái Staging ổn định (20 khóa, 13 lộ trình, 4 kỹ năng, AI Tutor RAG hoạt động).
-- [ ] **`FIX-12` (P1) — Kiểm thử chéo nhóm tối ưu P1:**
+- [x] **`FIX-12` (P1) — Kiểm thử chéo nhóm tối ưu P1:** *(Minh Tân đã verify **5/5 PASS** trên Azure Staging ngày `31/12/2026` tại nhánh `develop @ 5ac7018`: `UI-RISK-05` bảng lịch sử thi `/courses/[id]` bọc `overflow-x-auto` `0px` tràn ngang ở `375px`/`768px`/`1440px`; `UI-RISK-07` tìm kiếm server-side debounce `250ms` xuyên trang + escape wildcard ở `/enrollments`; `UI-R09-04` `<h1>Tiến độ học tập</h1>` + xử lý HTTP `500` sạch `unhandledrejection` ở `/progress`; `UI-R12-04` chống bấm lặp Xuất bản/Ẩn nháp + `ConfirmDialog` xóa ở `/courses`; `UI-R13-04` validate `"Lưu và thêm bài tiếp"` + `loading` chống bấm lặp `ConfirmDialog` xóa bài giảng/học phần ở Builder; đã dọn sạch dữ liệu `[W10]`.)*
   - Verify PASS trên Azure Staging cho `UI-RISK-05`, `UI-RISK-07`, `UI-R09-04`, `UI-R12-04`, `UI-R13-04` sau khi Trọng gộp PR.
 - [ ] **Chốt cổng CI cuối tuần (03/01):**
   - Đảm bảo nhánh `develop` xanh 100%: `0` lỗi ESLint/Build, `258+` Unit Tests, `27` API E2E, `26+` UI Smoke.
