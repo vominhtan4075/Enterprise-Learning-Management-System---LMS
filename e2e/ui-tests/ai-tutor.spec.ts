@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 
-test.use({ channel: process.env.PW_CHANNEL || undefined });
+test.use({
+  channel: process.env.PW_CHANNEL || undefined,
+  launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] },
+});
 
 for (const width of [1440, 375]) {
   test('AI Tutor • phạm vi, lịch sử và nguồn • ' + width, async ({ page }, testInfo) => {
@@ -104,6 +107,10 @@ for (const width of [1440, 375]) {
     });
     await page.goto('/courses/ai-test?lessonId=lesson-0');
     const open = page.getByRole('button', { name: 'Hỏi AI Tutor' });
+    const heading = page.locator('section h2').filter({ hasText: lessons[0].title });
+    await expect(heading).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const lessonBox = await heading.boundingBox();
     await open.click({ timeout: 20000 });
     const panel = page.getByRole('dialog', { name: 'Trợ lý học tập' });
     const button = (name: string) => panel.getByRole('button', { name, exact: true });
@@ -112,6 +119,12 @@ for (const width of [1440, 375]) {
     const sidebar = panel.getByRole('complementary', { name: 'Lịch sử trò chuyện' });
     await expect(menu).toHaveAttribute('aria-expanded', 'false');
     await expect(button('Trò chuyện mới')).toHaveCount(0);
+    await expect(button('Tóm tắt ý chính')).toBeVisible();
+    expect(await heading.boundingBox()).toEqual(lessonBox);
+    await button('Đóng trợ lý').click();
+    await expect(panel).toHaveCount(0);
+    expect(await heading.boundingBox()).toEqual(lessonBox);
+    await open.click();
     await expect(button('Tóm tắt ý chính')).toBeVisible();
     expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     await page.screenshot({ path: testInfo.outputPath('welcome.png'), animations: 'disabled' });

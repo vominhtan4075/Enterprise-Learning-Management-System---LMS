@@ -19,6 +19,7 @@
 }
 :global(html):has(.panel:modal) {
   overflow: hidden;
+  scrollbar-gutter: stable;
 }
 .panel button,
 .panel summary {
