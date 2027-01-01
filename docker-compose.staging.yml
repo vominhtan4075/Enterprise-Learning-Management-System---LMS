@@ -47,6 +47,11 @@ services:
     environment:
       NODE_ENV: ${NODE_ENV:-production}
       PORT: 3000
+      # Nginx only by default. Set 2 on Azure behind Caddy and Nginx.
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
+      THROTTLE_GLOBAL_LIMIT: ${THROTTLE_GLOBAL_LIMIT:-200}
+      # The staging CD smoke test requires GET /api/docs to return 200.
+      ENABLE_SWAGGER: "${ENABLE_SWAGGER:-true}"
       DATABASE_URL: "postgresql://${POSTGRES_USER:-lms_user}:${POSTGRES_PASSWORD:-lms_staging_password_2026}@postgres:5432/${POSTGRES_DB:-corporate_lms}?schema=public"
       REDIS_URL: "redis://redis:6379"
       JWT_SECRET: ${JWT_SECRET:-novatech_lms_staging_secret_jwt_key_2026_min_32_chars}

@@ -6,6 +6,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { of, firstValueFrom } from 'rxjs';
+import { envValidationSchema } from '../config/env.validation.js';
 import { paginate } from './utils/pagination.util.js';
 import { AllExceptionsFilter } from './filters/all-exceptions.filter.js';
 import { BusinessException } from './exceptions/business.exception.js';
@@ -13,6 +14,43 @@ import { ErrorCode } from './constants/error-codes.js';
 import { ResponseInterceptor } from './interceptors/response.interceptor.js';
 
 describe('Common Infrastructure (WP1)', () => {
+  describe('Cấu hình HTTP', () => {
+    const required = { DATABASE_URL: 'postgresql://localhost/lms', JWT_SECRET: 'x'.repeat(32) };
+
+    it.each(['development', 'test', 'production'])('mặc định cho %s', (NODE_ENV) => {
+      const { value, error } = envValidationSchema.validate({ ...required, NODE_ENV });
+      expect(error).toBeUndefined();
+      expect(value).toMatchObject({
+        TRUST_PROXY_HOPS: 1,
+        THROTTLE_GLOBAL_LIMIT: 200,
+        ENABLE_SWAGGER: NODE_ENV !== 'production',
+      });
+    });
+
+    it.each([
+      ['development', '0', 'false', false],
+      ['production', '2', 'true', true],
+    ] as const)('đọc đúng kiểu dữ liệu từ .env trên %s', (NODE_ENV, hops, flag, enabled) => {
+      const { value, error } = envValidationSchema.validate({
+        ...required, NODE_ENV, TRUST_PROXY_HOPS: hops, ENABLE_SWAGGER: flag, THROTTLE_GLOBAL_LIMIT: '350',
+      });
+      expect(error).toBeUndefined();
+      expect(value).toMatchObject({
+        TRUST_PROXY_HOPS: Number(hops), ENABLE_SWAGGER: enabled, THROTTLE_GLOBAL_LIMIT: 350,
+      });
+    });
+
+    it.each([
+      ['TRUST_PROXY_HOPS', '-1'],
+      ['TRUST_PROXY_HOPS', '1.5'],
+      ['ENABLE_SWAGGER', 'invalid'],
+      ['THROTTLE_GLOBAL_LIMIT', '0'],
+      ['THROTTLE_GLOBAL_LIMIT', '2.5'],
+    ])('từ chối %s=%s', (name, input) => {
+      expect(envValidationSchema.validate({ ...required, [name]: input }).error).toBeDefined();
+    });
+  });
+
   describe('paginate()', () => {
     it('nên tính toán đúng page, limit và totalPages', () => {
       const items = [{ id: 1 }, { id: 2 }];

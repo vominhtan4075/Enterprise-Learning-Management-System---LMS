@@ -6,6 +6,11 @@ export const envValidationSchema = Joi.object({
     .valid('development', 'production', 'test')
     .default('development'),
   PORT: Joi.number().port().default(3000),
+  TRUST_PROXY_HOPS: Joi.number().integer().min(0).default(1),
+  THROTTLE_GLOBAL_LIMIT: Joi.number().integer().positive().default(200),
+  ENABLE_SWAGGER: Joi.boolean().default(
+    (env: { NODE_ENV: string }) => env.NODE_ENV !== 'production',
+  ),
   DATABASE_URL: Joi.string().required(),
   REDIS_URL: Joi.string().default('redis://localhost:6379'),
 
