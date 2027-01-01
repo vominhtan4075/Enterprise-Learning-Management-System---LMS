@@ -2,8 +2,8 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.5 — đồng bộ hiện trạng repository (33 quy tắc `BRC-01` đến `BRC-33`) |
-| Ngày cập nhật | 01/01/2027 (`develop` sau PR #101–#124) |
+| Phiên bản | 1.6 — đồng bộ hiện trạng repository (34 quy tắc `BRC-01` đến `BRC-34`) |
+| Ngày cập nhật | 02/01/2027 (nhánh `develop` sau PR #101–#131, commit `9489640`) |
 | Mã dự án | DT02 — Corporate LMS (NovaTech Solutions) |
 
 ## 1. Mục đích và cách đọc
@@ -92,8 +92,24 @@ Catalog ghi lại các quy tắc nghiệp vụ đang được thực thi trong r
 | BRC-31 | Bảo vệ lịch sử đề thi, xóa mềm câu hỏi và tra cứu phiên bản đề (`versions`). | Mỗi lượt nộp quiz lưu `quizSnapshot` (theo thứ tự câu của lượt thi) và mã phiên bản `versionId = sha256(versionSnapshot)` tính trên thứ tự biên soạn gốc UUID v7 (trộn câu không tạo phiên bản mới). `ADMIN` và `TRAINER` chủ khóa tra cứu các phiên bản đề cũ qua `GET /quizzes/:id/versions` và `GET /quizzes/:id/versions/:versionId` (trả về theo thứ tự biên soạn UUID v7). Thao tác `DELETE /quizzes/:id` bị chặn (`422`) đối với **cả `ADMIN` và `TRAINER`** nếu quiz đã có `QuizAttempt` hoặc đang có `QuizSession` hoạt động (yêu cầu hủy xuất bản `unpublish` để giữ nguyên lịch sử). Thao tác `DELETE /questions/:id` thực hiện xóa mềm (`deletedAt`, `isActive: false`) nhằm bảo toàn snapshot các lượt thi trước đó. | **Đã triển khai (PR #101–#106, #124).** Khép lỗ hổng xóa cứng làm mất lịch sử đánh giá kể cả ở vai trò `ADMIN`. |
 | BRC-32 | Bảo vệ trạng thái khóa thủ công và xác thực danh mục phòng ban khi đồng bộ HRM (`POST /hrm/sync-users`). | Đồng bộ HRM **không** tự mở khóa tài khoản đang bị khóa (`isActive: false`): hệ thống chỉ cập nhật các trường hồ sơ, giữ nguyên `isActive: false`, bỏ qua tự động gán lộ trình (`assignedPathId: null`) và ghi `HrmSyncLog` trạng thái `INITIATED` với thông điệp `'Đã cập nhật hồ sơ, giữ nguyên trạng thái khóa và không giao lộ trình.'`. Với nhân sự đang làm việc, `department` bắt buộc tồn tại trong bảng `departments`; tài khoản đã xóa mềm bị từ chối (`FAILED`). Với nhân sự nghỉ việc (offboarding), hệ thống đặt `isActive: false`, tăng `tokenVersion` để thu hồi toàn bộ phiên đăng nhập và không ghi đè `department`. | **Đã triển khai (PR #101–#106).** Ngăn luồng đồng bộ định kỳ ghi đè quyết định khóa tài khoản của quản trị viên. |
 | BRC-33 | Trộn thứ tự câu hỏi theo lượt thi (`shuffleQuestions`), ẩn nội dung câu hỏi trước khi bắt đầu phiên và khóa lạc quan cấu hình đề (`expected`). | `Quiz.shuffleQuestions` là boolean chặt (mặc định `true`, từ chối `null`/chuỗi). Khi tạo phiên mới qua `POST /quizzes/:id/start` với `shuffleQuestions = true`, câu hỏi được trộn 1 lần bằng Fisher–Yates (`crypto.randomInt`), giữ nguyên khi F5/tiếp tục phiên, giữ nguyên thứ tự các phương án `options`, thay đổi cài đặt chỉ áp dụng cho lượt mới và không tạo `versionId` mới; khi tắt, học viên làm theo thứ tự biên soạn UUID v7. Trước khi mở phiên, `GET /quizzes/:id` với `EMPLOYEE` chỉ trả `questionCount`, lịch sử lượt thi và `questions: []`. Khi cập nhật qua `PUT /quizzes/:id`, trường tùy chọn `expected` đối chiếu giá trị gốc của các trường đang sửa — trả `409 CONFLICT` và không ghi audit nếu đã bị người khác sửa trước; khi thành công ghi `QUIZ_SETTINGS_CHANGE` gồm cả `shuffleQuestions` (`Bật`/`Tắt`). | **Đã triển khai (PR #124).** Ngăn lộ câu hỏi trước khi bấm bắt đầu và tránh ghi đè cấu hình khi nhiều người cùng biên soạn. |
+| BRC-34 | Kiểm soát reverse proxy (`TRUST_PROXY_HOPS`), giới hạn tần suất động (`THROTTLE_GLOBAL_LIMIT`) và bật/tắt Swagger (`ENABLE_SWAGGER`). | `TRUST_PROXY_HOPS` mặc định `1` (chạy trực tiếp `0`, qua Nginx `1`, trên Azure qua Caddy và Nginx đặt `2`) để xác định đúng IP khách và `X-Forwarded-Proto` cho `checkOrigin` và khóa đăng nhập sai. `THROTTLE_GLOBAL_LIMIT` mặc định `200` yêu cầu mỗi 60 giây/IP. `ENABLE_SWAGGER` mặc định `false` khi `NODE_ENV=production` và `true` ở `development`/`test` (Staging đặt `true` phục vụ kiểm thử CD). | **Có cấu hình (PR #129).** Kiểm chứng bằng 10 unit test mới trong `common.spec.ts` và đợt đo tải `k6` 150 VU (PR #131). |
 
-## 6. Các quyết định cần chủ sở hữu nghiệp vụ chốt
+## 6. Nhật ký quyết định nghiệp vụ đã chốt và điểm còn mở
+
+### 6.1 Nhật ký quyết định đã chốt cho MVP v1.0 (Business Decision Log)
+
+| Mã quyết định | Nội dung đã chốt | Áp dụng trong hệ thống |
+| :--- | :--- | :--- |
+| `DEC-QUIZ-01` | MVP v1.0 chỉ hỗ trợ câu hỏi trắc nghiệm một đáp án đúng (`MCQ`, 2 đến 6 phương án `A–F`). | Câu nhiều đáp án đúng và tự luận ngắn chuyển sang Phase 2 (`Question`, `quiz.service.ts`). |
+| `DEC-QUIZ-02` | Ngưỡng đạt cấu hình trực tiếp `70–100%` trên từng đề (gỡ `QUIZ_PASS_MIN`); học viên được thi lại sau khi đã đạt nếu còn lượt. | Tính điểm năng lực theo `bestScore` của từng quiz (`BRC-01`, `BRC-02`, `BRC-20`). |
+| `DEC-QUIZ-03` | Xử lý đồng nhất mọi quiz theo cấp học phần; học phần cuối lộ trình bắt buộc có quiz đã xuất bản. | Tách quy tắc riêng cho `FINAL` và cảnh báo `FINAL_FAILED_ALERT` chuyển sang Phase 2 (`BRC-03`, `BRC-13`). |
+| `DEC-QUIZ-04` | Khi thi chưa đạt, API trả `suggestedLessons` theo `relatedLessonId` của câu sai (fallback bài đầu module); UI phòng học liệt kê bài học trong học phần để ôn nhanh. | Đã xác minh ở `MT-030` và `quiz.service.spec.ts` (`BRC-04`). |
+| `DEC-QUIZ-05` | Quản lý thời gian làm bài phía server qua bảng `quiz_sessions` (ân hạn mạng 15 giây), khôi phục khi F5 và tự nộp khi hết giờ; quá hạn ghi 1 lượt `EXPIRED` (`0%`, HTTP `422`). | Đã xác minh ở `MT-031`, `UI-R07-11` (`PASS`) và `session.spec.ts` (`BRC-06`). |
+| `TBC-01` | Chuẩn hóa hiển thị số liệu Dashboard quản trị (`roster` khớp ghi danh đang hoạt động, `monthlyAttempts` theo giờ Việt Nam UTC+7, biểu ngữ quá hạn có drill-down). | Đã kiểm chứng ở `UI-R04-07`, `UI-R04-08` và `reports.service.spec.ts`. |
+| `TBC-02` | Khóa học đã xuất bản được tái sử dụng đồng thời trong Lộ trình và khi giao khóa học lẻ; mở khóa gộp theo ngữ cảnh hợp lệ. | Đã kiểm chứng ở `BRC-07`, `week10-assignment-e2e.spec.ts`. |
+| `TBC-03` | Baseline MVP v1.0 chốt 13 lộ trình theo 5 cấp bậc (`INTERN` đến `LEAD`) kết hợp chuyên môn (5 lộ trình `isMandatory=true`), 4 nhóm kỹ năng cố định `COURSE_SKILLS` và `STRICT_LESSON_ORDER=false`. | Đã nạp đầy đủ trên Azure Staging (20 khóa, 380 câu hỏi, 13 lộ trình) trong `CONTENT-BANK-DATA-PLAN.md`. |
+
+### 6.2 Các điểm còn mở cần chủ sở hữu nghiệp vụ chốt trước Production
 
 1. ~~Có cho phép thi lại sau khi đã đạt nếu vẫn còn lượt hay không?~~ — Đã chốt MVP v1.0 (`DEC-QUIZ-02`): cho phép thi lại cải thiện điểm tốt nhất miễn còn lượt (`maxAttempts`).
 2. ~~Điểm đạt có luôn tối thiểu 70%, hay cần cho phép cấu hình thấp hơn theo quiz/đợt đào tạo?~~ — Đã chốt MVP v1.0 (`DEC-QUIZ-02`): cấu hình trực tiếp `70–100%` trên từng đề.

@@ -2,8 +2,8 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.4 — đồng bộ hiện trạng repository (15 Use Cases, 24 bảng, 91 REST endpoints) |
-| Ngày cập nhật | 01/01/2027 (`develop` sau PR #101–#124) |
+| Phiên bản | 1.5 — đồng bộ hiện trạng repository (15 Use Cases, 24 bảng, 91 REST endpoints) |
+| Ngày cập nhật | 02/01/2027 (nhánh `develop` sau PR #101–#131, commit `9489640`) |
 | Mã dự án | DT02 — Corporate LMS (NovaTech Solutions) |
 
 ## 1. Mục đích và phạm vi
@@ -27,6 +27,44 @@ Tài liệu liệt kê các Use Case chính của Corporate LMS theo chức năn
 | Gemini AI API | Hệ thống ngoài tùy chọn | Cung cấp embedding `vector(768)` và sinh câu trả lời RAG cho `UC-15` khi cấu hình `GEMINI_API_KEY`. |
 
 ## 3. Sơ đồ Use Case theo tác nhân
+
+### 3.0 Sơ đồ Use Case tổng thể (4 vai trò chính và 15 Use Cases)
+
+```mermaid
+flowchart LR
+    Guest["Khách"]
+    Emp["EMPLOYEE"]
+    Tr["TRAINER"]
+    HR["HR"]
+    Admin["ADMIN"]
+    Hrm["Mock HRM"]
+
+    subgraph LMS["Corporate LMS — Tổng quan 15 Use Cases"]
+        UC01(["UC-01: Đăng nhập & Đổi mật khẩu"])
+        UC02(["UC-02: Hồ sơ cá nhân"])
+        UC03(["UC-03: Quản trị User, Phòng ban & Nhật ký"])
+        UC04(["UC-04: Biên soạn Khóa học & Học liệu"])
+        UC05(["UC-05: Quản trị Quiz & Câu hỏi"])
+        UC06(["UC-06: Quản trị Lộ trình"])
+        UC07(["UC-07: Giao khóa & Gia hạn ghi danh"])
+        UC08(["UC-08: Giao lộ trình"])
+        UC09(["UC-09: Học tập & Tiến độ BR-02"])
+        UC10(["UC-10: Làm Quiz & Gợi ý ôn tập"])
+        UC11(["UC-11: Thông báo & Nhắc hạn"])
+        UC12(["UC-12: Báo cáo & Ma trận năng lực"])
+        UC13(["UC-13: Đồng bộ HRM"])
+        UC14(["UC-14: Kiểm tra sức khỏe hệ thống"])
+        UC15(["UC-15: Hỏi đáp AI Tutor RAG"])
+    end
+
+    Guest --> UC01
+    Guest --> UC14
+    Emp --> UC01 & UC02 & UC09 & UC10 & UC11 & UC12 & UC15
+    Tr --> UC01 & UC02 & UC04 & UC05 & UC07 & UC11 & UC12
+    HR --> UC01 & UC02 & UC06 & UC07 & UC08 & UC11 & UC12 & UC13
+    Admin --> UC01 & UC02 & UC03 & UC04 & UC05 & UC06 & UC07 & UC08 & UC11 & UC12 & UC13 & UC15
+    Hrm --> UC13
+```
 
 ### 3.1 Tài khoản và quản trị
 
@@ -640,14 +678,14 @@ flowchart LR
 ## 8. Các điểm cần xác nhận
 
 1. Endpoint mock HRM hiện dùng `ApiKeyGuard` (chấp nhận `x-api-key` hoặc JWT HR/ADMIN); cần xác nhận chính sách xác thực khi tích hợp HRM thật.
-2. Quy tắc số lượng bước trong `LearningPath` và phạm vi mở khóa tuần tự (`STRICT_LESSON_ORDER`) còn phụ thuộc cấu hình/nghiệp vụ.
+2. Quy tắc số lượng bước trong `LearningPath` và phạm vi mở khóa tuần tự (`STRICT_LESSON_ORDER=false`) đã chốt cho baseline MVP v1.0 (`TBC-03`: 13 lộ trình theo 5 cấp bậc kết hợp chuyên môn, số chặng linh hoạt có Quiz cuối); chỉ cần rà soát lại nếu vận hành Production yêu cầu cấu trúc cố định hoặc bật tuần tự cấp bài học.
 3. Chính sách tổng hợp điểm năng lực cuối cùng (`bestScore` theo 4 nhóm kỹ năng chuẩn trên Ma trận năng lực vs `Attempt-based` trên Báo cáo Quiz) cần chủ sở hữu nghiệp vụ phê duyệt chính thức cho production.
 4. Chính sách lưu trữ dài hạn (retention) và xuất dữ liệu cho bảng `user_audit_logs` (35 hành động) cần xác nhận trước khi vận hành chính thức.
 
 ## 9. Tài liệu liên quan
 
 - [Sơ đồ Thực thể – Liên kết (`ERD.md`)](./ERD.md)
-- [Trạng thái & Quyết định phân hệ Quiz (`QUIZ-STATUS-AND-DECISIONS.md`)](./QUIZ-STATUS-AND-DECISIONS.md)
+- [Trạng thái & Quyết định phân hệ Quiz (`QUIZ-STATUS-AND-DECISIONS.md`)](../archive/QUIZ-STATUS-AND-DECISIONS.md)
 - [Traceability Matrix](../Ki%E1%BB%83m%20th%E1%BB%AD%20%28QA%20-%20Testing%29%20&%20Truy%20v%E1%BA%BFt/TRACEABILITY-MATRIX.md)
 - [Glossary](./GLOSSARY.md)
 - [User Stories & Acceptance Criteria](./ACCEPTANCE-CRITERIA.md)

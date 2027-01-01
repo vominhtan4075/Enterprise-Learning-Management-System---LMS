@@ -2,7 +2,7 @@
 
 - **Cơ sở kiểm thử:** Quét toàn bộ **44/44 kịch bản** (`MT-001`–`MT-044`) trên nhánh `develop` @ commit `de37957` — Môi trường Staging v1.0 (`http://localhost:8080`) — Ngày `14/12/2026`
 - **Cập nhật trạng thái khắc phục:** `26/12/2026` (nhánh `develop` @ `e6a5897`, PR #100) — **ĐÃ ĐÓNG TOÀN BỘ 7/7 BUGS**: 4/4 bug Frontend (`BUG-FE-01..04`, sửa tại PR #71) đã được xác minh độc lập PASS trên Azure Staging (`UI-SMOKE-04`, `admin-users.spec.ts` và UAT thủ công chốt tại [full-44-manual-test-results.md](./full-44-manual-test-results.md)) và 3/3 bug tài liệu (`BUG-DOC-01..03`) đã đóng tại PR #69.
-- **Phạm vi:** Hồ sơ lưu vết đợt 44 test case chức năng của **Thanh Trọng (Frontend)** và **Đức Huy (BA / Test Plan)** *(các lỗi UI phát sinh riêng ở đợt rà soát 113 mục Tuần 9 được theo dõi tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md))*.
+- **Phạm vi:** Hồ sơ lưu vết đợt 44 test case chức năng của **Thanh Trọng (Frontend)** và **Đức Huy (BA / Test Plan)** *(các lỗi UI phát sinh riêng ở đợt rà soát 113 mục Tuần 9 được theo dõi tại [UI-UX-TEST-PLAN.md](../Ki%E1%BB%83m%20th%E1%BB%AD%20%28QA%20-%20Testing%29%20&%20Truy%20v%E1%BA%BFt/UI-UX-TEST-PLAN.md))*.
 
 ---
 

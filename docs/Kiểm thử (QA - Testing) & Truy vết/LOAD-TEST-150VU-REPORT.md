@@ -29,7 +29,7 @@
   - **20% Nhân sự & Giảng viên (`30 VU`):** `GET /reports/dashboard`, `GET /reports/completion`, `GET /reports/quiz-scores`, `GET /reports/competency-matrix`, `GET /enrollments?page=1&limit=15`, `GET /hrm/training-status?page=1&limit=15` (HR).
   - **Think-time thực tế:** `1.5s – 3.5s` giữa các nhóm thao tác.
 - **Kiểm soát `THROTTLE_GLOBAL_LIMIT` khi chạy 150 VU từ 1 IP duy nhất:**
-  - Do cả 150 VU mô phỏng đều phát sinh từ 1 IP máy đo duy nhất (vượt ngưỡng `200 req/phút/endpoint/IP` của `ThrottlerGuard`), nhóm đã nâng tạm `THROTTLE_GLOBAL_LIMIT=10000` trong đúng cửa sổ 2 phút 30 giây đo tải theo kế hoạch Mục 2.2, và **đã khôi phục ngay về `THROTTLE_GLOBAL_LIMIT=200`** sau khi hoàn tất (xác minh trực tiếp `GET /api/v1/health` trả `x-ratelimit-limit: 200`).
+  - Do cả 150 VU mô phỏng đều phát sinh từ 1 IP máy đo duy nhất (vượt ngưỡng `200 req/phút/endpoint/IP` của `ThrottlerGuard`), nhóm đã nâng tạm `THROTTLE_GLOBAL_LIMIT=10000` trong đúng cửa sổ 2 phút 30 giây đo tải, rồi **khôi phục ngay về `THROTTLE_GLOBAL_LIMIT=200`** sau khi chạy xong (xác minh trực tiếp `GET /api/v1/health` trả `x-ratelimit-limit: 200`).
 
 ---
 
@@ -40,7 +40,7 @@
 | Chỉ số | Ngưỡng SLO mục tiêu | Kết quả đo thực tế (`150 VU`) | Đánh giá |
 | :--- | :---: | :---: | :---: |
 | **Tổng số yêu cầu (`http_reqs`)** | — | **`16,113` requests** (`127 MB` dữ liệu trả về) | **PASS** |
-| **Thông lượng trung bình (`req/s`)** | — | **`97.36 req/s`** (`1,989` vòng lặp trọn vẹn, `0` bị ngắt) | **PASS** |
+| **Thông lượng trung bình (`req/s`)** | — | **`97.36 req/s`** (`1,989` vòng lặp hoàn tất, `0` bị ngắt) | **PASS** |
 | **Tỷ lệ lỗi HTTP (`http_req_failed`)** | `< 1.00%` | **`0.00%`** (`0 / 16,113` lỗi) | **PASS** |
 | **Tỷ lệ kiểm tra nghiệp vụ (`checks`)** | `> 99.00%` | **`100.00%`** (`16,059 / 16,059` đạt HTTP 200) | **PASS** |
 | **Độ trễ trung bình (`avg`)** | — | **`348.69 ms`** (`med = 275.10 ms`) | **PASS** |
@@ -74,7 +74,7 @@ Lấy mẫu `docker stats --no-stream` và `free -m` mỗi `15s` xuyên suốt 2
 | **`lms_staging_backend`** (NestJS) | `22.18%` | **`103.26%`** *(~1/2 vCPU)* | **`349.5 MiB`** (`9.07%`) | `232.1 MiB` (`0.00%` CPU) | Ổn định, tự giải phóng bộ nhớ sau tải |
 | **`lms_staging_postgres`** (`pgvector`) | `10.94%` | **`54.88%`** | **`77.4 MiB`** (`2.01%`) | `42.1 MiB` (`0.42%` CPU) | Rất nhẹ, không nghẽn truy vấn |
 | **`lms_staging_redis`** | `0.63%` | **`5.91%`** | **`11.2 MiB`** (`0.29%`) | `10.8 MiB` | Rất nhẹ |
-| **`lms_staging_nginx`** | `1.16%` | **`7.38%`** | **`6.4 MiB`** (`0.17%`) | `4.5 MiB` | Proxy xử lý nhẹ nhàng |
+| **`lms_staging_nginx`** | `1.16%` | **`7.38%`** | **`6.4 MiB`** (`0.17%`) | `4.5 MiB` | CPU đỉnh 7.38%, không nghẽn proxy |
 | **`lms_staging_frontend`** (Next.js) | `0.00%` | `4.94%` | **`55.3 MiB`** (`1.43%`) | `55.3 MiB` | Ổn định |
 | **Toàn máy chủ Azure VM** | Used `1,939 MiB` · Load `1.17` | Used `2,022 MiB` · Load `3.56` | Còn trống **`1,832 MiB`** (`47.5%`) | Used `1,946 MiB` · Load `1.92` | Không OOM, không tràn Swap |
 
@@ -82,7 +82,7 @@ Lấy mẫu `docker stats --no-stream` và `free -m` mỗi `15s` xuyên suốt 2
 
 ## 4. Kết Luận & Khuyến Nghị Mở Rộng (Phase 2)
 
-1. **Đáp ứng đầy đủ mục tiêu `NFR-011` (`150` người dùng đồng thời) cho quy mô NovaTech Solutions:** Trên cấu hình VM nhỏ (`2 vCPU / 4 GiB RAM`), hệ thống xử lý trọn vẹn **`16,113` yêu cầu** trong `2m30s` ở đỉnh `150 VU` với **`0.00%` lỗi**, `p95 = 809.76 ms` (đạt chuẩn `< 1,500 ms`), `p99 = 1.32s` (đạt chuẩn `< 3,000 ms`) và vẫn dư gần `1.8 GiB` RAM khả dụng.
+1. **Đáp ứng đầy đủ mục tiêu `NFR-011` (`150` người dùng đồng thời) cho quy mô NovaTech Solutions:** Trên cấu hình VM nhỏ (`2 vCPU / 4 GiB RAM`), hệ thống xử lý hết **`16,113` yêu cầu** trong `2m30s` ở đỉnh `150 VU` với **`0.00%` lỗi**, `p95 = 809.76 ms` (đạt chuẩn `< 1,500 ms`), `p99 = 1.32s` (đạt chuẩn `< 3,000 ms`) và vẫn còn dư hơn `1.8 GiB` RAM.
 2. **Điểm cần chú ý khi tăng tải trên `200+ VU` ở giai đoạn Production:**
    - Do Node.js chạy đơn luồng (`backend` chạm `~103%` CPU trên 1 core tại đỉnh `150 VU`), nếu mở rộng quy mô lên `300–500` người dùng đồng thời nên chạy `2` instance `backend` phía sau Nginx `upstream` (vì phiên đăng nhập đã lưu tập trung trên PostgreSQL `auth_sessions` và cache trên Redis nên có thể scale ngang không trạng thái).
    - Các API báo cáo nặng (`/reports/completion`, `/reports/quiz-scores`, `/reports/competency-matrix`) có `p95 = 1.36s` ở đỉnh tải; duy trì cache Redis theo vai trò/phòng ban và nâng cấp lên PostgreSQL Managed ở Phase 2 sẽ hạ thêm độ trễ cho khối quản trị.

@@ -35,7 +35,7 @@
 |---|---|---|---|
 | **Unit Test Backend** | **17/17 PASS** *(toàn Backend `188/188 PASS`)* | [quiz.service.spec.ts](../../backend/src/quiz/quiz.service.spec.ts) | Bao phủ chấm điểm `BR-01`, gợi ý ôn tập `BR-03` + fallback, ràng buộc `1-1` Module–Quiz, ẩn đáp án theo role, chặn vượt `maxAttempts`, import Excel `.xlsx` (`append`/`replace`), khóa phiên `/start` chống F5 & hết giờ, quyền xóa/hủy xuất bản, cố định thứ tự câu hỏi UUID v7 (`ST-01`) & điểm chuẩn động (`CF-03`). |
 | **E2E Automation (Playwright)** | **PASS** | [lms-e2e.spec.ts](../../e2e/tests/lms-e2e.spec.ts) (`TC06`), [week5-regression.spec.ts](../../e2e/tests/week5-regression.spec.ts) (`TC16`), [week4-reports.spec.ts](../../e2e/tests/week4-reports.spec.ts) | Xác minh luồng nộp trượt → lấy gợi ý ôn tập → thi lại đạt (`TC06`), chặn `422 BR02_LOCK_CONSTRAINT` khi mở quiz đang khóa (`TC16`) và báo cáo điểm quiz. |
-| **Manual UAT Staging (`MT-026`–`MT-031`)** | **6/6 PASS** *(0 bug code)* | [full-44-manual-test-results.md](../Ki%E1%BB%83m%20th%E1%BB%AD%20%28QA%20-%20Testing%29%20&%20Truy%20v%E1%BA%BFt/full-44-manual-test-results.md) | Toàn bộ 6 ca Quiz (kèm 2 ca Competency `MT-036`–`MT-037`) đã UAT chéo **PASS** trên Staging (`de37957`). |
+| **Manual UAT Staging (`MT-026`–`MT-031`)** | **6/6 PASS** *(0 bug code)* | [full-44-manual-test-results.md](./full-44-manual-test-results.md) | Toàn bộ 6 ca Quiz (kèm 2 ca Competency `MT-036`–`MT-037`) đã UAT chéo **PASS** trên Staging (`de37957`). |
 | **Điểm cần chạy xác nhận cuối khi UAT** | **1 bước nhỏ ở `MT-031`** | [quizzes/[id]/page.tsx](../../frontend/src/app/%28portal%29/quizzes/%5Bid%5D/page.tsx) | Cần tạo 1 đề thi thử đặt `timeLimitMin = 1` phút trên trình duyệt để quan sát trực tiếp đồng hồ đếm về `00:00` và tự động nộp bài (`auto-submit`). |
 
 ---
@@ -126,9 +126,9 @@ Bảng dưới đây chuẩn hóa Expected Result của 6 kịch bản kiểm th
 Tài liệu này đóng vai trò là bản chốt quy chiếu tập trung cho phân hệ Quiz, liên kết trực tiếp với các tài liệu hiện có trong `docs/`:
 
 - **Báo cáo rà soát xung đột & hướng xử lý liên phân hệ:** [QUIZ-CONFLICTS-AND-RESOLUTIONS.md](./QUIZ-CONFLICTS-AND-RESOLUTIONS.md) (`CF-01`–`CF-06`).
-- **Đặc tả yêu cầu phần mềm:** [SRS.md](./SRS.md) — Mục `1.2`, `3.5` (`FR-040`–`FR-045`), `4` (`BR-01`–`BR-04`, `BR-07`) và Mục `9.9`.
-- **Danh mục quy tắc nghiệp vụ:** [BUSINESS-RULES-CATALOG.md](./BUSINESS-RULES-CATALOG.md) — Mục `2` (`BRC-01`–`BRC-06`), Mục `3` (`BRC-09`, `BRC-12`, `BRC-13`) và Mục `6` (câu hỏi mở `1, 2, 3, 5`).
-- **Tiêu chí nghiệm thu:** [ACCEPTANCE-CRITERIA.md](./ACCEPTANCE-CRITERIA.md) — `UC-05` (`AC-UC05-01`–`08`) và `UC-10` (`AC-UC10-01`–`08`).
-- **Đặc tả ca sử dụng:** [USE-CASES.md](./USE-CASES.md) — `UC-05` (Quản lý quiz và ngân hàng câu hỏi) và `UC-10` (Làm quiz và xem kết quả).
+- **Đặc tả yêu cầu phần mềm:** [SRS.md](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/SRS.md) — Mục `1.2`, `3.5` (`FR-040`–`FR-045`), `4` (`BR-01`–`BR-04`, `BR-07`) và Mục `9.9`.
+- **Danh mục quy tắc nghiệp vụ:** [BUSINESS-RULES-CATALOG.md](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/BUSINESS-RULES-CATALOG.md) — Mục `2` (`BRC-01`–`BRC-06`), Mục `3` (`BRC-09`, `BRC-12`, `BRC-13`) và Mục `6` (câu hỏi mở `1, 2, 3, 5`).
+- **Tiêu chí nghiệm thu:** [ACCEPTANCE-CRITERIA.md](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/ACCEPTANCE-CRITERIA.md) — `UC-05` (`AC-UC05-01`–`08`) và `UC-10` (`AC-UC10-01`–`08`).
+- **Đặc tả ca sử dụng:** [USE-CASES.md](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/USE-CASES.md) — `UC-05` (Quản lý quiz và ngân hàng câu hỏi) và `UC-10` (Làm quiz và xem kết quả).
 - **Phân tích khoảng trống dự án:** [PROJECT-GAPS.md](../K%E1%BB%B9%20thu%E1%BA%ADt%2C%20Ki%E1%BA%BFn%20tr%C3%BAc%20&%20Hi%E1%BB%87n%20tr%E1%BA%A1ng/PROJECT-GAPS.md) — `GAP-01` (Đã đóng), `GAP-02`, `GAP-06`, `GAP-15`, `GAP-16`.
 - **Ma trận truy vết & Bộ kiểm thử:** [TRACEABILITY-MATRIX.md](../Ki%E1%BB%83m%20th%E1%BB%AD%20%28QA%20-%20Testing%29%20&%20Truy%20v%E1%BA%BFt/TRACEABILITY-MATRIX.md) (`FR-040–045`, `D-08`), [TEST-CASE-CATALOG.md](../Ki%E1%BB%83m%20th%E1%BB%AD%20%28QA%20-%20Testing%29%20&%20Truy%20v%E1%BA%BFt/TEST-CASE-CATALOG.md) (`LMS-TC-15`–`18`), [MANUAL-TEST-CASE-SUITE.md](../Ki%E1%BB%83m%20th%E1%BB%AD%20%28QA%20-%20Testing%29%20&%20Truy%20v%E1%BA%BFt/MANUAL-TEST-CASE-SUITE.md) (`MT-026`–`MT-031`).

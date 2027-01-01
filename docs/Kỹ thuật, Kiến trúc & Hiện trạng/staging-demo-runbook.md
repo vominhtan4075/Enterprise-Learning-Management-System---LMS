@@ -16,7 +16,7 @@ Xác nhận đủ 5 container ở trạng thái `Up (healthy)`:
 - `lms_staging_redis` (Redis 7 – nội bộ)
 - `lms_staging_backend` (NestJS API – nội bộ; hỗ trợ thêm `GEMINI_API_KEY` nếu demo AI Tutor RAG)
 - `lms_staging_frontend` (Next.js WebApp – nội bộ)
-- `lms_staging_nginx` (Nginx Reverse Proxy – mở cổng `8080:80`)
+- `lms_staging_nginx` (Nginx Reverse Proxy – local mở cổng `8080:80`; trên Azure VM gắn `STAGING_HTTP_PORT=127.0.0.1:8080` đứng sau Caddy v2 HTTPS)
 
 ### Bước 2: Nạp / Reset dữ liệu trước buổi Demo
 
@@ -96,7 +96,7 @@ Mật khẩu chung cho toàn bộ tài khoản mẫu: **`Password123!`**
 ## 4. Lệnh Chạy Kiểm Chứng Tự Động Trước Khi Bàn Giao
 
 ```bash
-# 1. Kiểm tra Lint & 269/269 Jest Unit Tests (17 suites, tại backend/)
+# 1. Kiểm tra Lint & 279/279 Jest Unit Tests (17 suites, tại backend/)
 cd backend && npm run lint && npm test
 
 # 2. Chạy toàn bộ 27/27 kịch bản Playwright API E2E (tại e2e/)
@@ -105,7 +105,10 @@ cd ../e2e && BACKEND_URL=http://localhost:3000 npm run test:e2e
 # 3. Chạy bộ 26 kịch bản Playwright UI Smoke E2E (ui-ux-smoke, admin-users, audit-logs, ai-tutor, session)
 npm run test:ui-smoke
 
-# 4. Dừng môi trường Staging sau khi Demo xong
+# 4. Chạy kịch bản đo tải k6 150 VU (xem chi tiết tại docs/Kiểm thử (QA - Testing) & Truy vết/LOAD-TEST-150VU-REPORT.md)
+k6 run -e BASE_URL=https://novatech-lms.duckdns.org load-test/lms-150vu.js
+
+# 5. Dừng môi trường Staging sau khi Demo xong
 cd .. && docker compose -f docker-compose.staging.yml down
 ```
 
@@ -175,6 +178,7 @@ rm -rf "$BACKUP_DIR"
 
 ### 5.4 Bằng chứng Diễn tập Thực tế trên Azure Staging (`01/01/2027`)
 
+- **Tài liệu đối chiếu chịu tải:** Xem báo cáo chi tiết 150 VU (`16,113` yêu cầu, `0.00%` lỗi, `p95 = 809.76 ms`) tại [LOAD-TEST-150VU-REPORT.md](../Ki%E1%BB%83m%20th%E1%BB%AD%20%28QA%20-%20Testing%29%20&%20Truy%20v%E1%BA%BFt/LOAD-TEST-150VU-REPORT.md).
 - **Người thực hiện:** Minh Tân (`SV05` — DevOps / QA) · **Commit:** `develop @ a424f7b` · **Máy chủ:** `vm-corporate-lms-jp` (`40.115.232.28`)
 
 | Hạng mục đo | Kết quả thực tế | Ghi chú |

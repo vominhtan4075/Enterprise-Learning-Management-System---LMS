@@ -126,12 +126,12 @@
 
 - **Bằng chứng đối chiếu:**
   Do các quyết định `DEC-QUIZ-01` → `DEC-QUIZ-05` vừa được chốt tập trung tại [QUIZ-STATUS-AND-DECISIONS.md](./QUIZ-STATUS-AND-DECISIONS.md), một số tài liệu thành phần vẫn còn lưu trạng thái `Cần xác nhận (TBC)` hoặc câu chữ cũ:
-  1. [ACCEPTANCE-CRITERIA.md](./ACCEPTANCE-CRITERIA.md) (`AC-UC05-05`): Vẫn ghi `ADMIN` xuất bản đề thi 0 câu hỏi *"hành vi hiện tại khác luồng TRAINER; cần xác nhận"* → **Mâu thuẫn với code thực tế** (`QuizService.updateQuiz` dòng `164–174` chặn cả `ADMIN` và đã có unit test số 16 chứng minh).
+  1. [ACCEPTANCE-CRITERIA.md](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/ACCEPTANCE-CRITERIA.md) (`AC-UC05-05`): Vẫn ghi `ADMIN` xuất bản đề thi 0 câu hỏi *"hành vi hiện tại khác luồng TRAINER; cần xác nhận"* → **Mâu thuẫn với code thực tế** (`QuizService.updateQuiz` dòng `164–174` chặn cả `ADMIN` và đã có unit test số 16 chứng minh).
   2. [MANUAL-TEST-CASE-SUITE.md](../Ki%E1%BB%83m%20th%E1%BB%AD%20%28QA%20-%20Testing%29%20&%20Truy%20v%E1%BA%BFt/MANUAL-TEST-CASE-SUITE.md):
      - `MT-026`: Còn ghi nhập `skill` ở form câu hỏi và chỉ nhắc chặn publish đối với `TRAINER`.
      - `MT-031`: Còn câu ghi chú cũ *"Trường hợp F5 chưa hoạt động phải ghi BLOCKED/FAIL..."* từ trước commit `f9eb786`.
-  3. [BUSINESS-RULES-CATALOG.md](./BUSINESS-RULES-CATALOG.md): `BRC-02`, `BRC-13` và Mục `6` (câu hỏi `1, 2, 3, 5`) vẫn để trạng thái chờ chốt về thi lại sau khi đạt, ngưỡng 70%, `FINAL` quiz và hết giờ.
-  4. [SRS.md](./SRS.md) (Mục `1.2` & `9.9`) và [TRACEABILITY-MATRIX.md](../Ki%E1%BB%83m%20th%E1%BB%AD%20%28QA%20-%20Testing%29%20&%20Truy%20v%E1%BA%BFt/TRACEABILITY-MATRIX.md) (`D-08`): Vẫn để mở câu hỏi tự luận ngắn có thuộc MVP hay không.
+  3. [BUSINESS-RULES-CATALOG.md](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/BUSINESS-RULES-CATALOG.md): `BRC-02`, `BRC-13` và Mục `6` (câu hỏi `1, 2, 3, 5`) vẫn để trạng thái chờ chốt về thi lại sau khi đạt, ngưỡng 70%, `FINAL` quiz và hết giờ.
+  4. [SRS.md](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/SRS.md) (Mục `1.2` & `9.9`) và [TRACEABILITY-MATRIX.md](../Ki%E1%BB%83m%20th%E1%BB%AD%20%28QA%20-%20Testing%29%20&%20Truy%20v%E1%BA%BFt/TRACEABILITY-MATRIX.md) (`D-08`): Vẫn để mở câu hỏi tự luận ngắn có thuộc MVP hay không.
   5. [PROJECT-GAPS.md](../K%E1%BB%B9%20thu%E1%BA%ADt%2C%20Ki%E1%BA%BFn%20tr%C3%BAc%20&%20Hi%E1%BB%87n%20tr%E1%BA%A1ng/PROJECT-GAPS.md): Mục `4` dòng `59` vẫn còn sót cụm *"Đóng các khoảng trống kỹ thuật P0/P1: quiz timeout enforcement nếu cần"* dù `GAP-01` ở đầu bảng đã đóng; `GAP-15` và `GAP-16` chưa cập nhật trạng thái đã chốt scope MVP.
 - **Hướng giải quyết đề xuất:**
   - Đồng bộ đồng loạt 6 tệp tài liệu trên tham chiếu về `DEC-QUIZ-01`..`05` để bộ hồ sơ BA & QA hoàn toàn nhất quán trước buổi bảo vệ / nghiệm thu.
