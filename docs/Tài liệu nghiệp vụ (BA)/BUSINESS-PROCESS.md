@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản | 1.2 — đồng bộ hiện trạng repository (24 bảng, 91 REST endpoints, 20 trang App Router) |
-| Ngày cập nhật | 31/12/2026 (`develop` sau PR #101–#121) |
+| Ngày cập nhật | 01/01/2027 (`develop` sau PR #101–#124) |
 | Mã dự án | DT02 — Corporate LMS (NovaTech Solutions) |
 
 ## 1. Mục đích và quy ước
@@ -96,10 +96,10 @@ flowchart LR
         Deny["Từ chối truy cập (403/422)"]
         SaveProgress["Ghi UserProgress và tính tiến độ theo requiredLessons"]
         QuizDue{"Đã đến bước quiz?"}
-        StartSession["Khởi tạo QuizSession trên PostgreSQL, đóng băng QuizSnapshot"]
+        StartSession["Khởi tạo QuizSession trên PostgreSQL, trộn câu hỏi nếu bật và đóng băng QuizSnapshot"]
         Attempts{"Còn lượt và chưa hết giờ?"}
         DenyAttempt["Chặn nộp hoặc ghi EXPIRED (0%, 422)"]
-        Grade["Chấm điểm theo snapshot, lưu QuizAttempt và versionId"]
+        Grade["Chấm điểm theo snapshot, lưu QuizAttempt và versionId (UUID v7)"]
         Pass{"Điểm đạt passingScore?"}
         Suggest["Trả bài học gợi ý ôn tập"]
         UpdateCompetency["Cập nhật CompetencyMatrix theo 4 kỹ năng chuẩn"]
@@ -151,7 +151,7 @@ flowchart LR
 3. HR/ADMIN (hoặc TRAINER đối với khóa học đơn) vào mục `Quản lý ghi danh` (`/enrollments`) để giao bài theo cá nhân, danh sách, phòng ban hoặc cấp bậc kèm deadline; hệ thống ghi audit log `ENROLL` và gửi thông báo.
 4. Nhân viên mở `Trang chủ` (`/dashboard`), `Khóa học của tôi` (`/my-learning`) hoặc `Tiến độ học tập` (`/progress`). Backend kiểm tra ghi danh và điều kiện mở khóa trước khi trả nội dung.
 5. Khi hoàn thành bài, LMS ghi `UserProgress` và tính tiến độ thống nhất theo quy tắc `requiredLessons` (nếu học phần không có quiz đã xuất bản và mọi bài có `isRequired = false` thì mọi bài đều được tính; nếu học phần có quiz đã xuất bản thì chỉ tính các bài `isRequired = true` và quiz đó).
-6. Khi vào thi, `POST /quizzes/:id/start` khởi tạo/khôi phục **`QuizSession`** bền vững trên PostgreSQL (ân hạn 15 giây), đóng băng `QuizSnapshot` và trả `attemptId`. Khi nộp bài (`POST /quizzes/:id/submit`), backend chấm điểm từ snapshot đã đóng băng, dùng `attemptId` làm `idempotencyKey`, tính `versionId = sha256(snapshot)` và lưu `QuizAttempt`. Nộp quá hạn + 15 giây ghi 1 lượt `EXPIRED` (`0%`, HTTP `422`).
+6. Trước khi vào phiên thi, `GET /quizzes/:id` với `EMPLOYEE` chỉ trả `questionCount`, lịch sử lượt thi và `questions: []`. Khi vào thi, `POST /quizzes/:id/start` khởi tạo/khôi phục **`QuizSession`** bền vững trên PostgreSQL (ân hạn 15 giây), trộn thứ tự câu hỏi 1 lần bằng Fisher–Yates nếu `shuffleQuestions = true` (giữ nguyên thứ tự các phương án và giữ nguyên thứ tự câu khi F5/tiếp tục phiên), đóng băng `QuizSnapshot` và trả `attemptId`. Khi nộp bài (`POST /quizzes/:id/submit`), backend chấm điểm từ snapshot đã đóng băng, dùng `attemptId` làm `idempotencyKey`, tính `versionId = sha256(versionSnapshot)` trên thứ tự biên soạn UUID v7 (trộn câu không tạo phiên bản mới) và lưu `QuizAttempt`. Nộp quá hạn + 15 giây ghi 1 lượt `EXPIRED` (`0%`, HTTP `422`).
 7. Nếu chưa đạt, LMS trả gợi ý bài học để ôn tập. Nếu đạt, điểm cao nhất của mỗi quiz (bỏ qua lượt `EXPIRED`, chỉ tính `EMPLOYEE` đang hoạt động) được tổng hợp vào **Ma trận năng lực** theo 4 nhóm kỹ năng chuẩn.
 8. Staff theo dõi trên `Tổng quan đào tạo` (`/dashboard` với 5 biểu đồ và drill-down), `Ma trận năng lực` (`/competency`) và `Báo cáo đào tạo` (`/reports`).
 
@@ -220,7 +220,7 @@ flowchart LR
 |---|---|---|---|
 | Biên soạn Course | Mã, tên, `skillName` (4 nhóm chuẩn), module, bài học | Course draft/published và log `COURSE_*` | Bắt buộc chọn 1 trong 4 `COURSE_SKILLS`; TRAINER chủ khóa hoặc ADMIN |
 | Tải học liệu | File PDF hoặc Markdown `.md` | `File` metadata hoặc nội dung Markdown | PDF tối đa 20 MB (chặn URL video); `.md` UTF-8 không null byte, tối đa 1 MB |
-| Biên soạn và bảo toàn Quiz | Điểm đạt, lượt, câu hỏi | Quiz/Question, lịch sử phiên bản đề | Mỗi Module tối đa 1 Quiz; **chặn xóa Quiz (`422`) cho cả ADMIN và TRAINER** khi có `QuizAttempt` hoặc `QuizSession` (phải `unpublish`); `DELETE /questions/:id` xóa mềm; tra cứu phiên bản đề qua `/quizzes/:id/versions*` |
+| Biên soạn và bảo toàn Quiz | Điểm đạt, thời gian (`null` bỏ giới hạn), lượt, `shuffleQuestions`, câu hỏi | Quiz/Question, lịch sử phiên bản đề | Mỗi Module tối đa 1 Quiz; hỗ trợ `shuffleQuestions` (mặc định bật, chỉ áp dụng cho lượt mới) và khóa lạc quan `expected` trả `409` khi chỉnh sửa đồng thời (ghi `QUIZ_SETTINGS_CHANGE` gồm `shuffleQuestions`); **chặn xóa Quiz (`422`) cho cả ADMIN và TRAINER** khi có `QuizAttempt` hoặc `QuizSession` (phải `unpublish`); `DELETE /questions/:id` xóa mềm; tra cứu phiên bản đề qua `/quizzes/:id/versions*` (theo thứ tự UUID v7) |
 | Kiểm định lộ trình | Danh sách khóa đã sắp thứ tự | `valid`, danh sách issues | Course phải published; học phần cuối có quiz published; ghi log `PATH_*` |
 
 ## 5. BPMN — Nhắc hạn, gia hạn hàng loạt và hủy ghi danh

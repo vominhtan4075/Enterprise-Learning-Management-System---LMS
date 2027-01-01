@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản | 1.4 — đồng bộ hiện trạng repository (15 Use Cases, 24 bảng, 91 REST endpoints) |
-| Ngày cập nhật | 31/12/2026 (`develop` sau PR #101–#121) |
+| Ngày cập nhật | 01/01/2027 (`develop` sau PR #101–#124) |
 | Mã dự án | DT02 — Corporate LMS (NovaTech Solutions) |
 
 ## 1. Mục đích và phạm vi
@@ -287,12 +287,12 @@ flowchart LR
 **Luồng chính**
 
 1. Người biên soạn tạo quiz cho học phần (tối đa một quiz cho mỗi học phần).
-2. Cấu hình điểm đạt (`70–100%`), thời gian (`1–240` phút, tùy chọn), số lượt tối đa (`1–20`) và trạng thái xuất bản.
-3. Tạo/sửa câu hỏi trắc nghiệm 1 đáp án đúng (MCQ, `DEC-QUIZ-01`) với 2–6 lựa chọn (`A–F`), đáp án đúng, giải thích và bài học liên quan (nhãn kỹ năng kế thừa từ `Course.skillName`; thứ tự câu hỏi cố định theo UUID v7).
+2. Cấu hình điểm đạt (`70–100%`), thời gian (`1–240` phút hoặc `null` để bỏ giới hạn), số lượt tối đa (`1–20`), tùy chọn trộn thứ tự câu hỏi (`shuffleQuestions`, mặc định bật, chỉ áp dụng cho lượt làm bài mới) và trạng thái xuất bản. Khi cập nhật (`PUT /quizzes/:id`), hệ thống chỉ gửi trường đã thay đổi kèm khóa lạc quan `expected` (trả `409 Conflict` và không ghi audit nếu giá trị gốc đã thay đổi đồng thời) và bảo toàn cấu hình chưa lưu khi thao tác câu hỏi.
+3. Tạo/sửa câu hỏi trắc nghiệm 1 đáp án đúng (MCQ, `DEC-QUIZ-01`) với 2–6 lựa chọn (`A–F`), đáp án đúng, giải thích và bài học liên quan (nhãn kỹ năng kế thừa từ `Course.skillName`; thứ tự biên soạn cố định theo UUID v7).
 4. Có thể nhập câu hỏi từ file Excel theo mẫu (`QUESTIONS_IMPORT`).
 5. Xuất bản quiz khi có ít nhất một câu hỏi active.
-6. Khi cần đối chiếu lịch sử đề thi sau các lần chỉnh sửa câu hỏi, `ADMIN` hoặc `TRAINER` chủ khóa gọi `GET /quizzes/:id/versions` để liệt kê các phiên bản đề (`versionId`) đã có lượt thi, và `GET /quizzes/:id/versions/:versionId` để xem snapshot câu hỏi/đáp án bất biến của phiên bản đó.
-7. Mọi thao tác quản trị đề và câu hỏi được ghi vào `user_audit_logs` (9 hành động nhóm Đề kiểm tra).
+6. Khi cần đối chiếu lịch sử đề thi sau các lần chỉnh sửa câu hỏi, `ADMIN` hoặc `TRAINER` chủ khóa gọi `GET /quizzes/:id/versions` để liệt kê các phiên bản đề (`versionId`) đã có lượt thi, và `GET /quizzes/:id/versions/:versionId` để xem snapshot câu hỏi/đáp án bất biến của phiên bản đó (hiển thị theo thứ tự biên soạn UUID v7).
+7. Mọi thao tác quản trị đề và câu hỏi được ghi vào `user_audit_logs` (9 hành động nhóm Đề kiểm tra; `QUIZ_SETTINGS_CHANGE` ghi nhận thêm `shuffleQuestions` `Bật`/`Tắt`).
 
 **Luồng thay thế / lỗi**
 
@@ -301,7 +301,7 @@ flowchart LR
 - **Bảo vệ lịch sử thi khi xóa đề (`DELETE /quizzes/:id`)**: nếu quiz đã có ít nhất một `QuizAttempt` hoặc đang có `QuizSession` hoạt động, hệ thống chặn xóa với mã `422` cho **cả `ADMIN` và `TRAINER`**, hướng dẫn sử dụng thao tác hủy xuất bản (`unpublish`) để ngừng phát hành mà vẫn bảo toàn lịch sử thi.
 - **Xóa mềm câu hỏi (`DELETE /questions/:id`)**: hệ thống đánh dấu `deletedAt` và `isActive = false` thay vì xóa cứng, đảm bảo các snapshot lượt thi lịch sử không bị mất ngữ cảnh.
 - Câu hỏi cuối cùng đang active không thể bị vô hiệu hóa/xóa nếu khiến quiz đã publish không còn câu hỏi khả dụng.
-- Học viên không được trả `correctAnswer` hoặc `explanation` trước khi nộp.
+- Học viên không được trả nội dung câu hỏi trước khi bắt đầu phiên (`GET /quizzes/:id` chỉ trả `questionCount` và `questions: []`), và không được trả `correctAnswer` hoặc `explanation` trong phiên đang làm.
 
 ### UC-06 — Quản lý và kiểm định lộ trình
 
@@ -436,10 +436,10 @@ flowchart LR
 
 **Luồng chính**
 
-1. Học viên xem khung tổng quan bài kiểm tra trong phòng học hoặc tại `/quizzes/[id]` (số câu, thời gian, điểm chuẩn đạt, số lượt làm, lịch sử thi) và bấm bắt đầu hoặc tiếp tục làm bài.
-2. Backend gọi `POST /quizzes/:id/start` để khởi tạo hoặc khôi phục phiên làm bài bền vững **`QuizSession`** lưu trên PostgreSQL (ân hạn 15 giây so với `timeLimitMin`), chụp bản sao bất biến **`QuizSnapshot`** (câu hỏi và lựa chọn tại thời điểm bắt đầu) và trả `attemptId` cùng danh sách câu hỏi theo thứ tự cố định UUID v7 (không trả đáp án đúng/lời giải).
+1. Học viên xem khung tổng quan bài kiểm tra trong phòng học hoặc tại `/quizzes/[id]` (`GET /quizzes/:id` khi chưa có phiên đang mở chỉ trả thông tin đề, `questionCount`, điểm chuẩn đạt, số lượt làm, lịch sử thi và `questions: []`) rồi bấm bắt đầu hoặc tiếp tục làm bài.
+2. Backend gọi `POST /quizzes/:id/start` để khởi tạo hoặc khôi phục phiên làm bài bền vững **`QuizSession`** lưu trên PostgreSQL (ân hạn 15 giây so với `timeLimitMin`), chụp bản sao bất biến **`QuizSnapshot`** và trả `attemptId` cùng danh sách câu hỏi ẩn đáp án. Nếu đề bật `shuffleQuestions` (mặc định `true`), câu hỏi được trộn 1 lần bằng Fisher–Yates khi tạo phiên mới (giữ nguyên thứ tự các phương án `options`, giữ nguyên thứ tự câu khi F5/tiếp tục phiên, thay đổi cài đặt chỉ áp dụng cho lượt mới); nếu tắt, câu hỏi giữ thứ tự biên soạn UUID v7.
 3. Học viên chọn đáp án, có thể đánh dấu cờ câu hỏi; nếu có giới hạn thời gian, đồng hồ đếm ngược đồng bộ từ server và khôi phục nguyên vẹn khi tải lại trang (F5).
-4. Học viên nộp bài (`POST /quizzes/:id/submit`) kèm bắt buộc `attemptId`. Backend dùng `idempotencyKey = attemptId` để chống gửi trùng, chấm điểm hoàn toàn dựa trên **`QuizSession.snapshot`** đã đóng băng (không bị ảnh hưởng nếu giảng viên sửa câu hỏi trong lúc học viên đang thi), tính `versionId = sha256(snapshot)`, xác định đạt/không đạt theo `quiz.passingScore` và lưu `QuizAttempt` kèm `quizSnapshot`, `totalQuestions`, `correctCount`.
+4. Học viên nộp bài (`POST /quizzes/:id/submit`) kèm bắt buộc `attemptId`. Backend dùng `idempotencyKey = attemptId` để chống gửi trùng, chấm điểm theo `questionId` hoàn toàn dựa trên **`QuizSession.snapshot`** đã đóng băng (không bị ảnh hưởng nếu giảng viên sửa câu hỏi trong lúc học viên đang thi), tính `versionId = sha256(versionSnapshot)` trên thứ tự biên soạn gốc UUID v7 (do đó trộn câu không tạo phiên bản mới), xác định đạt/không đạt theo `quiz.passingScore` và lưu `QuizAttempt` kèm `quizSnapshot`, `totalQuestions`, `correctCount`.
 5. Giao diện hiển thị kết quả và lượt còn lại.
 6. Nếu đạt, hệ thống cập nhật tiến độ và năng lực; nếu chưa đạt, hệ thống trả bài học gợi ý (`retake-suggestions`) để ôn tập.
 
@@ -515,7 +515,7 @@ flowchart LR
 | Tiền điều kiện | Dữ liệu mock hợp lệ; API đồng bộ hoạt động; phòng ban của nhân sự đang làm việc tồn tại trong bảng `departments` |
 | Hậu điều kiện | Hồ sơ LMS được tạo/cập nhật hoặc log lỗi/bỏ qua được lưu trong `HrmSyncLog` |
 | Đối tượng chính | `User`, `Department`, `HrmSyncLog`, `PathEnrollment` |
-| API liên quan | `GET /hrm/mock-employees`, `POST /hrm/sync-users`, `GET /hrm/sync-logs`, `GET /hrm/training-status` |
+| API liên quan | `GET /hrm/employees`, `POST /hrm/sync-users`, `GET /hrm/sync-logs`, `GET /hrm/training-status` |
 | Trạng thái | Đã triển khai |
 
 **Luồng chính**
@@ -589,7 +589,7 @@ flowchart LR
 | `CourseEnrollment` | Thực thể giao bài | Giao Course cho User, lưu deadline, trạng thái, nguồn và người giao. |
 | `PathEnrollment` | Thực thể giao bài | Giao LearningPath cho User với các thông tin tương tự. |
 | `UserProgress` | Thực thể tiến độ | Lưu trạng thái hoàn thành theo cặp User-Lesson; được bảo toàn khi hủy ghi danh. |
-| `Quiz` | Thực thể đánh giá | Quiz gắn một Module; lưu điểm đạt, thời gian, số lượt và trạng thái publish; chặn xóa khi có lịch sử thi. |
+| `Quiz` | Thực thể đánh giá | Quiz gắn một Module; lưu điểm đạt, thời gian, số lượt, tùy chọn trộn câu hỏi (`shuffleQuestions`) và trạng thái publish; chặn xóa khi có lịch sử thi. |
 | `Question` | Thực thể đánh giá | Câu hỏi, lựa chọn, đáp án, giải thích, kỹ năng và bài học ôn tập liên quan; xóa mềm (`deletedAt`, `isActive`). |
 | `QuizSession` | Thực thể phiên thi | Phiên làm bài thi bền vững lưu trên PostgreSQL (duy nhất theo cặp `quizId`, `userId`), lưu `startedAt`, `expiresAt` và `snapshot` bất biến phục vụ UC-10. |
 | `QuizAttempt` | Thực thể kết quả | Lượt làm bài, điểm, đạt/không đạt, số thứ tự, `status`, `answers`, `quizSnapshot`, `versionId`, `totalQuestions`, `correctCount` và `idempotencyKey`. |

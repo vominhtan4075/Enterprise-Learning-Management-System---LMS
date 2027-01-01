@@ -116,7 +116,7 @@ jobs:
           npx playwright install --with-deps chromium
           BACKEND_URL=http://localhost:3000 npm run test:e2e
 
-      # 9. Chạy bộ Playwright UI Smoke (24 kịch bản giao diện & hồi quy UI/UX)
+      # 9. Chạy bộ Playwright UI Smoke (26 kịch bản runtime giao diện & hồi quy UI/UX)
       - name: Run Playwright UI Smoke Tests
         env:
           NODE_ENV: "development"

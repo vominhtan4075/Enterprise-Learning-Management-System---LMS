@@ -1,11 +1,12 @@
 # Đánh giá Cấu trúc Logic Phân hệ Quiz
 
-> **Cập nhật trạng thái (31/12/2026 — `develop` sau PR #101–#121):**
-> Bản đánh giá ngày `17/12/2026` bên dưới được giữ nguyên làm mốc lịch sử MVP v1.0. Tại PR #101, điểm cấu trúc **`ST-04`** (trước đây lưu phiên thi đang chạy trên Redis/bộ nhớ cục bộ và chưa dùng `idempotencyKey`) đã được khắc phục đáng kể:
+> **Cập nhật trạng thái (01/01/2027 — `develop` sau PR #101–#124):**
+> Bản đánh giá ngày `17/12/2026` bên dưới được giữ nguyên làm mốc lịch sử MVP v1.0. Tại PR #101 và PR #124, điểm cấu trúc **`ST-04`** (phiên thi bền vững & `idempotencyKey`) đã được khắc phục và phần trộn câu hỏi của **`ST-03`** đã được triển khai:
 > - Bổ sung bảng PostgreSQL `quiz_sessions` (`QuizSession`) lưu bền vững phiên thi đang mở kèm `QuizSnapshot` bất biến và ân hạn mạng 15 giây.
-> - Mở rộng `quiz_attempts` với `quiz_snapshot`, `version_id` (SHA-256), `total_questions`, `correct_count`, đồng thời kích hoạt `idempotencyKey = attemptId` khi nộp bài qua `POST /quizzes/:id/submit` (bắt buộc `attemptId` từ `POST /quizzes/:id/start`).
-> - Bổ sung `GET /quizzes/:id/versions` & `/:versionId` để tra cứu snapshot đề thi cũ và siết `DELETE /quizzes/:id` chặn cả `ADMIN` lẫn `TRAINER` (`422`) khi đã có lượt thi hoặc phiên thi đang mở.
-> - Số liệu kiểm thử hiện tại: `265/265` Backend unit tests (17 suites, gồm `22` ca Quiz tại `quiz.service.spec.ts`), `27/27` API E2E và `26` Playwright UI Smoke E2E trên CI.
+> - Mở rộng `quiz_attempts` với `quiz_snapshot`, `version_id` (SHA-256 theo thứ tự biên soạn UUID v7), `total_questions`, `correct_count`, đồng thời kích hoạt `idempotencyKey = attemptId` khi nộp bài qua `POST /quizzes/:id/submit` (bắt buộc `attemptId` từ `POST /quizzes/:id/start`).
+> - **`ST-03` (Triển khai `shuffleQuestions` tại PR #124):** Bổ sung `Quiz.shuffleQuestions` (migration #11, mặc định `true`) trộn thứ tự câu hỏi 1 lần bằng Fisher–Yates cho mỗi lượt mới (giữ nguyên khi F5/resume, giữ nguyên thứ tự phương án, không tạo `versionId` mới); đồng thời ẩn danh sách câu hỏi trên `GET /quizzes/:id` trước khi `EMPLOYEE` bắt đầu phiên (`questionCount`, `questions: []`) và áp dụng khóa lạc quan `expected` trên `PUT /quizzes/:id`. Hai hạng mục còn lại của `ST-03` (`shuffleOptions` và rút ngẫu nhiên `questionsPerAttempt` từ ngân hàng câu hỏi) tiếp tục giữ ở Phase 2.
+> - Bổ sung `GET /quizzes/:id/versions` & `/:versionId` để tra cứu snapshot đề thi cũ theo thứ tự biên soạn UUID v7 và siết `DELETE /quizzes/:id` chặn cả `ADMIN` lẫn `TRAINER` (`422`) khi đã có lượt thi hoặc phiên thi đang mở.
+> - Số liệu kiểm thử hiện tại: `269/269` Backend unit tests (17 suites, gồm `26` ca Quiz tại `quiz.service.spec.ts`), `27/27` API E2E và `26` Playwright UI Smoke E2E trên CI.
 
 ## 1. Thông tin tài liệu & Kết luận tổng quan
 

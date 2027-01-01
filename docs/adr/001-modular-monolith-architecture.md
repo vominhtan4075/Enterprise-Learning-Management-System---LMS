@@ -20,7 +20,7 @@ Ranh giới giữa các module được giữ theo nguyên tắc:
 - **Monolith không phân tầng (truy vấn Prisma rải rác trong controller):** Loại bỏ vì khó kiểm soát phân quyền theo đối tượng (IDOR), khó viết unit test cô lập và dễ phát sinh phụ thuộc vòng.
 
 ## 4. Hệ quả và đánh đổi
-- **Lợi ích đạt được:** Giao dịch ACID được bảo toàn tự nhiên (như giao dịch `Serializable` khi chuyển phòng ban và ghi audit log); chạy đủ 265 Jest unit tests và 27 API E2E trên một pipeline CI đơn giản; thời gian deploy Staging trên 1 Azure VM chỉ mất vài phút.
+- **Lợi ích đạt được:** Giao dịch ACID được bảo toàn tự nhiên (như giao dịch `Serializable` khi chuyển phòng ban và ghi audit log); chạy đủ 269 Jest unit tests (17 suites), 27 API E2E và 26 UI Smoke trên một pipeline CI đơn giản; thời gian deploy Staging trên 1 Azure VM chỉ mất vài phút.
 - **Đánh đổi chấp nhận:** Toàn bộ backend scale cùng nhau theo một tiến trình Node.js; nếu sau này khối lượng tác vụ nặng (như đánh chỉ mục AI RAG diện rộng hoặc xuất báo cáo lớn) tăng đột biến, cần tách riêng worker queue hoặc tách module AI thành service độc lập dựa trên ranh giới module đã định sẵn.
 
 ## 5. Bằng chứng triển khai trong mã nguồn
