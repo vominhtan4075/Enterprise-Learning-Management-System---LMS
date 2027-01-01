@@ -2,7 +2,7 @@
 
 ## 1. Phạm vi và cách dùng
 
-Tài liệu này là danh mục tra cứu API backend hiện được triển khai (**16 controller / 91 endpoint REST**, đồng bộ tới **31/12/2026**, nhánh `develop` sau PR #101–#121). Endpoint đầy đủ request/response chi tiết được mô tả trong [backend/guideAPI.md](../../backend/guideAPI.md); các API được triển khai bằng controller NestJS và đặt dưới tiền tố `/api/v1`.
+Tài liệu này là danh mục tra cứu API backend hiện được triển khai (**16 controller / 91 endpoint REST**, đồng bộ tới **01/01/2027**, nhánh `develop` sau PR #101–#124). Endpoint đầy đủ request/response chi tiết được mô tả trong [backend/guideAPI.md](../../backend/guideAPI.md); các API được triển khai bằng controller NestJS và đặt dưới tiền tố `/api/v1`.
 
 Thuật ngữ nghiệp vụ và cách dịch thống nhất xem tại [Glossary](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/GLOSSARY.md).
 
@@ -135,16 +135,16 @@ Body cập nhật tiến độ: `{ lessonId, isCompleted: true }`. Controller hi
 
 | Method | Endpoint | Quyền | Chức năng / đối tượng |
 |---|---|---|---|
-| POST | `/api/v1/modules/:moduleId/quiz` | TRAINER chủ khóa, ADMIN | Tạo Quiz (một quiz tối đa trên một module). |
+| POST | `/api/v1/modules/:moduleId/quiz` | TRAINER chủ khóa, ADMIN | Tạo Quiz (một quiz tối đa trên một module); hỗ trợ `shuffleQuestions` (boolean, mặc định `true`), `timeLimitMin` có thể truyền `null` để bỏ giới hạn thời gian. |
 | GET | `/api/v1/quizzes/questions-template` | TRAINER, ADMIN | Tải mẫu Excel nhập câu hỏi. |
-| GET | `/api/v1/quizzes/:id` | JWT — scope | Chi tiết quiz; EMPLOYEE và HR nhận đề ẩn đáp án; TRAINER chủ khóa / ADMIN nhận đầy đủ đáp án. |
+| GET | `/api/v1/quizzes/:id` | JWT — scope | Chi tiết quiz theo vai trò: EMPLOYEE chưa mở phiên chỉ nhận thông tin đề, `questionCount`, lịch sử lượt thi và `questions: []` (chỉ nhận danh sách câu hỏi ẩn đáp án trong phiên đang làm); HR nhận đề ẩn đáp án (khóa published); TRAINER chủ khóa / ADMIN nhận đầy đủ cấu hình (gồm `shuffleQuestions`) và đáp án. |
 | GET | `/api/v1/quizzes/:id/retake-suggestions` | JWT | Gợi ý bài học ôn tập sau khi thi. |
-| PUT | `/api/v1/quizzes/:id` | TRAINER chủ khóa, ADMIN | Cập nhật cấu hình/publish quiz. |
+| PUT | `/api/v1/quizzes/:id` | TRAINER chủ khóa, ADMIN | Cập nhật từng phần cấu hình (`title`, `quizType`, `passingScore`, `timeLimitMin` cho phép `null`, `maxAttempts`, `shuffleQuestions`, `isPublished`); hỗ trợ `expected` khóa lạc quan (`409 CONFLICT` nếu giá trị gốc đã thay đổi bởi người khác, không ghi audit) và ghi nhận `shuffleQuestions` (`Bật`/`Tắt`) trong `QUIZ_SETTINGS_CHANGE`. |
 | GET | `/api/v1/quizzes/:id/versions` | TRAINER chủ khóa, ADMIN | Danh sách các phiên bản đề (`{ id, firstUsed, attempts }`) đã phát sinh lượt thi. |
-| GET | `/api/v1/quizzes/:id/versions/:versionId` | TRAINER chủ khóa, ADMIN | Đọc lại `QuizSnapshot` đóng băng (câu hỏi và đáp án đúng) đã dùng để chấm điểm ở phiên bản tương ứng. |
+| GET | `/api/v1/quizzes/:id/versions/:versionId` | TRAINER chủ khóa, ADMIN | Đọc lại `QuizSnapshot` đóng băng (câu hỏi và đáp án đúng theo thứ tự biên soạn UUID v7) đã dùng để chấm điểm ở phiên bản tương ứng. |
 | DELETE | `/api/v1/quizzes/:id` | TRAINER chủ khóa, ADMIN | Xóa quiz; chặn **cả ADMIN lẫn TRAINER** (`422`) nếu đã có lượt thi (`QuizAttempt`) hoặc phiên thi đang mở (`QuizSession`) để bảo toàn lịch sử (hướng dẫn hủy xuất bản thay thế). |
-| POST | `/api/v1/quizzes/:id/start` | EMPLOYEE | Khởi tạo hoặc khôi phục phiên thi bền vững `QuizSession` trên PostgreSQL (độ trễ mạng cho phép 15 giây), trả về `attemptId` và `QuizSnapshot` bất biến (ẩn `correctAnswer`). |
-| POST | `/api/v1/quizzes/:id/submit` | EMPLOYEE | Nộp bài với `{ attemptId, answers }` (idempotent theo `idempotencyKey = attemptId`); chấm điểm trực tiếp từ `QuizSession.snapshot`, tính `versionId` (SHA-256), lưu `quizSnapshot`/`totalQuestions`/`correctCount`; phiên hết hạn bị ghi `EXPIRED` (`0%`, `422`). |
+| POST | `/api/v1/quizzes/:id/start` | EMPLOYEE | Khởi tạo hoặc khôi phục phiên thi bền vững `QuizSession` trên PostgreSQL (độ trễ mạng cho phép 15 giây); khi tạo phiên mới và `shuffleQuestions = true`, trộn thứ tự câu hỏi 1 lần bằng Fisher–Yates (giữ nguyên thứ tự phương án và giữ nguyên thứ tự câu khi khôi phục phiên), trả về `attemptId` và `QuizSnapshot` bất biến (ẩn `correctAnswer`). |
+| POST | `/api/v1/quizzes/:id/submit` | EMPLOYEE | Nộp bài với `{ attemptId, answers }` (idempotent theo `idempotencyKey = attemptId`); chấm điểm trực tiếp từ `QuizSession.snapshot`, tính `versionId` (SHA-256 trên thứ tự biên soạn UUID v7 nên trộn câu không tạo phiên bản đề mới), lưu `quizSnapshot`/`totalQuestions`/`correctCount`; phiên hết hạn bị ghi `EXPIRED` (`0%`, `422`). |
 | POST | `/api/v1/quizzes/:id/questions` | TRAINER chủ khóa, ADMIN | Tạo Question. |
 | PUT | `/api/v1/questions/:id` | TRAINER chủ khóa, ADMIN | Cập nhật Question. |
 | DELETE | `/api/v1/questions/:id` | TRAINER chủ khóa, ADMIN | Xóa mềm Question (`deletedAt`, `isActive: false`) nhằm bảo toàn snapshot các lượt thi lịch sử. |
@@ -152,7 +152,7 @@ Body cập nhật tiến độ: `{ lessonId, isCompleted: true }`. Controller hi
 
 Đối tượng chính:
 
-- `Quiz`: `moduleId`, `title`, `passingScore`, `timeLimitMin`, `quizType`, `maxAttempts`, `isPublished`.
+- `Quiz`: `moduleId`, `title`, `passingScore`, `timeLimitMin`, `quizType`, `maxAttempts`, `shuffleQuestions` (mặc định `true`), `isPublished`.
 - `Question`: `questionText`, `options`, `correctAnswer`, `relatedLessonId`, `skillName`, `explanation`, `conceptTag`, `isActive`.
 - `QuizSession`: `id`, `quizId`, `userId`, `startedAt`, `expiresAt`, `snapshot` (`JsonB`), unique `(quizId, userId)`.
 - `QuizAttempt`: `userId`, `quizId`, `score`, `isPassed`, `attemptNumber`, `status`, `answers`, `quizSnapshot`, `versionId`, `totalQuestions`, `correctCount`, `idempotencyKey`, các mốc thời gian.
@@ -200,7 +200,7 @@ Body nộp bài: `{ attemptId, answers: [{ questionId, selectedOption }] }`. API
 | POST | `/api/v1/ai/index/lesson/:lessonId` | TRAINER, ADMIN | Lập chỉ mục vector (embedding) lại cho một bài học cụ thể. |
 | POST | `/api/v1/ai/index/rebuild` | ADMIN | Quét và tái lập chỉ mục vector toàn bộ bài học đã xuất bản. |
 
-## 3. Mô hình dữ liệu/API chính (24 bảng, 10 enum, 10 migrations)
+## 3. Mô hình dữ liệu/API chính (24 bảng, 10 enum, 11 migrations)
 
 | Đối tượng | Mô tả | Quan hệ chính |
 |---|---|---|
@@ -218,7 +218,7 @@ Body nộp bài: `{ attemptId, answers: [{ questionId, selectedOption }] }`. API
 | `CourseEnrollment` | Giao Course cho User, có deadline/status/progress/source/assigner. | Nối User và Course. |
 | `PathEnrollment` | Giao LearningPath cho User, có deadline/status/progress/source/assigner. | Nối User và LearningPath. |
 | `UserProgress` | Hoàn thành bài học của một người. | Nối User và Lesson; unique theo cặp. |
-| `Quiz` | Cấu hình đề thi, điểm đạt, thời gian và lượt tối đa. | Gắn duy nhất với Module; có Question, `QuizSession` và `QuizAttempt`. |
+| `Quiz` | Cấu hình đề thi, điểm đạt, thời gian, lượt tối đa và tùy chọn trộn câu hỏi (`shuffleQuestions`). | Gắn duy nhất với Module; có Question, `QuizSession` và `QuizAttempt`. |
 | `Question` | Nội dung, lựa chọn, đáp án và kỹ năng của câu hỏi. | Thuộc Quiz; tùy chọn liên kết Lesson; xóa mềm (`deletedAt`, `isActive: false`) để bảo toàn snapshot. |
 | `QuizSession` | Phiên làm bài thi bền vững trên PostgreSQL (`startedAt`, `expiresAt`, `snapshot` JSONB). | Thuộc `Quiz` (`onDelete: Restrict`) và `User` (`onDelete: Cascade`); unique theo `(quizId, userId)`. |
 | `QuizAttempt` | Kết quả từng lượt làm quiz, `answers`, `quizSnapshot`, `versionId` (SHA-256), `totalQuestions`, `correctCount`, `idempotencyKey`. | Thuộc `Quiz`; `userId` không khai báo Prisma relation cứng tới `User`. |

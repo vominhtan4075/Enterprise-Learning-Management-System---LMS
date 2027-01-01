@@ -1,8 +1,8 @@
 # Danh Sách Công Việc Cần Sửa & Hoàn Thiện Còn Lại — Tuần 10
 
-- **Ngày đối chiếu:** `31/12/2026`
-- **Cơ sở mã nguồn:** nhánh `develop` sau **PR #121** (CI PASS & **CD Azure Staging deploy thành công** run `52883308646`, `31/12/2026`; PR #119 đã đóng theo Hướng B)
-- **Trạng thái CI/CD (`31/12/2026`):** `FIX-02` → `FIX-10` đã **MERGED vào `develop` và live trên Azure Staging** (`https://novatech-lms.duckdns.org`); CI xanh toàn phần (`next build`, `oxlint`, `eslint`, **`265/265` Jest Unit Tests**, **`27` API E2E**, **`26` UI Smoke**); dữ liệu Staging giữ nguyên mốc **20 khóa thật / 380 câu hỏi + AI Tutor RAG `43/43` bài (`674` đoạn)**. Chỉ còn `FIX-11..13` (Cross-UAT trên Staging & Báo cáo Tuần 10).
+- **Ngày đối chiếu:** `01/01/2027`
+- **Cơ sở mã nguồn:** nhánh `develop` sau **PR #124** (`5ac7018`, bổ sung trộn câu hỏi Quiz `shuffleQuestions`, ẩn câu hỏi trước khi mở phiên cho `EMPLOYEE` và khóa lạc quan `expected` trên `PUT /quizzes/:id`; PR #121 đã deploy Azure Staging run `52883308646`; PR #119 đã đóng theo Hướng B)
+- **Trạng thái CI/CD (`01/01/2027`):** `FIX-02` → `FIX-10` đã **MERGED vào `develop` và live trên Azure Staging** (`https://novatech-lms.duckdns.org`); CI xanh toàn phần (`next build`, `oxlint`, `eslint`, **`269/269` Jest Unit Tests** / 17 suites, **`27` API E2E**, **`26` UI Smoke**); dữ liệu Staging giữ nguyên mốc **20 khóa thật / 380 câu hỏi + AI Tutor RAG `43/43` bài (`674` đoạn)**. Còn `FIX-11..13` (Cross-UAT trên Staging, deploy & smoke-test nhanh PR #124, và Báo cáo Tuần 10).
 - **Mốc hoàn thành:** Trước **Code Freeze ngày `04/01/2027`** (chốt kiểm thử & báo cáo ngày `03/01/2027`).
 - **Tài liệu liên quan:**
   - [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md) — Bảng 122 mục kiểm thử UI/UX (`120/122` đã kiểm: `114 PASS` · `6 FAIL/Chờ verify` · `2 chưa chạy thủ công` gồm `UI-R07-11`, `UI-R13-09`).
@@ -79,13 +79,12 @@
 
 ### SV04 — Ngọc Trâm (Assessment / Tester)
 
-- [ ] **`FIX-01` (P0) — Đối soát 4 khóa React sau khi cập nhật PR #119:**
-  - Kiểm tra đáp án đúng, phân bố A/B/C/D và gợi ý ôn tập (BR-01, BR-03) trên các đề Quiz React; xác nhận kết quả chấm điểm trên 20 khóa thật sau khi nạp Staging.
-- [ ] **`FIX-11` (P1) — Chạy nốt 2 mục kiểm thử thủ công còn trống trên Azure Staging** *(đã bổ sung 2 dòng lên tab Google Docs; riêng `UI-R13-08` đã đồng bộ `PASS` vì Backend chặn sớm `404`)*:
+- [x] **`FIX-01` (P0) — Đối soát 4 khóa React theo mốc chốt `380` câu:** *(Đã đóng theo Hướng B ngày `31/12/2026` — giữ nguyên mốc `380` câu đã nạp hoàn chỉnh + `43/43` bài AI Tutor RAG trên Azure Staging, đóng PR #119)*
+- [ ] **`FIX-11` (P1) — Chạy nốt 2 mục kiểm thử thủ công còn trống trên Azure Staging** *(đã bổ sung 2 dòng lên tab Google Docs; riêng `UI-R13-08` đã đồng bộ `PASS` ở PR #126 vì Backend chặn sớm `404`)*:
   - `UI-R07-11`: Nhãn `"Hết giờ"` (`EXPIRED`) & badge `"Đề xxxxxxxx"` trong bảng lịch sử làm bài trên `/courses/[id]`.
   - `UI-R13-09`: Modal `"Phiên bản"` (`QuizHistory`) và khóa nút `"Xóa đề"` trên `/courses/[id]/builder` *(mở đề đã có ít nhất 1 lượt thi)*.
-- [ ] **`FIX-12` (P1) — Kiểm thử chéo đóng 5 lỗi UI mảng Quiz, Studio & Năng lực:**
-  - Xác nhận PASS trên `https://novatech-lms.duckdns.org` cho `BUG-UI-06`, `BUG-UI-07`, `BUG-UI-08`, `BUG-UI-09`, `BUG-UI-10` sau khi các PR sửa lỗi được deploy.
+- [ ] **`FIX-12` (P1) — Kiểm thử chéo đóng 5 lỗi UI mảng Quiz, Studio & Năng lực (kèm smoke-test PR #124):**
+  - Xác nhận PASS trên `https://novatech-lms.duckdns.org` cho `BUG-UI-06`, `BUG-UI-07`, `BUG-UI-08`, `BUG-UI-09`, `BUG-UI-10` sau khi các PR sửa lỗi được deploy, đồng thời kiểm tra nhanh công tắc `"Trộn thứ tự câu hỏi"` (`shuffleQuestions`) & xung đột `409` trên `QuizManagerPanel` (PR #124).
 
 ### SV05 — Minh Tân (QA / DevOps)
 
@@ -95,7 +94,7 @@
 - [x] **`FIX-12` (P1) — Kiểm thử chéo nhóm tối ưu P1:** *(Minh Tân đã verify **5/5 PASS** trên Azure Staging ngày `31/12/2026` tại nhánh `develop @ 5ac7018`: `UI-RISK-05` bảng lịch sử thi `/courses/[id]` bọc `overflow-x-auto` `0px` tràn ngang ở `375px`/`768px`/`1440px`; `UI-RISK-07` tìm kiếm server-side debounce `250ms` xuyên trang + escape wildcard ở `/enrollments`; `UI-R09-04` `<h1>Tiến độ học tập</h1>` + xử lý HTTP `500` sạch `unhandledrejection` ở `/progress`; `UI-R12-04` chống bấm lặp Xuất bản/Ẩn nháp + `ConfirmDialog` xóa ở `/courses`; `UI-R13-04` validate `"Lưu và thêm bài tiếp"` + `loading` chống bấm lặp `ConfirmDialog` xóa bài giảng/học phần ở Builder; đã dọn sạch dữ liệu `[W10]`.)*
   - Verify PASS trên Azure Staging cho `UI-RISK-05`, `UI-RISK-07`, `UI-R09-04`, `UI-R12-04`, `UI-R13-04` sau khi Trọng gộp PR.
 - [ ] **Chốt cổng CI cuối tuần (03/01):**
-  - Đảm bảo nhánh `develop` xanh 100%: `0` lỗi ESLint/Build, `258+` Unit Tests, `27` API E2E, `26+` UI Smoke.
+  - Đảm bảo nhánh `develop` xanh 100%: `0` lỗi ESLint/Build, `269+` Unit Tests, `27` API E2E, `26+` UI Smoke (và xác nhận deploy PR #124 lên Azure Staging).
 
 ### SV01 — Đức Huy (BA / Lead)
 
@@ -111,4 +110,4 @@
 
 1. **Dữ liệu & Staging:** `20/20` khóa Content Bank thật (đủ 4 mảng kỹ năng) và chỉ mục AI Tutor RAG chạy ổn định trên `https://novatech-lms.duckdns.org`, không trùng dữ liệu khi chạy lại.
 2. **Chất lượng giao diện & API:** `0` lỗi mở (`BUG-UI-01..10` đều đã verify PASS bởi người không viết code); `122/122` mục trong `UI-UX-TEST-PLAN.md` có kết quả xác minh.
-3. **Cổng tự động hóa CI/CD:** GitHub Actions xanh 100% (`Frontend Lint/Build`, `Backend Lint/Build`, `258+` Jest Unit Tests, `27` Playwright API E2E, `26+` Playwright UI Smoke) và `PR` tồn đọng trên nhánh `develop` bằng `0`.
+3. **Cổng tự động hóa CI/CD:** GitHub Actions xanh 100% (`Frontend Lint/Build`, `Backend Lint/Build`, `269+` Jest Unit Tests, `27` Playwright API E2E, `26+` Playwright UI Smoke) và `PR` tồn đọng trên nhánh `develop` bằng `0`.

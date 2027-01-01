@@ -2,7 +2,8 @@
 
 > **Người thực hiện:** Đức Huy (SV01 — BA Lead) · **Phạm vi:** Kiểm thử chéo phần của Minh Tân (SV05)  
 > **Môi trường:** Azure Staging (`https://novatech-lms.duckdns.org`) · **Thời gian:** 22/12/2026  
-> **Quy ước dữ liệu test:** Mọi dữ liệu tạo thử đều gắn tiền tố `[W9]` và đã dọn sạch (xóa mềm) sau khi hoàn tất.
+> **Quy ước dữ liệu test:** Mọi dữ liệu tạo thử đều gắn tiền tố `[W9]` và đã dọn sạch (xóa mềm) sau khi hoàn tất.  
+> **Lưu ý lịch sử (`01/01/2027`):** Đây là biên bản Cross-UAT lịch sử Tuần 9 (`22–29/12/2026`). Trạng thái đóng lỗi hiện hành sau PR #117–#124 (gồm việc đã đóng `BUG-UI-02` & `BUG-UI-03` ngày `31/12/2026`) xem tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md) và [WEEK10-REMAINING-FIX-LIST.md](./WEEK10-REMAINING-FIX-LIST.md).
 
 ---
 

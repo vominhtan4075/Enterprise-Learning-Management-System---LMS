@@ -69,7 +69,7 @@ Mật khẩu chung cho toàn bộ tài khoản mẫu: **`Password123!`**
 | **Employee (Học viên mẫu)** | `huan.nguyen@novatech.com` | Dashboard học tập cá nhân, tiến độ & Ma trận năng lực cá nhân |
 | **Trainer** | `trainer@novatech.com` | **Tổng quan đào tạo**, **Quản lý khóa học** (Course Builder, lịch sử phiên bản Quiz & chặn xóa đề đã có lượt thi), **Báo cáo đào tạo** lớp phụ trách |
 | **HR Manager** | `hr@novatech.com` | **Tổng quan đào tạo**, **Quản lý lộ trình** (5 cấp bậc), **Quản lý ghi danh** (giao bài & gia hạn hàng loạt đa khóa học), **Ma trận năng lực** & Xuất Excel, **Báo cáo đào tạo** |
-| **System Admin** | `admin@novatech.com` | **Quản lý người dùng** (`/users`: 100 tài khoản, phân quyền RBAC, CRUD phòng ban & điều chuyển nhân sự), **Nhật ký quản trị** (`/audit-logs`: 35 loại hành động), **Đồng bộ nhân sự** (`/hrm`: Mock HRM, bảo vệ tài khoản khóa thủ công & lịch sử `hrm_sync_logs`) |
+| **System Admin** | `admin@novatech.com` | **Quản lý người dùng** (`/users`: 150 học viên thuộc 4 phòng ban + tài khoản quản trị ở Lựa chọn A Content Bank, hoặc 100 tài khoản ở Lựa chọn B legacy seed; phân quyền RBAC, CRUD phòng ban & điều chuyển nhân sự), **Nhật ký quản trị** (`/audit-logs`: 35 loại hành động), **Đồng bộ nhân sự** (`/hrm`: Mock HRM, bảo vệ tài khoản khóa thủ công & lịch sử `hrm_sync_logs`) |
 
 ---
 
@@ -85,7 +85,7 @@ Mật khẩu chung cho toàn bộ tài khoản mẫu: **`Password123!`**
    - Minh họa trạng thái khóa tuần tự **BR-02** ở học phần chưa mở khóa (hiển thị icon khóa, gọi trực tiếp trả HTTP `422 BR02_LOCK_CONSTRAINT`).
    - Nộp bài Quiz dưới 70% (**BR-03**) hiển thị gợi ý bài ôn tập (`suggestedLessons`) và nút thi lại; sau đó thi lại đạt $\ge 70\%$ (**BR-01**) để mở khóa bước tiếp theo và cập nhật Ma trận năng lực.
 3. **Luồng Trainer — Quản lý khóa học, Phiên bản Quiz & Tổng quan đào tạo (2 phút):**
-   - Đăng nhập `trainer@novatech.com`, mở **Quản lý khóa học** (Course Builder với 4 nhóm kỹ năng chuẩn hóa), mở đề Quiz có lịch sử làm bài để minh họa **lịch sử phiên bản đề thi** (`versionId`/`quizSnapshot`) và cơ chế **chặn xóa đề Quiz đã có lượt thi hoặc phiên thi**, sau đó xem biểu đồ tại **Tổng quan đào tạo** và **Báo cáo đào tạo**.
+   - Đăng nhập `trainer@novatech.com`, mở **Quản lý khóa học** (Course Builder với 4 nhóm kỹ năng chuẩn hóa), mở đề Quiz có lịch sử làm bài để minh họa tùy chọn **Trộn thứ tự câu hỏi (`shuffleQuestions`)**, **lịch sử phiên bản đề thi** (`versionId`/`quizSnapshot`) và cơ chế **chặn xóa đề Quiz đã có lượt thi hoặc phiên thi**, sau đó xem biểu đồ tại **Tổng quan đào tạo** và **Báo cáo đào tạo**.
 4. **Luồng HR — Lộ trình 5 cấp bậc, Gia hạn hàng loạt & Xuất Ma trận năng lực Excel (2 phút):**
    - Đăng nhập `hr@novatech.com`, mở **Quản lý lộ trình** (5 cấp bậc `INTERN` $\rightarrow$ `LEAD`), mở **Quản lý ghi danh** trình diễn giao khóa/lộ trình và **gia hạn hàng loạt nhiều khóa học cùng lúc** (`POST /enrollments/extend`, chế độ `MIXED`), tiếp theo mở **Ma trận năng lực**, lọc theo phòng ban/cấp bậc và bấm **Xuất file Excel (`.xlsx`)** kiểm chứng tiếng Việt không lỗi font.
 5. **Luồng System Admin — Phòng ban, Nhật ký quản trị 35 hành động & Đồng bộ nhân sự (1–2 phút):**
@@ -96,7 +96,7 @@ Mật khẩu chung cho toàn bộ tài khoản mẫu: **`Password123!`**
 ## 4. Lệnh Chạy Kiểm Chứng Tự Động Trước Khi Bàn Giao
 
 ```bash
-# 1. Kiểm tra Lint & 265/265 Jest Unit Tests (17 suites, tại backend/)
+# 1. Kiểm tra Lint & 269/269 Jest Unit Tests (17 suites, tại backend/)
 cd backend && npm run lint && npm test
 
 # 2. Chạy toàn bộ 27/27 kịch bản Playwright API E2E (tại e2e/)

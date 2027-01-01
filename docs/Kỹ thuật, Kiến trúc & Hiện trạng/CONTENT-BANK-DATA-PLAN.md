@@ -7,7 +7,7 @@
 | **Dự án** | Corporate LMS — NovaTech Solutions (`DT02`) |
 | **Mục tiêu tài liệu** | Chuẩn hóa quy cách kỹ thuật, cấu trúc bàn giao và phân chia kế hoạch sản xuất **bộ dữ liệu khóa học thật** (`.md`, `.pdf`, link YouTube, Quiz `.xlsx`, lộ trình) để Backend nạp vào hệ thống phục vụ Demo hoàn chỉnh |
 | **Căn cứ đối chiếu** | Khung đào tạo Excel (`Tong_Quan`, `Khung_Khoa_Hoc`, `Chi_Tiet_Hoc_Phan`, `Sap_Xep_Lo_Trinh`), mã nguồn Backend (`schema.prisma`, `courses`, `modules`, `lessons`, `files`, `quiz`, `learning-paths`, `hrm`, `competency`, `ai/rag-ingestion`), Frontend (`courses/[id]`, `lib/formatters.ts`) và kế hoạch nhân sự dự án (`VaiTro&Roadmap.docx`, `tuan8.docx`) |
-| **Phiên bản / Ngày lập** | `v1.9` — `31/12/2026` *(Đồng bộ `develop` sau PR #108, #115, #120, #121: **20/20 khóa**, **92/92 hạng mục** — `21 .txt`, `23 .md`, `20 .pdf` (`6.4 MB`), `28 .xlsx` / **380 câu hỏi** đã được nạp thực tế thành công lên Azure Staging qua `import-training-data.ts` kèm **AI Tutor RAG 43/43 bài / 674 đoạn**, `150` học viên / `4` phòng ban, `936` lượt thi, `363` điểm năng lực, `0` lỗi console)* |
+| **Phiên bản / Ngày lập** | `v2.0` — `01/01/2027` *(Đồng bộ `develop` sau PR #108, #115, #120, #121, #124: **20/20 khóa**, **92/92 hạng mục** — `21 .txt`, `23 .md`, `20 .pdf` (`6.4 MB`), `28 .xlsx` / **380 câu hỏi** đã được nạp thực tế thành công lên Azure Staging qua `import-training-data.ts` kèm **AI Tutor RAG 43/43 bài / 674 đoạn**, `150` học viên / `4` phòng ban, `936` lượt thi, `363` điểm năng lực, `0` lỗi console; CI đạt `269/269` Jest Unit Tests)* |
 | **Người điều phối** | Đức Huy (`SV01` — BA / Full-stack Lead) |
 | **Đầu mối tiếp nhận dữ liệu** | Quang Hưng (`SV02` — Backend Developer) |
 
@@ -46,14 +46,14 @@ Hiện tại trong `backend/prisma/seed.ts` (**Đã triển khai**), toàn bộ 
 
 ## 2. Phân Công Nhân Sự & Chia Gói Công Việc (RACI)
 
-Bám sát cơ cấu 5 thành viên dự án (**Đã xác nhận** từ `VaiTro&Roadmap.docx` & `tuan8.docx`), **Quang Hưng (Backend)** tập trung làm đầu mối kỹ thuật tiếp nhận & nạp dữ liệu, còn **4 thành viên còn lại** chia đúng theo **4 mảng đào tạo độc lập** khớp trực tiếp với thế mạnh chuyên môn của từng người. Khối lượng giữa 4 gói rất cân bằng (**5 khóa học, 50 câu Quiz, 21–25 mục/người**).
+Bám sát cơ cấu 5 thành viên dự án (**Đã xác nhận** từ `VaiTro&Roadmap.docx` & `tuan8.docx`), **Quang Hưng (Backend)** tập trung làm đầu mối kỹ thuật tiếp nhận & nạp dữ liệu, còn **4 thành viên còn lại** chia đúng theo **4 mảng đào tạo độc lập** khớp trực tiếp với thế mạnh chuyên môn của từng người. Khối lượng kế hoạch ban đầu là 5 khóa học / 50 câu Quiz / 21–25 mục mỗi người; thực tế hoàn thiện đạt **380 câu Quiz** (Onboarding 105, Java 120, React 50, Cloud 105).
 
 ### 2.1 Phân công công việc chi tiết theo 5 Role dự án (**Đã chốt `25/12/2026`**)
 
 | Role & Thành viên | Nhiệm vụ kỹ thuật (Code / Hệ thống) | Nhiệm vụ nội dung Content Bank | Định nghĩa Hoàn thành (DoD) |
 |---|---|---|---|
 | **Full-stack Lead / BA**<br>**Đức Huy (`SV01`)** | - Chốt ADR khởi tạo dữ liệu & chuẩn **4 kỹ năng duy nhất**.<br>- Bàn giao dữ liệu `READY_TEST` trong `backend/prisma/content-bank/` cho BE test ngay.<br>- Review PR của BE/FE/Content, kiểm soát không phát sinh khóa ngoài đề. | **Gói 1 — `Onboarding`** (`ONB-L1-01` → `L4-01`): **Đã hoàn thiện 5/5 khóa** (PR #98 — 24 mục, 7 đề × 15 câu = 105 câu Quiz) + Review chéo `Java Backend`. | - 5/5 khóa `Onboarding` đạt Checklist QA (**Đã xong — PR #98**).<br>- Mọi PR gộp vào `develop` sạch, CI xanh. |
-| **Backend Developer**<br>**Quang Hưng (`SV02`)** | - Viết `backend/prisma/import-training-data.ts` (PR #115, #120) đọc `LMS_Content_Master.xlsx`, copy 20 PDF theo checksum SHA-256 vào `uploads/` kèm dọn PDF cũ và đánh chỉ mục AI Tutor RAG (`--confirm-reset` / `--ai-only`); giữ `seed.ts` cho bộ test CI.<br>- Cưỡng chế **4 kỹ năng duy nhất** (`COURSE_SKILLS`, PR #101) và chuẩn hóa fallback lộ trình `lp-frs-01` (PR #121). | Không làm content bài giảng. | - Đã nạp sạch trọn bộ 20 khóa thật (`380` câu) + AI RAG (`43/43` bài, `674` đoạn) trên Azure Staging (`31/12/2026`).<br>- Ma trận Năng lực hiện đúng **4 cột kỹ năng**.<br>- `265` Unit Tests (17 suites) + `27` API E2E + `26` UI Smoke PASS 100% trên CI. |
+| **Backend Developer**<br>**Quang Hưng (`SV02`)** | - Viết `backend/prisma/import-training-data.ts` (PR #115, #120) đọc `LMS_Content_Master.xlsx`, copy 20 PDF theo checksum SHA-256 vào `uploads/` kèm dọn PDF cũ và đánh chỉ mục AI Tutor RAG (`--confirm-reset` / `--ai-only`); giữ `seed.ts` cho bộ test CI.<br>- Cưỡng chế **4 kỹ năng duy nhất** (`COURSE_SKILLS`, PR #101) và chuẩn hóa fallback lộ trình `lp-frs-01` (PR #121). | Không làm content bài giảng. | - Đã nạp sạch trọn bộ 20 khóa thật (`380` câu) + AI RAG (`43/43` bài, `674` đoạn) trên Azure Staging (`31/12/2026`).<br>- Ma trận Năng lực hiện đúng **4 cột kỹ năng**.<br>- `269` Unit Tests (17 suites) + `27` API E2E + `26` UI Smoke PASS 100% trên CI. |
 | **Frontend Developer**<br>**Thanh Trọng (`SV03`)** | - Đồng bộ danh sách chọn kỹ năng khóa học về đúng **4 kỹ năng duy nhất** (`Onboarding`, `Java Backend`, `React Frontend`, `Cloud & DevOps`) *(đã áp dụng qua `courseSkillOptions` tại `frontend/src/services/courses.service.ts` từ PR #101)*.<br>- Kiểm thử hiển thị Video `.txt` (iframe), PDF viewer, Markdown GFM và Ma trận Năng lực 4 cột (Desktop + Mobile). | **Gói 3 — `React Frontend`** (`REA-L1-01` → `L4-01`): **Đã hoàn thiện 5/5 khóa** (PR #104 — 21 mục, 6 đề = 50 câu Quiz) + Review chéo `Cloud & DevOps`. | - Course Builder chọn đúng 4 kỹ năng chuẩn.<br>- 0 lỗi hiển thị trên phòng học & Ma trận Năng lực.<br>- 5/5 khóa `React Frontend` đạt Checklist QA (**Đã xong — PR #104**). |
 | **Assessment / Quiz**<br>**Ngọc Trâm (`SV04`)** | - Rà soát chuẩn 9 cột cho toàn bộ **28 file Quiz `.xlsx`** (**Đã nạp Staging: 28/28 file, 380 câu, 0 lỗi**).<br>- Kiểm chứng chấm điểm `BR-01`, gợi ý ôn tập `BR-03` và công thức `bestScore` cộng dồn vào đúng 4 kỹ năng trên Ma trận Năng lực. | **Gói 2 — `Java Backend`** (`JAV-L1-01` → `L4-01`): **Đã hoàn thiện 5/5 khóa** (PR #103, #108 — 25 mục, 8 đề × 15 câu = 120 câu Quiz) + Review chéo `Onboarding`. | - 28/28 file Quiz `.xlsx` pass `QuizService.importQuestionsFromExcel` (`0` lỗi dòng).<br>- 5/5 khóa `Java Backend` đạt Checklist QA (**Đã xong — PR #103, #108**). |
 | **DevOps / QA**<br>**Minh Tân (`SV05`)** | - Xác nhận `backend/Dockerfile` đóng gói đúng `prisma/content-bank*` khi build & CD lên Azure VM.<br>- Verify re-seed nhiều lần không phình đĩa `uploads/`.<br>- Chạy Smoke Test 4 vai trò trên Staging Azure sau khi nạp Data Test & Data chính thức. | **Gói 4 — `Cloud & DevOps`** (`CLD-L1-01` → `L4-01`): **Đã hoàn thiện 5/5 khóa** (PR #99 — 22 mục, 7 đề × 15 câu = 105 câu Quiz) + Review chéo `React Frontend`. | - Pipeline CI/CD Azure xanh, Staging ổn định.<br>- 5/5 khóa `Cloud & DevOps` đạt Checklist QA (**Đã xong — PR #99**). |
@@ -152,7 +152,7 @@ https://www.youtube.com/watch?v=qwYxjoZfiQg
 
 ---
 
-### 3.4 Bộ đề Quiz định dạng Excel (`.xlsx` — 28 file = 200 câu hỏi)
+### 3.4 Bộ đề Quiz định dạng Excel (`.xlsx` — 28 file = 380 câu hỏi thực tế; kế hoạch gốc 200 câu)
 
 Hệ thống **đã triển khai sẵn** API tải mẫu (`GET /api/v1/quizzes/questions-template`) và API nhập Excel (`POST /api/v1/quizzes/:id/questions/import-excel`) tại `backend/src/quiz/quiz.service.ts`.
 
@@ -160,11 +160,11 @@ Hệ thống **đã triển khai sẵn** API tải mẫu (`GET /api/v1/quizzes/q
 |---|---|---|
 | **Định dạng & giới hạn** | - Tệp `.xlsx` chuẩn (không dùng `.xls` cũ hay `.csv`), **không đặt mật khẩu**, dung lượng **`<= 5 MB`**, tối đa `500` câu/file.<br>- Mỗi bài Quiz là **1 file `.xlsx` riêng** (tổng **28 file `.xlsx`**). | `QuizService.importQuestionsFromExcel` (`MAX_EXCEL_BYTES = 5MB`, ZIP magic bytes `50 4B 03 04`) |
 | **Tên Sheet & dòng dữ liệu** | - Sheet chứa câu hỏi đặt tên chính xác là **`Cau_Hoi`** (đặt ở vị trí đầu tiên).<br>- Dòng 1 là dòng tiêu đề cột; dữ liệu câu hỏi bắt đầu từ **dòng 2**; không để dòng ghi chú xen giữa các câu hỏi. | `QuizService` ưu tiên tìm sheet có tên chuẩn hóa `cau_hoi`, đọc từ dòng `2..rowCount` |
-| **Cấu trúc cột chuẩn (9 cột — đã chốt với Backend)** | Phải dùng đúng tiêu đề cột sau để `detectExcelColumns` nhận diện tự động 100% (**KHÔNG thêm cột `Bài học liên quan`**):<br>1. `Nội dung câu hỏi (*)` *(bắt buộc)*<br>2. `Đáp án A (*)` *(bắt buộc)*<br>3. `Đáp án B (*)` *(bắt buộc)*<br>4. `Đáp án C` *(bắt buộc với MCQ 4 phương án)*<br>5. `Đáp án D` *(bắt buộc với MCQ 4 phương án)*<br>6. `Đáp án E` *(để trống)*<br>7. `Đáp án F` *(để trống)*<br>8. `Đáp án đúng (*)` *(bắt buộc: chỉ điền **1 chữ cái in hoa** `A`, `B`, `C`, `D` khớp phương án có nội dung)*<br>9. `Giải thích` *(Khuyến nghị điền — Backend **đã có code tự động đọc cột này** lưu vào `Question.explanation`!)* | `QuizService.detectExcelColumns` (`backend/src/quiz/quiz.service.ts` L1760–L1859) & chốt trực tiếp với Backend (`Quang Hưng`) |
+| **Cấu trúc cột chuẩn (9 cột — đã chốt với Backend)** | Phải dùng đúng tiêu đề cột sau để `detectExcelColumns` nhận diện tự động 100% (**KHÔNG thêm cột `Bài học liên quan`**):<br>1. `Nội dung câu hỏi (*)` *(bắt buộc)*<br>2. `Đáp án A (*)` *(bắt buộc)*<br>3. `Đáp án B (*)` *(bắt buộc)*<br>4. `Đáp án C` *(bắt buộc với MCQ 4 phương án)*<br>5. `Đáp án D` *(bắt buộc với MCQ 4 phương án)*<br>6. `Đáp án E` *(để trống)*<br>7. `Đáp án F` *(để trống)*<br>8. `Đáp án đúng (*)` *(bắt buộc: chỉ điền **1 chữ cái in hoa** `A`, `B`, `C`, `D` khớp phương án có nội dung)*<br>9. `Giải thích` *(Khuyến nghị điền — Backend **đã có code tự động đọc cột này** lưu vào `Question.explanation`!)* | `QuizService.detectExcelColumns` (`backend/src/quiz/quiz.service.ts`) & chốt trực tiếp với Backend (`Quang Hưng`) |
 | **Cột `Kỹ năng`** | **KHÔNG cần điền cột `Kỹ năng`** trong file Quiz (hoặc để trống). Backend tự động kế thừa `Course.skillName` để gom điểm Ma trận Năng lực đồng nhất. | `QuizService`: `skillName: skillName ? ... : courseSkill` & ghi chú số 5 trong file mẫu của hệ thống |
 | **Số lượng câu hỏi mỗi file** | - Kế hoạch ban đầu: 10 câu (Quiz cuối khóa) hoặc 5+5 câu (Quiz cuối học phần).<br>- **Chốt thực tế toàn bộ 28 file (`31/12/2026`, tổng 380 câu đã nạp Staging):** `Onboarding` (7 đề × 15 câu = 105 câu), `Cloud & DevOps` (7 đề × 15 câu = 105 câu), `Java Backend` (8 đề × 15 câu = 120 câu sau PR #108), `React Frontend` (2 đề `REA-L2-01` 5+5 câu + 4 đề × 10 câu = 50 câu). Tất cả 28/28 file đạt chuẩn 9 cột và đầy đủ cột `Giải thích`. | Khớp `backend/prisma/import-training-data.ts` (`380` câu) và kết quả nạp thực tế Azure Staging (`31/12/2026`) |
 | **Chất lượng sư phạm (`DEC-QUIZ-01`)** | - Chỉ soạn **trắc nghiệm 1 đáp án đúng (MCQ 4 lựa chọn A–D)** (khớp `DEC-QUIZ-01`).<br>- **100% câu hỏi phải bám sát nội dung bài học thật** (`.md`, `.pdf`, tóm tắt video) của chính khóa học/học phần đó.<br>- Phân bổ đáp án đúng cân đối giữa A, B, C, D (tránh 8/10 câu đều là đáp án A).<br>- Các phương án nhiễu (distractors) hợp lý, độ dài tương đương, không dùng lỗi chính tả hay kiểu mẹo dễ đoán.<br>- Mỗi câu có **1–2 câu `Giải thích`** ngắn gọn vì sao đáp án đó đúng. | `QUIZ-STATUS-AND-DECISIONS.md` (`DEC-QUIZ-01`) |
-| **Cấu hình mặc định của đề Quiz** | - `passingScore`: **`70`** (theo BR-01, nằm trong ngưỡng `70–100`; lưu ý với đề 5 câu cần đúng `>= 4/5 = 80%`, đề 10 câu cần đúng `>= 7/10 = 70%`).<br>- `timeLimitMin`: **`10` phút** (đề 5 câu) / **`15` phút** (đề 10 câu).<br>- `maxAttempts`: **`3`** lượt.<br>- `isPublished`: **`true`** (chỉ bật sau khi đã nạp đủ câu hỏi). | `CreateQuizDto`, `DEC-QUIZ-02`, `DEC-QUIZ-05` |
+| **Cấu hình mặc định của đề Quiz** | - `passingScore`: **`70`** (theo BR-01, nằm trong ngưỡng `70–100`; lưu ý với đề 5 câu cần đúng `>= 4/5 = 80%`, đề 10 câu cần đúng `>= 7/10 = 70%`, đề 15 câu cần đúng `>= 11/15 ≈ 73.3%`).<br>- `timeLimitMin`: **`10` phút** (đề 5 câu) / **`15`–`20` phút** (đề 10–15 câu theo `LMS_Content_Master.xlsx`).<br>- `maxAttempts`: **`3`** lượt.<br>- `shuffleQuestions`: **`true`** (mặc định DB từ PR #124 — trộn thứ tự câu hỏi mỗi lượt mới).<br>- `isPublished`: **`true`** (chỉ bật sau khi đã nạp đủ câu hỏi). | `CreateQuizDto`, `DEC-QUIZ-02`, `DEC-QUIZ-05`, PR #124 |
 
 ---
 
@@ -270,7 +270,7 @@ Thư mục gốc: `backend/prisma/content-bank/01-onboarding/<MA-KHOA-HOC>/`
 
 ---
 
-### 5.2 GÓI 2 — Mảng Java (Phụ trách: Ngọc Trâm `SV04` | 5 khóa, 25 mục, 50 câu Quiz)
+### 5.2 GÓI 2 — Mảng Java (Phụ trách: Ngọc Trâm `SV04` | Đã hoàn thiện 5/5 khóa tại PR #103 & #108: 25 mục, 8 đề × 15 câu = 120 câu Quiz; bảng dưới ghi định mức kế hoạch gốc)
 
 Thư mục gốc: `backend/prisma/content-bank/02-java/<MA-KHOA-HOC>/`
 
@@ -304,7 +304,7 @@ Thư mục gốc: `backend/prisma/content-bank/02-java/<MA-KHOA-HOC>/`
 
 ---
 
-### 5.3 GÓI 3 — Mảng React (Phụ trách: Thanh Trọng `SV03` | 5 khóa, 21 mục, 50 câu Quiz)
+### 5.3 GÓI 3 — Mảng React (Phụ trách: Thanh Trọng `SV03` | Đã hoàn thiện 5/5 khóa tại PR #104: 21 mục, 6 đề = 50 câu Quiz)
 
 Thư mục gốc: `backend/prisma/content-bank/03-react/<MA-KHOA-HOC>/`
 
@@ -401,19 +401,17 @@ backend/prisma/content-bank/
 
 Để dữ liệu thật **bền vững qua mọi lần reset DB Staging / CD Azure VM** (`.github/workflows/cd.yml`) và **không phá vỡ kiểm thử tự động**, khuyến nghị áp dụng **Phương án Nạp Tự động Idempotent** kết hợp **Smoke Test UI**:
 
-1. **Cơ chế nạp khuyến nghị (Seed/Importer Script đọc trực tiếp `backend/prisma/content-bank/`):**
-   - Nâng cấp `backend/prisma/seed.ts` (hoặc tạo script `backend/prisma/seed-real-content.ts` được gọi trong `seed.ts`) đọc `backend/prisma/content-bank/00-master-metadata/LMS_Content_Master.xlsx` và 4 thư mục mảng:
+1. **Cơ chế nạp đã triển khai (`backend/prisma/import-training-data.ts` — PR #115, #120, #121):**
+   - Đọc trực tiếp `backend/prisma/content-bank/00-master-metadata/LMS_Content_Master.xlsx` và 4 thư mục mảng (tách riêng khỏi `seed.ts` vốn giữ lại cho bộ kiểm thử CI tự động):
      - **20 `Course` & 40 `Module`:** Tạo mới với `isPublished = true`. Phân bổ quyền sở hữu theo chốt `OQ-03`: **16–18 khóa cho `TR001` (`trainer@novatech.com`)** và **2–4 khóa cho `TR002` (`trainer2@novatech.com`)** để demo luôn cơ chế phân quyền RBAC giữa các Trainer (Trainer không sửa/xem nháp khóa của Trainer khác).
      - **21 bài `VIDEO`:** Đọc trực tiếp 1 dòng URL YouTube (`.trim()`) từ tệp `.txt` lưu vào `contentUrl` (`contentText = null`), lấy `durationMinutes` từ `LMS_Content_Master.xlsx`.
      - **23 bài `MARKDOWN`:** Đọc nội dung UTF-8 của file `.md` lưu vào `contentText`, gán `contentUrl = /api/v1/lessons/<lessonId>`.
      - **20 bài `PDF` (Chống phình ổ đĩa khi re-seed):** Copy file `.pdf` từ `backend/prisma/content-bank/` vào `UPLOAD_DIR` (`./backend/uploads/`) dùng **tên cố định theo mã bài hoặc theo checksum** (VD: `seed-<courseCode>-<slug>.pdf` hoặc `<sha256>.pdf`) thay vì sinh `randomUUID()` mới mỗi lần seed — đảm bảo re-seed nhiều lần sẽ ghi đè idempotent, **không tạo file rác làm phình ổ đĩa Azure VM**; đồng thời ghi đủ bản ghi vào bảng `files` (`SHA-256 checksum`, `sizeBytes`) và gắn `Lesson.fileId = file.id`, `Lesson.contentUrl = /api/v1/files/<file.id>`.
-     - **28 `Quiz` & 200 `Question`:** Đọc 28 file `.xlsx` bằng `exceljs` dùng chung parser của `QuizService.importQuestionsFromExcel`, tạo `Quiz` (`passingScore = 70`, `maxAttempts = 3`, `timeLimitMin = 10/15`, `isPublished = true`) và `Question` (có `explanation`, tự kế thừa `Course.skillName`; BR-03 dùng cơ chế fallback bài học của học phần đã chốt ở `DEC-QUIZ-04`).
+     - **28 `Quiz` & 380 `Question`:** Đọc 28 file `.xlsx` bằng `exceljs` dùng chung parser của `QuizService.importQuestionsFromExcel`, tạo `Quiz` (`passingScore = 70`, `maxAttempts = 3`, `timeLimitMin` theo metadata, `shuffleQuestions = true`, `isPublished = true`) và `Question` (có `explanation`, tự kế thừa `Course.skillName`; BR-03 dùng cơ chế fallback bài học của học phần đã chốt ở `DEC-QUIZ-04`).
      - **13 `LearningPath` & `PathCourse`:** Tạo đúng mã chữ thường `lp-int-01`..`lp-led-02`, đặt `isMandatory = true` cho 5 lộ trình mặc định của 5 cấp bậc (`lp-int-01`, `lp-frs-01`, `lp-jun-01`, `lp-sen-01`, `lp-led-01`) trước các lộ trình còn lại.
-2. **Bảo toàn dữ liệu Demo 100 Users, Dashboard & CI/E2E Tests (Lưu ý đỏ CI từ DevOps/QA):**
-   - Giữ nguyên **100 tài khoản** (`admin@novatech.com`, `hr@novatech.com`, `trainer@novatech.com`, `fresher.java@novatech.com`, `huan.nguyen@novatech.com`...).
-   - Gán tài khoản Demo chính `fresher.java@novatech.com` (`NV001`) vào `lp-frs-01` (đã hoàn thành khóa 1 `ONB-L1-01`, đang học dở khóa 2 `ONB-L2-01`, khóa 3–4 đang khóa BR-02 để trình diễn mở khóa tuần tự ngay khi Demo!).
-   - Gán `huan.nguyen@novatech.com` (`NV002`) vào `lp-jun-01` và giữ 40 học viên mẫu có đầy đủ trạng thái `IN_PROGRESS`, `COMPLETED`, `OVERDUE` + `QuizAttempt` + `CompetencyMatrix` theo 4 kỹ năng chuẩn (`Onboarding`, `Java Backend`, `React Frontend`, `Cloud & DevOps`).
-   - **Cảnh báo đồng bộ CI (`OQ-04`):** Hiện tại `backend/src/hrm/hrm.service.ts` (`DEFAULT_ONBOARDING_PATH_ID = 'path-onboarding-java-30days'`), `backend/src/hrm/hrm.service.spec.ts` và `e2e/tests/lms-e2e.spec.ts` (dòng 86) đang kiểm tra cứng chuỗi `'path-onboarding-java-30days'`, đồng thời `env.validation.ts` đang mặc định `ONBOARDING_PATH_CODE = 'path-fresher-java'`. Khi đổi sang `lp-frs-01`, Quang Hưng cần **đồng bộ cả 4 nơi** (hoặc giữ nhất quán hằng số giữa `HrmService` ↔ `spec` ↔ `lms-e2e.spec.ts`) và chạy lại toàn bộ `258` Unit Tests + `19` API E2E + `26` UI Smoke Tests trước khi merge.
+2. **Bảo toàn dữ liệu Demo, Dashboard & CI/E2E Tests (Đã xác minh trên CI & Azure Staging):**
+   - Trên Staging Content Bank nạp **150 học viên thuộc 4 phòng ban** cộng các tài khoản quản trị (`admin@novatech.com`, `hr@novatech.com`, `trainer@novatech.com`, `fresher.java@novatech.com`, `huan.nguyen@novatech.com`...), `936` lượt thi và `363` điểm năng lực theo 4 kỹ năng chuẩn (`Onboarding`, `Java Backend`, `React Frontend`, `Cloud & DevOps`); riêng CI tiếp tục dùng `seed.ts` (100 users) để chạy nhanh và ổn định.
+   - **Đồng bộ CI (`OQ-04`):** `EnrollmentsService.ensureOnboardingPath` đã bổ sung tie-breaker fallback sang `lp-frs-01` (PR #121), trong khi `HrmService` (`DEFAULT_ONBOARDING_PATH_ID = 'path-onboarding-java-30days'`) và `env.validation.ts` (`ONBOARDING_PATH_CODE = 'path-fresher-java'`) giữ tương thích với bộ kiểm thử CI (`lms-e2e.spec.ts`). Toàn bộ **`269` Unit Tests + `27` API E2E + `26` UI Smoke Tests** đều PASS trên CI.
 3. **Kích hoạt AI Tutor RAG sau khi nạp dữ liệu (Chống lỗi Rate Limit Gemini Free Tier trên Azure Japan East):**
    - Vì Key Gemini trên Azure Staging (`Japan East`) dùng gói **Free Tier**, gọi `POST /api/v1/ai/index/rebuild` một lúc cho toàn bộ **64 bài học** rất dễ dính lỗi `429 Too Many Requests`.
    - **Giải pháp bắt buộc:**
@@ -428,7 +426,7 @@ backend/prisma/content-bank/
 
 ## 7. Lộ Trình Thực Hiện Chi Tiết (Kế Hoạch 5 Ngày Cuốn Chiếu)
 
-> **Nguyên tắc chống làm lại (Zero Rework):** Bắt buộc chạy **1 khóa Pilot vào cuối Ngày 1** cho Backend nạp thử End-to-End trước khi cả nhóm sản xuất đồng loạt 19 khóa còn lại!
+> **Cập nhật hoàn tất (`31/12/2026`):** Toàn bộ kế hoạch 5 ngày bên dưới đã hoàn thành và **nạp thành công lên Azure Staging** (20/20 khóa, 92/92 mục, **380 câu hỏi Quiz**, 13 lộ trình, AI Tutor RAG `43/43` bài / `674` đoạn). Bảng bên dưới được lưu giữ làm nhật ký triển khai thực tế của nhóm.
 
 | Mốc thời gian | Giai đoạn | Công việc trọng tâm | Người thực hiện | Đầu ra bắt buộc (Gate) |
 |---|---|---|---|---|
@@ -489,14 +487,14 @@ Mỗi thành viên **bắt buộc tự tick đạt 100%** các mục sau trướ
 
 ## 9. Trạng Thái Chốt Các Điểm Mở (`OQ-01` – `OQ-05`)
 
-Cập nhật ngày `24/12/2026` sau góp ý DevOps/QA từ **Minh Tân (`SV05`)** — hiện đang chờ **Quang Hưng (`SV02`)** xác nhận lần cuối để khóa chính thức toàn bộ Data Contract:
+Cập nhật ngày `01/01/2027` (sau PR #101, #115, #120, #121 — toàn bộ 5 điểm mở đã chốt và triển khai trên Azure Staging):
 
-| Mã | Nội dung | Quyết định cập nhật (sau góp ý DevOps/QA) | Trạng thái |
+| Mã | Nội dung | Quyết định và trạng thái triển khai thực tế | Trạng thái |
 |---|---|---|---|
-| **OQ-01** | **Tên kỹ năng (`Course.skillName`) cho Ma trận Năng lực** | **ĐÃ CHỐT & TRIỂN KHAI (PR #101):** Gói gọn và cưỡng chế về **đúng 4 kỹ năng duy nhất** (`Onboarding`, `Java Backend`, `React Frontend`, `Cloud & DevOps`) qua `COURSE_SKILLS` (`backend/src/competency/competency.constants.ts`) và `courseSkillOptions` (`frontend/src/services/courses.service.ts`). | **Đã triển khai (PR #101)** |
-| **OQ-02** | **Vị trí lưu thư mục `content-bank/` & chống phình ổ đĩa** | Đặt tại **`backend/prisma/content-bank/`** (giữ PDF **`<= 2 MB/file`**) để khớp sẵn `COPY prisma ./prisma` trong `backend/Dockerfile` cho CI/CD Azure VM; lúc seed copy PDF vào `uploads/` dùng **tên cố định/checksum** để re-seed không sinh file rác. | **Đã đồng thuận BA + DevOps** *(Chờ BE confirm)* |
-| **OQ-03** | **Quyền sở hữu khóa học (`Course.createdById`)** | Gán **16–18 khóa cho `TR001` (`trainer@novatech.com`)**, để **2–4 khóa cho `TR002` (`trainer2@novatech.com`)** để demo luôn phân quyền RBAC giữa các Trainer. | **Đã đồng thuận BA + QA** *(Chờ BE confirm)* |
-| **OQ-04** | **Mã lộ trình mới & tương thích CI/E2E** | Đổi sang `lp-int-01`..`lp-led-02` và `ONBOARDING_PATH_CODE=lp-frs-01`; đồng bộ đồng thời `hrm.service.ts`, `hrm.service.spec.ts` và `e2e/tests/lms-e2e.spec.ts` (đang check cứng `path-onboarding-java-30days`) để không đỏ CI. | **Đã đồng thuận BA + DevOps** *(Chờ BE confirm)* |
-| **OQ-05** | **Ngôn ngữ Video YouTube** | Ưu tiên **Tiếng Việt** cho `Onboarding` & `L1–L2`; cho phép **Tiếng Anh có phụ đề** cho các chủ đề chuyên sâu `L3–L4`. | **Đã đồng thuận** |
+| **OQ-01** | **Tên kỹ năng (`Course.skillName`) cho Ma trận Năng lực** | Cưỡng chế đúng **4 kỹ năng duy nhất** (`Onboarding`, `Java Backend`, `React Frontend`, `Cloud & DevOps`) qua `COURSE_SKILLS` (`backend/src/competency/competency.constants.ts`) và `courseSkillOptions` (`frontend/src/services/courses.service.ts`). | **Đã triển khai (PR #101)** |
+| **OQ-02** | **Vị trí lưu thư mục `content-bank/` & chống phình ổ đĩa** | Đặt tại **`backend/prisma/content-bank/`** (20 PDF tổng `6.4 MB`) khớp `COPY prisma ./prisma` trong `backend/Dockerfile`; `import-training-data.ts` nạp PDF theo checksum SHA-256 và dọn tệp cũ để re-run không phình ổ đĩa Azure VM. | **Đã triển khai (PR #115, #120)** |
+| **OQ-03** | **Quyền sở hữu khóa học (`Course.createdById`)** | Đã phân bổ quyền sở hữu giữa `trainer@novatech.com` và `trainer2@novatech.com` trong `import-training-data.ts` để kiểm chứng phân quyền chéo giữa các Trainer. | **Đã triển khai (PR #115)** |
+| **OQ-04** | **Mã lộ trình mới & tương thích CI/E2E** | Dùng `lp-int-01`..`lp-led-02` cho Content Bank Staging (fallback `lp-frs-01` tại `EnrollmentsService` từ PR #121); giữ riêng `seed.ts` cho bộ test CI tự động (`269` Unit Tests + `27` API E2E + `26` UI Smoke PASS). | **Đã triển khai (PR #115, #121)** |
+| **OQ-05** | **Ngôn ngữ Video YouTube** | Ưu tiên **Tiếng Việt** cho `Onboarding` & `L1–L2`; cho phép **Tiếng Anh có phụ đề** cho các chủ đề chuyên sâu `L3–L4` (21/21 link nhúng hợp lệ). | **Đã triển khai** |
 
 > **Lưu ý vận hành bổ sung từ DevOps (`Minh Tân`):** Key Gemini trên Azure `Japan East` là gói Free Tier dễ dính rate limit (`429`) nếu rebuild 1 lúc 64 bài → Quang Hưng cân nhắc thêm delay nhẹ giữa các bài hoặc chạy index theo từng `courseId` khi nạp lên Staging (đã ghi nhận tại Mục 6.2 mục 3).
