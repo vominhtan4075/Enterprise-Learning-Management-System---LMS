@@ -131,7 +131,7 @@ Mỗi thành viên phụ trách một mảng test; phần sửa lỗi do nhóm p
 - **Manual Functional UAT (`MT-001`–`MT-044`):** **44/44 PASS** (Tuần 9, xem [full-44-manual-test-results.md](./full-44-manual-test-results.md)).
 - **Content Bank & AI Tutor RAG trên Azure Staging (`31/12/2026`):** Đã nạp hoàn chỉnh **20/20 khóa học thật** (`40` học phần, `64` bài học / `20` PDF `6.4 MB`, `28` đề Quiz / **`380` câu hỏi**, `13` lộ trình, `150` học viên / `4` phòng ban, `936` lượt thi, `363` điểm năng lực) cùng **AI Tutor RAG `43/43` bài (`674` đoạn)** trả lời có trích dẫn chuẩn, `0` lỗi console.
 - **UAT chéo & các lỗi UI (`31/12/2026`):** Đã hoàn tất UAT chéo `/audit-logs` (`4/4 PASS`), `UI-R04-01..04` (`4/4 PASS`), 6 mục Admin/Staff mới PR #101–#106 (`6/6 PASS`); toàn bộ lỗi UI mở (`BUG-UI-02, 03, 04, 06, 07, 08, 10`) và tối ưu P1 đã sửa xong trong code & deploy Staging (PR #117, #118, #121).
-- **Các hạng mục còn lại trước Code Freeze (`04/01/2027`):** Hoàn tất 3 mục thủ công cuối (`UI-R07-11`, `UI-R13-08`, `UI-R13-09`) và Cross-UAT đóng sạch `BUG-UI-02..10` + nhóm P1 trên Azure Staging tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md).
+- **Các hạng mục còn lại trước Code Freeze (`04/01/2027`):** Hoàn tất 2 mục thủ công cuối (`UI-R07-11`, `UI-R13-09`) và Cross-UAT đóng phần còn lại (`BUG-UI-04, 06, 07, 08, 09, 10`) trên Azure Staging tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md) *(nhóm P1 đã đóng `5/5 PASS` ở PR #125 và `UI-R13-08` `PASS` ở PR #126 — tổng `115/122 PASS`)*.
 
 # **7. Quy tắc chạy và báo cáo**
 
