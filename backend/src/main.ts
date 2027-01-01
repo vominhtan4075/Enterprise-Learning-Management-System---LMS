@@ -1,6 +1,8 @@
 import 'dotenv/config';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import compression from 'compression';
@@ -10,7 +12,9 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const config = app.get(ConfigService);
+  app.set('trust proxy', config.getOrThrow<number>('TRUST_PROXY_HOPS'));
 
   // Bảo mật HTTP headers & nén Gzip
   app.use(helmet());
@@ -21,10 +25,7 @@ async function bootstrap() {
   app.use(urlencoded({ extended: true, limit: '1mb' }));
 
   // Cấu hình CORS theo biến môi trường CORS_ORIGINS
-  const corsOrigins = (
-    process.env.CORS_ORIGINS ??
-    'http://localhost:3000,http://localhost:3001,http://localhost:3002,http://127.0.0.1:3000,http://127.0.0.1:3001'
-  )
+  const corsOrigins = config.getOrThrow<string>('CORS_ORIGINS')
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
@@ -49,7 +50,18 @@ async function bootstrap() {
   app.useGlobalFilters(new AllExceptionsFilter());
   app.useGlobalInterceptors(new ResponseInterceptor());
 
-  // Cấu hình Swagger OpenAPI Documentation
+  const enableSwagger = config.getOrThrow<boolean>('ENABLE_SWAGGER');
+  if (enableSwagger) setupSwagger(app);
+
+  const port = config.getOrThrow<number>('PORT');
+  await app.listen(port);
+  if (enableSwagger) {
+    console.log(`📑 Swagger Documentation:       http://localhost:${port}/api/docs`);
+  }
+  console.log(`🩺 Healthcheck API (Public):    http://localhost:${port}/api/v1/health`);
+}
+
+function setupSwagger(app: NestExpressApplication) {
   const swaggerConfig = new DocumentBuilder()
     .setTitle('Corporate LMS API')
     .setDescription(
@@ -81,10 +93,6 @@ async function bootstrap() {
 
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('api/docs', app, document);
-
-  const port = process.env.PORT ?? 3000;
-  await app.listen(port);
-  console.log(`📑 Swagger Documentation:       http://localhost:${port}/api/docs`);
-  console.log(`🩺 Healthcheck API (Public):    http://localhost:${port}/api/v1/health`);
 }
+
 bootstrap();

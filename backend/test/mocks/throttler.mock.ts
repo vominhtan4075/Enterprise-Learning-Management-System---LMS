@@ -19,7 +19,7 @@ export class ThrottlerGuard implements CanActivate {
 
 @Module({})
 export class ThrottlerModule {
-  static forRoot(_options?: unknown): DynamicModule {
+  static forRootAsync(_options?: unknown): DynamicModule {
     return { module: ThrottlerModule };
   }
 }

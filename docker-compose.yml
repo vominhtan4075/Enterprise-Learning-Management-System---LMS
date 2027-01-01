@@ -45,6 +45,9 @@ services:
     environment:
       NODE_ENV: development
       PORT: 3000
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-0}
+      THROTTLE_GLOBAL_LIMIT: ${THROTTLE_GLOBAL_LIMIT:-200}
+      ENABLE_SWAGGER: "${ENABLE_SWAGGER:-true}"
       DATABASE_URL: "postgresql://lms_user:lms_password@postgres:5432/corporate_lms?schema=public"
       REDIS_URL: "redis://redis:6379"
       JWT_SECRET: "novatech_lms_super_secret_jwt_key_2026_min_32_chars"
