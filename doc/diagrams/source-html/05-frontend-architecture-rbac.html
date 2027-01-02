@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kiến trúc Frontend Next.js 16 &amp; RBAC · Corporate LMS</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f7f8f5;
+      --color-ink:     #15221c;
+      --color-muted:   #475b6e;
+      --color-soft:    #51615a;
+      --color-accent:  #176552;
+      --color-link:    #1b6ca8;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+
+    .frame { max-width: 1120px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+
+    svg { width: 100%; min-width: 960px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">FRONTEND ARCHITECTURE · 2DFFD78 · STAGING V1.0 · NEXT.JS 16 APP ROUTER</p>
+    <h1>Kiến trúc Frontend Next.js 16 — 20 Trang, 2 Workspace &amp; Phân quyền RBAC</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="lms-frontend-arch-title lms-frontend-arch-desc">
+        <title id="lms-frontend-arch-title">Kiến trúc Frontend Next.js 16 — 20 Trang, 2 Workspace &amp; RBAC</title>
+        <desc id="lms-frontend-arch-desc">Sơ đồ kiến trúc Frontend Next.js 16 App Router gồm 20 trang, cổng phân quyền RBAC canAccessRoute, 2 không gian làm việc Employee và Staff, 12 tệp dịch vụ và api-client đồng bộ phiên 8 giờ bằng Web Locks.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475b6e"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#176552"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#1b6ca8"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f7f8f5"/>
+
+        <!-- 2 Flat Zones -->
+        <rect x="248" y="48" width="424" height="436" rx="8"
+              fill="rgba(21,34,28,0.02)" stroke="rgba(21,34,28,0.12)" stroke-width="0.8"/>
+        <rect x="264" y="52" width="236" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="382" y="61" fill="#51615a" font-size="7" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.14em">PORTAL · 2 WORKSPACES &amp; CLIENT LAYER</text>
+
+        <rect x="716" y="48" width="204" height="436" rx="8"
+              fill="rgba(21,34,28,0.02)" stroke="rgba(21,34,28,0.12)" stroke-width="0.8"/>
+        <rect x="732" y="52" width="136" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="800" y="61" fill="#51615a" font-size="7" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.14em">BROWSER &amp; BACKEND</text>
+
+        <!-- Connectors (behind nodes) -->
+        <!-- Auth -> Portal Guard -->
+        <line x1="124" y1="184" x2="124" y2="256" stroke="#475b6e" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- Portal Guard -> 3 Workspace Groups (fanned right edge y=284, 304, 324) -->
+        <path d="M 208,284 H 224 Q 232,284 232,276 V 144 Q 232,136 240,136 H 264"
+              fill="none" stroke="#176552" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <path d="M 208,304 H 236 Q 244,304 244,296 V 280 Q 244,272 252,272 H 264"
+              fill="none" stroke="#475b6e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 208,324 H 224 Q 232,324 232,332 V 400 Q 232,408 240,408 H 264"
+              fill="none" stroke="#475b6e" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- 3 Workspace Groups -> 12 Service Files (fanned left edge y=164, 184, 204) -->
+        <path d="M 444,136 H 460 Q 468,136 468,144 V 156 Q 468,164 476,164 H 488"
+              fill="none" stroke="#475b6e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 444,272 H 456 Q 464,272 464,264 V 192 Q 464,184 472,184 H 488"
+              fill="none" stroke="#475b6e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 444,408 H 468 Q 476,408 476,400 V 212 Q 476,204 484,204 H 488"
+              fill="none" stroke="#475b6e" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- 12 Service Files -> api-client.ts -->
+        <line x1="572" y1="228" x2="572" y2="300" stroke="#176552" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+        <!-- api-client.ts -> Browser Storage & Locks (upper right port y=336) -->
+        <path d="M 656,336 H 684 Q 692,336 692,328 V 188 Q 692,180 700,180 H 732"
+              fill="none" stroke="#475b6e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- api-client.ts -> NestJS API (lower right port y=364) -->
+        <line x1="656" y1="364" x2="732" y2="364" stroke="#1b6ca8" stroke-width="1.4" marker-end="url(#arrow-link)"/>
+
+        <!-- Arrow Labels -->
+        <rect x="580" y="258" width="44" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="602" y="267" fill="#176552" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">87 API</text>
+
+        <rect x="668" y="376" width="56" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="696" y="385" fill="#1b6ca8" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">REST · JWT</text>
+
+        <!-- Node 1: Public & Auth (3 pages) -->
+        <rect x="40" y="96" width="168" height="88" rx="6" fill="#f7f8f5"/>
+        <rect x="40" y="96" width="168" height="88" rx="6" fill="rgba(71,91,110,0.10)" stroke="#51615a" stroke-width="1"/>
+        <rect x="48" y="104" width="36" height="12" rx="2" fill="transparent" stroke="rgba(81,97,90,0.45)" stroke-width="0.8"/>
+        <text x="66" y="113" fill="#51615a" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">AUTH</text>
+        <text x="124" y="136" fill="#15221c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Public &amp; Auth (3)</text>
+        <text x="124" y="154" fill="#475b6e" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">/ · /login · /change-pw</text>
+        <text x="124" y="170" fill="#51615a" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">Redirect theo phiên</text>
+
+        <!-- Node 2: Portal Guard & RBAC (FOCAL 1) -->
+        <rect x="40" y="256" width="168" height="96" rx="6" fill="#f7f8f5"/>
+        <rect x="40" y="256" width="168" height="96" rx="6" fill="rgba(23,101,82,0.08)" stroke="#176552" stroke-width="1.2"/>
+        <rect x="48" y="264" width="40" height="12" rx="2" fill="transparent" stroke="rgba(23,101,82,0.50)" stroke-width="0.8"/>
+        <text x="68" y="273" fill="#176552" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">GUARD</text>
+        <text x="124" y="296" fill="#15221c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Portal RBAC Guard</text>
+        <text x="124" y="314" fill="#475b6e" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">AuthContext · rbac.ts</text>
+        <text x="124" y="330" fill="#51615a" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">canAccessRoute(role)</text>
+
+        <!-- Node 3: Employee Workspace -->
+        <rect x="264" y="88" width="180" height="96" rx="6" fill="#f7f8f5"/>
+        <rect x="264" y="88" width="180" height="96" rx="6" fill="#ffffff" stroke="#15221c" stroke-width="1"/>
+        <rect x="272" y="96" width="32" height="12" rx="2" fill="transparent" stroke="rgba(21,34,28,0.40)" stroke-width="0.8"/>
+        <text x="288" y="105" fill="#15221c" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">EMP</text>
+        <text x="354" y="128" fill="#15221c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Employee Workspace (2)</text>
+        <text x="354" y="146" fill="#475b6e" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">Top Tabs · #176552</text>
+        <text x="354" y="162" fill="#51615a" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">/my-learning · /progress</text>
+
+        <!-- Node 4: Staff Workspace -->
+        <rect x="264" y="224" width="180" height="96" rx="6" fill="#f7f8f5"/>
+        <rect x="264" y="224" width="180" height="96" rx="6" fill="#ffffff" stroke="#15221c" stroke-width="1"/>
+        <rect x="272" y="232" width="40" height="12" rx="2" fill="transparent" stroke="rgba(21,34,28,0.40)" stroke-width="0.8"/>
+        <text x="292" y="241" fill="#15221c" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">STAFF</text>
+        <text x="354" y="264" fill="#15221c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Staff Workspace (9)</text>
+        <text x="354" y="282" fill="#475b6e" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">Sidebar · TRN / HR / ADM</text>
+        <text x="354" y="298" fill="#51615a" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">courses·paths·hrm·users</text>
+
+        <!-- Node 5: Shared Portal Pages -->
+        <rect x="264" y="360" width="180" height="96" rx="6" fill="#f7f8f5"/>
+        <rect x="264" y="360" width="180" height="96" rx="6" fill="#ffffff" stroke="#15221c" stroke-width="1"/>
+        <rect x="272" y="368" width="44" height="12" rx="2" fill="transparent" stroke="rgba(21,34,28,0.40)" stroke-width="0.8"/>
+        <text x="294" y="377" fill="#15221c" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">SHARED</text>
+        <text x="354" y="400" fill="#15221c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Trang Dùng chung (6)</text>
+        <text x="354" y="418" fill="#475b6e" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">/dashboard · /courses · /paths</text>
+        <text x="354" y="434" fill="#51615a" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">/quizzes · /noti · /profile</text>
+
+        <!-- Node 6: 12 Service Files -->
+        <rect x="488" y="132" width="168" height="96" rx="6" fill="#f7f8f5"/>
+        <rect x="488" y="132" width="168" height="96" rx="6" fill="#ffffff" stroke="#15221c" stroke-width="1"/>
+        <rect x="496" y="140" width="32" height="12" rx="2" fill="transparent" stroke="rgba(21,34,28,0.40)" stroke-width="0.8"/>
+        <text x="512" y="149" fill="#15221c" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">SVC</text>
+        <text x="572" y="172" fill="#15221c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">12 Service Files</text>
+        <text x="572" y="190" fill="#475b6e" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">auth · course · quiz · ai</text>
+        <text x="572" y="206" fill="#51615a" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">Upload · Blob PDF/XLSX</text>
+
+        <!-- Node 7: api-client.ts (FOCAL 2) -->
+        <rect x="488" y="300" width="168" height="104" rx="6" fill="#f7f8f5"/>
+        <rect x="488" y="300" width="168" height="104" rx="6" fill="rgba(23,101,82,0.08)" stroke="#176552" stroke-width="1.2"/>
+        <rect x="496" y="308" width="44" height="12" rx="2" fill="transparent" stroke="rgba(23,101,82,0.50)" stroke-width="0.8"/>
+        <text x="518" y="317" fill="#176552" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">CLIENT</text>
+        <text x="572" y="340" fill="#15221c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">api-client.ts</text>
+        <text x="572" y="358" fill="#475b6e" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">Auto-refresh &lt;60s / 401</text>
+        <text x="572" y="374" fill="#51615a" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">Web Locks · Retry Banner</text>
+
+        <!-- Node 8: Browser Storage & Cookie -->
+        <rect x="732" y="132" width="172" height="96" rx="6" fill="#f7f8f5"/>
+        <rect x="732" y="132" width="172" height="96" rx="6" fill="rgba(21,34,28,0.05)" stroke="#475b6e" stroke-width="1"/>
+        <rect x="740" y="140" width="44" height="12" rx="2" fill="transparent" stroke="rgba(71,91,110,0.50)" stroke-width="0.8"/>
+        <text x="762" y="149" fill="#475b6e" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">STORE</text>
+        <text x="818" y="172" fill="#15221c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Session &amp; Cookie</text>
+        <text x="818" y="190" fill="#475b6e" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">sessionStorage: JWT 45m</text>
+        <text x="818" y="206" fill="#51615a" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">HttpOnly lms_refresh 8h</text>
+
+        <!-- Node 9: NestJS Backend API -->
+        <rect x="732" y="316" width="172" height="96" rx="6" fill="#f7f8f5"/>
+        <rect x="732" y="316" width="172" height="96" rx="6" fill="rgba(21,34,28,0.03)" stroke="rgba(21,34,28,0.30)" stroke-width="1"/>
+        <rect x="740" y="324" width="32" height="12" rx="2" fill="transparent" stroke="rgba(21,34,28,0.22)" stroke-width="0.8"/>
+        <text x="756" y="333" fill="#51615a" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">API</text>
+        <text x="818" y="356" fill="#15221c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">NestJS /api/v1</text>
+        <text x="818" y="374" fill="#475b6e" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">Bearer + X-LMS-Session</text>
+        <text x="818" y="390" fill="#51615a" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">Raw JSON · 16 ErrorCode</text>
+
+        <!-- Legend strip -->
+        <line x1="40" y1="524" x2="920" y2="524" stroke="rgba(21,34,28,0.12)" stroke-width="0.8"/>
+        <text x="40" y="540" fill="#475b6e" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">LEGEND</text>
+
+        <rect x="40" y="556" width="14" height="10" rx="2" fill="rgba(23,101,82,0.08)" stroke="#176552" stroke-width="1"/>
+        <text x="60" y="564" fill="#475b6e" font-size="9" font-family="'Geist', system-ui, sans-serif">Bảo vệ RBAC &amp; Đồng bộ phiên</text>
+
+        <rect x="248" y="556" width="14" height="10" rx="2" fill="#ffffff" stroke="#15221c" stroke-width="1"/>
+        <text x="268" y="564" fill="#475b6e" font-size="9" font-family="'Geist', system-ui, sans-serif">Trang UI &amp; Service</text>
+
+        <rect x="400" y="556" width="14" height="10" rx="2" fill="rgba(21,34,28,0.05)" stroke="#475b6e" stroke-width="1"/>
+        <text x="420" y="564" fill="#475b6e" font-size="9" font-family="'Geist', system-ui, sans-serif">Lưu trữ trình duyệt</text>
+
+        <text x="920" y="564" fill="#51615a" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="end">Tổng: 20 trang (3 Auth + 17 Portal) · 4 API Ops không gọi từ FE</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

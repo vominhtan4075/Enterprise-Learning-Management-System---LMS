@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sequence 3.3: Thông báo &amp; Nhắc hạn Tự động · Corporate LMS</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f7f8f5;
+      --color-ink:     #15221c;
+      --color-muted:   #475b6e;
+      --color-soft:    #51615a;
+      --color-accent:  #176552;
+      --color-link:    #1b6ca8;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+
+    .frame { max-width: 1120px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+
+    svg { width: 100%; min-width: 960px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">SEQUENCE 3.3 · 2DFFD78 · STAGING V1.0 · UC-11 NOTIFICATIONS &amp; CRON</p>
+    <h1>Luồng 3.3 — Nhắc hạn Tự động (Cron 08:00), Deduplication &amp; Email (UC-11)</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="lms-seq-notifications-title lms-seq-notifications-desc">
+        <title id="lms-seq-notifications-title">Luồng 3.3 — Nhắc hạn Tự động (Cron 08:00) &amp; Email (UC-11)</title>
+        <desc id="lms-seq-notifications-desc">Sơ đồ tuần tự quét nhắc hạn đào tạo lúc 08:00 giờ Việt Nam hoặc thủ công từ HR/ADMIN, chống trùng bằng dedupeKey, cập nhật trạng thái OVERDUE, gửi email SMTP best-effort và hiển thị hộp thư thông báo.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475b6e"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#176552"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#1b6ca8"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f7f8f5"/>
+
+        <!-- Lifelines (5 participants: 112, 296, 480, 664, 848) -->
+        <line x1="112" y1="84" x2="112" y2="496" stroke="rgba(21,34,28,0.22)" stroke-width="1" stroke-dasharray="4,4"/>
+        <line x1="296" y1="84" x2="296" y2="496" stroke="rgba(21,34,28,0.22)" stroke-width="1" stroke-dasharray="4,4"/>
+        <line x1="480" y1="84" x2="480" y2="496" stroke="rgba(21,34,28,0.22)" stroke-width="1" stroke-dasharray="4,4"/>
+        <line x1="664" y1="84" x2="664" y2="496" stroke="rgba(21,34,28,0.22)" stroke-width="1" stroke-dasharray="4,4"/>
+        <line x1="848" y1="84" x2="848" y2="496" stroke="rgba(21,34,28,0.22)" stroke-width="1" stroke-dasharray="4,4"/>
+
+        <!-- ALT Fragment Box -->
+        <rect x="228" y="232" width="320" height="148" rx="6" fill="rgba(21,34,28,0.02)" stroke="rgba(21,34,28,0.22)" stroke-width="1" stroke-dasharray="4,3"/>
+        <rect x="228" y="232" width="40" height="16" rx="3" fill="rgba(21,34,28,0.05)" stroke="rgba(21,34,28,0.22)" stroke-width="0.9"/>
+        <text x="248" y="243" fill="#15221c" font-size="8" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">ALT</text>
+        <line x1="228" y1="308" x2="548" y2="308" stroke="rgba(21,34,28,0.22)" stroke-width="0.9" stroke-dasharray="4,3"/>
+
+        <!-- Activation Bars -->
+        <rect x="292" y="116" width="8" height="360" rx="2" fill="rgba(23,101,82,0.18)" stroke="#176552" stroke-width="0.8"/>
+        <rect x="476" y="152" width="8" height="220" rx="2" fill="rgba(71,91,110,0.14)" stroke="#475b6e" stroke-width="0.8"/>
+        <rect x="660" y="408" width="8" height="32" rx="2" fill="rgba(71,91,110,0.14)" stroke="#475b6e" stroke-width="0.8"/>
+
+        <!-- Sequence Arrows -->
+        <line x1="116" y1="124" x2="292" y2="124" stroke="#1b6ca8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <line x1="300" y1="160" x2="476" y2="160" stroke="#475b6e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="476" y1="200" x2="300" y2="200" stroke="#475b6e" stroke-width="1.1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <line x1="300" y1="280" x2="476" y2="280" stroke="#176552" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <line x1="300" y1="356" x2="476" y2="356" stroke="#176552" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <line x1="300" y1="416" x2="660" y2="416" stroke="#1b6ca8" stroke-width="1.1" stroke-dasharray="5,4" marker-end="url(#arrow-link)"/>
+        <line x1="844" y1="464" x2="300" y2="464" stroke="#1b6ca8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+
+        <!-- Guard labels inside ALT -->
+        <rect x="308" y="236" width="160" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="312" y="245" fill="#51615a" font-size="8" font-weight="600" font-family="'Geist Mono', monospace">[Sắp hạn: D-3 / D-1 / D-0]</text>
+        <rect x="308" y="314" width="160" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="312" y="323" fill="#51615a" font-size="8" font-weight="600" font-family="'Geist Mono', monospace">[Quá hạn: deadline &lt; now]</text>
+
+        <!-- Step Labels -->
+        <rect x="120" y="106" width="168" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="204" y="115" fill="#1b6ca8" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">1. Cron 08:00 | /reminders/run</text>
+
+        <rect x="304" y="142" width="168" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="388" y="151" fill="#15221c" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">2. Quét IN_PROGRESS (ICT)</text>
+
+        <rect x="304" y="182" width="168" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="388" y="191" fill="#51615a" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">3. Lọc Course &amp; Path đến hạn</text>
+
+        <rect x="304" y="262" width="168" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="388" y="271" fill="#176552" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">4a. Insert Noti (dedupeKey UK)</text>
+
+        <rect x="304" y="338" width="168" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="388" y="347" fill="#176552" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">4b. OVERDUE + Báo HV &amp; Giao</text>
+
+        <rect x="372" y="398" width="216" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="480" y="407" fill="#1b6ca8" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">5. sendMailSafe (emailSent=true)</text>
+
+        <rect x="456" y="446" width="232" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="572" y="455" fill="#1b6ca8" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">6. GET /notifications (Poll 45s) · read</text>
+
+        <!-- Participant Boxes -->
+        <rect x="44" y="36" width="136" height="48" rx="6" fill="#f7f8f5"/>
+        <rect x="44" y="36" width="136" height="48" rx="6" fill="rgba(71,91,110,0.10)" stroke="#51615a" stroke-width="1"/>
+        <text x="112" y="58" fill="#15221c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Cron / HR-ADM</text>
+        <text x="112" y="74" fill="#475b6e" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">08:00 ICT · Manual</text>
+
+        <rect x="228" y="36" width="136" height="48" rx="6" fill="#f7f8f5"/>
+        <rect x="228" y="36" width="136" height="48" rx="6" fill="rgba(23,101,82,0.08)" stroke="#176552" stroke-width="1.2"/>
+        <text x="296" y="58" fill="#15221c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">NestJS Notify</text>
+        <text x="296" y="74" fill="#475b6e" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">NotificationsSvc</text>
+
+        <rect x="412" y="36" width="136" height="48" rx="6" fill="#f7f8f5"/>
+        <rect x="412" y="36" width="136" height="48" rx="6" fill="rgba(21,34,28,0.05)" stroke="#475b6e" stroke-width="1"/>
+        <text x="480" y="58" fill="#15221c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">PostgreSQL</text>
+        <text x="480" y="74" fill="#475b6e" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">Enroll · Noti UK</text>
+
+        <rect x="596" y="36" width="136" height="48" rx="6" fill="#f7f8f5"/>
+        <rect x="596" y="36" width="136" height="48" rx="6" fill="rgba(21,34,28,0.02)" stroke="rgba(21,34,28,0.28)" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="664" y="58" fill="#15221c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">MailService</text>
+        <text x="664" y="74" fill="#475b6e" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">SMTP Best-Effort</text>
+
+        <rect x="780" y="36" width="136" height="48" rx="6" fill="#f7f8f5"/>
+        <rect x="780" y="36" width="136" height="48" rx="6" fill="#ffffff" stroke="#15221c" stroke-width="1"/>
+        <text x="848" y="58" fill="#15221c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Học viên &amp; Giao</text>
+        <text x="848" y="74" fill="#475b6e" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">Inbox · Poll 45s</text>
+
+        <!-- Legend strip -->
+        <line x1="40" y1="528" x2="920" y2="528" stroke="rgba(21,34,28,0.12)" stroke-width="0.8"/>
+        <text x="40" y="544" fill="#475b6e" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">LEGEND</text>
+        <line x1="40" y1="561" x2="68" y2="561" stroke="#1b6ca8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="74" y="564" fill="#475b6e" font-size="9" font-family="'Geist', system-ui, sans-serif">REST / SMTP</text>
+        <line x1="156" y1="561" x2="184" y2="561" stroke="#176552" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <text x="190" y="564" fill="#475b6e" font-size="9" font-family="'Geist', system-ui, sans-serif">Bước trọng tâm</text>
+        <text x="920" y="564" fill="#51615a" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="end">dedupeKey: reminder:{id}:{kind}:{date}:{uid} · Gia hạn xóa reminder:*</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>
