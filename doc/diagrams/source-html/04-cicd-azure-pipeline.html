@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pipeline CI/CD &amp; Triển khai Azure Staging · Corporate LMS</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f7f8f5;
+      --color-ink:     #15221c;
+      --color-muted:   #475b6e;
+      --color-soft:    #51615a;
+      --color-accent:  #176552;
+      --color-link:    #1b6ca8;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+
+    .frame { max-width: 1120px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+
+    svg { width: 100%; min-width: 960px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">CI/CD PIPELINE · 2DFFD78 · STAGING V1.0 · GITHUB ACTIONS &amp; AZURE</p>
+    <h1>Pipeline CI/CD (GitHub Actions) &amp; Triển khai Azure Staging</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="lms-cicd-pipeline-title lms-cicd-pipeline-desc">
+        <title id="lms-cicd-pipeline-title">Pipeline CI/CD (GitHub Actions) &amp; Triển khai Azure Staging</title>
+        <desc id="lms-cicd-pipeline-desc">Sơ đồ luồng CI/CD tự động từ Git Flow qua GitHub Actions CI (lint, build, 279 Jest, 27 API E2E, 26 UI Smoke) tới CD triển khai SSH lên Azure VM, nạp Content Bank AI RAG, xác minh Caddy HTTPS và kết quả k6 150 VU.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475b6e"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#176552"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#1b6ca8"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f7f8f5"/>
+
+        <!-- 2 Pipeline Stage Zones -->
+        <rect x="40" y="48" width="880" height="172" rx="8"
+              fill="rgba(21,34,28,0.02)" stroke="rgba(21,34,28,0.12)" stroke-width="0.8"/>
+        <rect x="56" y="52" width="248" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="180" y="61" fill="#51615a" font-size="7" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.14em">GITHUB ACTIONS · CI.YML (PR &amp; PUSH)</text>
+
+        <rect x="40" y="284" width="880" height="180" rx="8"
+              fill="rgba(21,34,28,0.02)" stroke="rgba(21,34,28,0.22)" stroke-width="0.8" stroke-dasharray="4,4"/>
+        <rect x="56" y="288" width="320" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="216" y="297" fill="#51615a" font-size="7" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.14em">AZURE VM STAGING · CD.YML · NOVATECH-LMS.DUCKDNS.ORG</text>
+
+        <!-- Connectors (behind nodes, orthogonal) -->
+        <!-- Row 1 Left -> Right -->
+        <line x1="244" y1="140" x2="276" y2="140" stroke="#475b6e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="464" y1="140" x2="496" y2="140" stroke="#176552" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <line x1="684" y1="140" x2="716" y2="140" stroke="#475b6e" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- CI -> CD trigger drop -->
+        <line x1="810" y1="184" x2="810" y2="340" stroke="#1b6ca8" stroke-width="1.4" marker-end="url(#arrow-link)"/>
+
+        <!-- Row 2 Right -> Left -->
+        <line x1="716" y1="384" x2="684" y2="384" stroke="#475b6e" stroke-width="1.1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <line x1="496" y1="384" x2="464" y2="384" stroke="#176552" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <line x1="276" y1="384" x2="244" y2="384" stroke="#1b6ca8" stroke-width="1.1" stroke-dasharray="5,4" marker-end="url(#arrow-link)"/>
+
+        <!-- Connector Labels -->
+        <rect x="820" y="246" width="84" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="862" y="255" fill="#1b6ca8" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">CI PASS · SSH</text>
+
+        <!-- Row 1 Nodes -->
+        <!-- Node 1: Git Flow -->
+        <rect x="56" y="96" width="188" height="88" rx="6" fill="#f7f8f5"/>
+        <rect x="56" y="96" width="188" height="88" rx="6" fill="rgba(71,91,110,0.10)" stroke="#51615a" stroke-width="1"/>
+        <rect x="64" y="104" width="32" height="12" rx="2" fill="transparent" stroke="rgba(81,97,90,0.45)" stroke-width="0.8"/>
+        <text x="80" y="113" fill="#51615a" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">GIT</text>
+        <text x="150" y="136" fill="#15221c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Git Flow &amp; PR</text>
+        <text x="150" y="154" fill="#475b6e" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">feature -&gt; develop/main</text>
+        <text x="150" y="170" fill="#51615a" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">1 approval · protect</text>
+
+        <!-- Node 2: Lint & Build -->
+        <rect x="276" y="96" width="188" height="88" rx="6" fill="#f7f8f5"/>
+        <rect x="276" y="96" width="188" height="88" rx="6" fill="#ffffff" stroke="#15221c" stroke-width="1"/>
+        <rect x="284" y="104" width="40" height="12" rx="2" fill="transparent" stroke="rgba(21,34,28,0.40)" stroke-width="0.8"/>
+        <text x="304" y="113" fill="#15221c" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">BUILD</text>
+        <text x="370" y="136" fill="#15221c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Lint &amp; Build CI</text>
+        <text x="370" y="154" fill="#475b6e" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">FE ESLint · BE oxlint</text>
+        <text x="370" y="170" fill="#51615a" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">Prisma migrate + build</text>
+
+        <!-- Node 3: Automated Tests (FOCAL 1) -->
+        <rect x="496" y="96" width="188" height="88" rx="6" fill="#f7f8f5"/>
+        <rect x="496" y="96" width="188" height="88" rx="6" fill="rgba(23,101,82,0.08)" stroke="#176552" stroke-width="1.2"/>
+        <rect x="504" y="104" width="36" height="12" rx="2" fill="transparent" stroke="rgba(23,101,82,0.50)" stroke-width="0.8"/>
+        <text x="522" y="113" fill="#176552" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">TEST</text>
+        <text x="590" y="136" fill="#15221c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Unit &amp; Playwright E2E</text>
+        <text x="590" y="154" fill="#475b6e" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">279 Jest · 27 API E2E</text>
+        <text x="590" y="170" fill="#51615a" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">26 UI Smoke · PG+Redis</text>
+
+        <!-- Node 4: Staging Config & Artifacts -->
+        <rect x="716" y="96" width="188" height="88" rx="6" fill="#f7f8f5"/>
+        <rect x="716" y="96" width="188" height="88" rx="6" fill="#ffffff" stroke="#15221c" stroke-width="1"/>
+        <rect x="724" y="104" width="40" height="12" rx="2" fill="transparent" stroke="rgba(21,34,28,0.40)" stroke-width="0.8"/>
+        <text x="744" y="113" fill="#15221c" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">GATE</text>
+        <text x="810" y="136" fill="#15221c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Staging Gate</text>
+        <text x="810" y="154" fill="#475b6e" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">compose config --quiet</text>
+        <text x="810" y="170" fill="#51615a" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">HTML reports (7 ngày)</text>
+
+        <!-- Row 2 Nodes (Right -> Left) -->
+        <!-- Node 5: SSH Deploy -->
+        <rect x="716" y="340" width="188" height="88" rx="6" fill="#f7f8f5"/>
+        <rect x="716" y="340" width="188" height="88" rx="6" fill="#ffffff" stroke="#15221c" stroke-width="1"/>
+        <rect x="724" y="348" width="28" height="12" rx="2" fill="transparent" stroke="rgba(21,34,28,0.40)" stroke-width="0.8"/>
+        <text x="738" y="357" fill="#15221c" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">CD</text>
+        <text x="810" y="380" fill="#15221c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">SSH Deploy Azure VM</text>
+        <text x="810" y="398" fill="#475b6e" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">git reset origin/develop</text>
+        <text x="810" y="414" fill="#51615a" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">5 containers up --build</text>
+
+        <!-- Node 6: Content Bank & AI RAG -->
+        <rect x="496" y="340" width="188" height="88" rx="6" fill="#f7f8f5"/>
+        <rect x="496" y="340" width="188" height="88" rx="6" fill="rgba(21,34,28,0.05)" stroke="#475b6e" stroke-width="1"/>
+        <rect x="504" y="348" width="36" height="12" rx="2" fill="transparent" stroke="rgba(71,91,110,0.50)" stroke-width="0.8"/>
+        <text x="522" y="357" fill="#475b6e" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">DATA</text>
+        <text x="590" y="380" fill="#15221c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Content Bank &amp; RAG</text>
+        <text x="590" y="398" fill="#475b6e" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">20 khóa · 380 câu · 150 NV</text>
+        <text x="590" y="414" fill="#51615a" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">43/43 AI RAG (tùy chọn)</text>
+
+        <!-- Node 7: Caddy HTTPS & Smoke Verify (FOCAL 2) -->
+        <rect x="276" y="340" width="188" height="88" rx="6" fill="#f7f8f5"/>
+        <rect x="276" y="340" width="188" height="88" rx="6" fill="rgba(23,101,82,0.08)" stroke="#176552" stroke-width="1.2"/>
+        <rect x="284" y="348" width="36" height="12" rx="2" fill="transparent" stroke="rgba(23,101,82,0.50)" stroke-width="0.8"/>
+        <text x="302" y="357" fill="#176552" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">LIVE</text>
+        <text x="370" y="380" fill="#15221c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Caddy TLS &amp; Health</text>
+        <text x="370" y="398" fill="#475b6e" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">HTTPS :443 -&gt; 127.0.0.1</text>
+        <text x="370" y="414" fill="#51615a" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">/health · /login · /docs</text>
+
+        <!-- Node 8: Load Test & Restore Drill -->
+        <rect x="56" y="340" width="188" height="88" rx="6" fill="#f7f8f5"/>
+        <rect x="56" y="340" width="188" height="88" rx="6" fill="rgba(71,91,110,0.10)" stroke="#51615a" stroke-width="1"/>
+        <rect x="64" y="348" width="32" height="12" rx="2" fill="transparent" stroke="rgba(81,97,90,0.45)" stroke-width="0.8"/>
+        <text x="80" y="357" fill="#51615a" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">OPS</text>
+        <text x="150" y="380" fill="#15221c" font-size="11.5" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">k6 150 VU &amp; RTO</text>
+        <text x="150" y="398" fill="#475b6e" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">16,113 req · 0.00% err</text>
+        <text x="150" y="414" fill="#51615a" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">p95 810ms · RTO 2.00s</text>
+
+        <!-- Legend strip -->
+        <line x1="40" y1="524" x2="920" y2="524" stroke="rgba(21,34,28,0.12)" stroke-width="0.8"/>
+        <text x="40" y="540" fill="#475b6e" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">LEGEND</text>
+
+        <rect x="40" y="556" width="14" height="10" rx="2" fill="rgba(23,101,82,0.08)" stroke="#176552" stroke-width="1"/>
+        <text x="60" y="564" fill="#475b6e" font-size="9" font-family="'Geist', system-ui, sans-serif">Chặng kiểm chứng trọng tâm</text>
+
+        <rect x="240" y="556" width="14" height="10" rx="2" fill="#ffffff" stroke="#15221c" stroke-width="1"/>
+        <text x="260" y="564" fill="#475b6e" font-size="9" font-family="'Geist', system-ui, sans-serif">Bước tự động CI/CD</text>
+
+        <rect x="400" y="556" width="14" height="10" rx="2" fill="rgba(21,34,28,0.05)" stroke="#475b6e" stroke-width="1"/>
+        <text x="420" y="564" fill="#475b6e" font-size="9" font-family="'Geist', system-ui, sans-serif">Nạp dữ liệu (dispatch)</text>
+
+        <line x1="568" y1="561" x2="596" y2="561" stroke="#1b6ca8" stroke-width="1.4" marker-end="url(#arrow-link)"/>
+        <text x="604" y="564" fill="#475b6e" font-size="9" font-family="'Geist', system-ui, sans-serif">Kích hoạt CD / Kiểm tải</text>
+
+        <line x1="764" y1="561" x2="792" y2="561" stroke="#475b6e" stroke-width="1.1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <text x="800" y="564" fill="#475b6e" font-size="9" font-family="'Geist', system-ui, sans-serif">Tùy chọn thủ công</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

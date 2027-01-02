@@ -1,17 +1,17 @@
-**KẾ HOẠCH XÂY DỰNG TEST CASE — CORPORATE LMS**
+# Kế hoạch Xây dựng Test Case — Corporate LMS
 
-Dự án: Corporate LMS — NovaTech Solutions \| Cập nhật: 01/01/2027 (`develop` sau PR #101–#124 & deploy Azure Staging run `52883308646`)
+Dự án: Corporate LMS — NovaTech Solutions | Cập nhật: `02/01/2027` (nhánh `develop` sau PR #101–#131, commit `9489640`)
 
 Tài liệu liên quan:
 
 - [TEST-CASE-CATALOG.md](./TEST-CASE-CATALOG.md) — 38 nhóm kịch bản (`LMS-TC-01`–`LMS-TC-38`), truy vết FR/UC/AC/BRC và bảng phân bổ 17 unit suites + 12 E2E suites (7 API + 5 UI Smoke).
 - [MANUAL-TEST-CASE-SUITE.md](./MANUAL-TEST-CASE-SUITE.md) — 44 test case thủ công (`MT-001`–`MT-044`) có tiền điều kiện, bước thực hiện và expected result.
 - [TRACEABILITY-MATRIX.md](./TRACEABILITY-MATRIX.md) — ma trận FR/NFR/UC/AC/BRC/API/test/evidence.
-- [full-44-manual-test-results.md](./full-44-manual-test-results.md) — bảng tổng hợp kết quả chốt 44/44 test case chức năng PASS (Tuần 9).
+- [full-44-manual-test-results.md](../archive/full-44-manual-test-results.md) — bảng tổng hợp kết quả chốt 44/44 test case chức năng PASS (Tuần 9).
 - [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md) — kế hoạch kiểm thử UI/UX (122 mục) và trạng thái Cross-UAT đóng các bản sửa PR #117–#121.
-- [other-members-bug-fix-list.md](./other-members-bug-fix-list.md) — hồ sơ đóng bug đợt 44 ca theo thành viên.
+- [other-members-bug-fix-list.md](../archive/other-members-bug-fix-list.md) — hồ sơ đóng bug đợt 44 ca theo thành viên.
 
-# **1. Mục tiêu**
+## 1. Mục tiêu
 
 Chuyển các yêu cầu chức năng, Use Case, Acceptance Criteria và Business Rules hiện có thành bộ test case **có thể thực thi và truy vết được**. Đây là kế hoạch tổ chức và kiểm soát chất lượng kiểm thử, không thay thế biên bản nghiệm thu chính thức của chủ sở hữu sản phẩm.
 
@@ -20,13 +20,13 @@ Nguồn đầu vào phục vụ xây dựng và đối chiếu bộ test case g�
 - **SRS** ([SRS.md](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/SRS.md)) — 45 yêu cầu chức năng (`FR-001`–`FR-082`, gồm `FR-008`) và 12 yêu cầu phi chức năng (`NFR-001`–`NFR-012`)
 - **Use Cases** ([USE-CASES.md](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/USE-CASES.md)) — 15 luồng nghiệp vụ (`UC-01`–`UC-15`)
 - **Acceptance Criteria** ([ACCEPTANCE-CRITERIA.md](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/ACCEPTANCE-CRITERIA.md))
-- **Business Rules Catalog** ([BUSINESS-RULES-CATALOG.md](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/BUSINESS-RULES-CATALOG.md)) — 33 quy tắc nghiệp vụ (`BRC-01`–`BRC-33`)
+- **Business Rules Catalog** ([BUSINESS-RULES-CATALOG.md](../T%C3%A0i%20li%E1%BB%87u%20nghi%E1%BB%87p%20v%E1%BB%A5%20%28BA%29/BUSINESS-RULES-CATALOG.md)) — 34 quy tắc nghiệp vụ (`BRC-01`–`BRC-34`)
 - **Traceability Matrix** ([TRACEABILITY-MATRIX.md](./TRACEABILITY-MATRIX.md))
 - **Hiện trạng triển khai hệ thống** ([summaryHeThong.md](../K%E1%BB%B9%20thu%E1%BA%ADt%2C%20Ki%E1%BA%BFn%20tr%C3%BAc%20&%20Hi%E1%BB%87n%20tr%E1%BA%A1ng/summaryHeThong.md))
 
-# **2. Cách tổ chức bộ test case**
+## 2. Cách tổ chức bộ test case
 
-## **2.1 Định dạng một test case**
+### 2.1 Định dạng một test case
 
 Mỗi test case phải được chuẩn hóa đầy đủ 11 trường thông tin sau để bảo đảm khả năng tái lập và truy vết:
 
@@ -44,7 +44,7 @@ Mỗi test case phải được chuẩn hóa đầy đủ 11 trường thông ti
 | **Kết quả thực tế** | Chỉ điền sau khi chạy: Pass, Fail, Blocked hoặc Not Run. |
 | **Bằng chứng/Defect** | Report, log, ảnh hoặc ID lỗi; gắn với commit và môi trường. |
 
-## **2.2 Quy ước mã**
+### 2.2 Quy ước mã
 
 - Dùng ID theo nhóm: `TC-AUTH-*`, `TC-RBAC-*`, `TC-CONTENT-*`, `TC-PATH-*`, `TC-ENROLL-*`, `TC-PROGRESS-*`, `TC-QUIZ-*`, `TC-NOTIF-*`, `TC-REPORT-*`, `TC-HRM-*`, `TC-FILE-*`, `TC-NFR-*`.
 - Giữ nguyên các ID đang có: `TC01`–`TC10`, `TC15`–`TC26` (`week10-assignment-e2e.spec.ts` `TC19–TC21`, `week10-rbac-matrix.spec.ts` `TC22–TC26`) và `TC-HRM-01`–`04`; test case mới phải tham chiếu ID automation tương ứng, không đổi mã cũ hàng loạt. Hiện không có mã `TC11`–`TC14` trong repository; không xem nhóm `TC-HRM` là mã thay thế.
@@ -53,7 +53,7 @@ Mỗi test case phải được chuẩn hóa đầy đủ 11 trường thông ti
 - `MANUAL-TEST-CASE-SUITE.md` dùng mã `MT-001`–`MT-044` cho 44 test case thủ công.
 - Hai bộ mã bổ sung cho nhau: một kịch bản `LMS-TC` có thể được triển khai thành một hoặc nhiều test thủ công `MT` hoặc ca tự động hóa Jest/Playwright.
 
-# **3. Phạm vi test case theo ưu tiên**
+## 3. Phạm vi test case theo ưu tiên
 
 Phạm vi kiểm thử được phân bổ thành 9 nhóm chức năng/phi chức năng gắn trực tiếp với mức độ ưu tiên trước demo và trước production:
 
@@ -67,9 +67,9 @@ Phạm vi kiểm thử được phân bổ thành 9 nhóm chức năng/phi chứ
 | **Thông báo** | FR-050–052; UC-11 | Tạo/đọc thông báo, unread count, thông báo gia hạn `DEADLINE_REMINDER` và reset khóa nhắc cũ khi gia hạn, D-3/D-1/D-0, overdue, timezone, dedupe, scheduler và email lỗi/retry. | **P1** |
 | **Dashboard và competency** | FR-060–064; UC-12 | **Tổng quan đào tạo** (`/dashboard`) theo role với bộ lọc Năm/Quý, 5 biểu đồ (`roster`, `monthlyAttempts`) & drill-down quá hạn sang `/enrollments` và gia hạn; điều hướng 3 nhóm PR #106 (`Đào tạo`, `Theo dõi và báo cáo`, `Quản trị hệ thống`); Ma trận năng lực cố định 4 nhóm `COURSE_SKILLS` bỏ `EXPIRED`; recalculate; lọc `year`/`quarter`/`course-options` và export Excel 5 bộ lọc. | **P1** |
 | **Mock HRM** | FR-070–071; UC-13 | Auth API key/JWT, tạo/cập nhật/đổi cấp bậc/nghỉ việc, bảo vệ trạng thái khóa thủ công (`isActive: false`, không tự gán lộ trình), kiểm tra phòng ban thuộc `departments`, từ chối tài khoản xóa mềm (`FAILED`), duplicate, invalid payload, log và đối soát đào tạo. | **P1** |
-| **Health và production NFR** | UC-14, NFR-009, NFR-011 | CI Gate (PR #105 strict FE lint + Playwright UI Smoke), healthcheck khi PostgreSQL/Redis lỗi; load 150 concurrent, backup/restore và browser/accessibility khi có ngưỡng được duyệt. | **P2** |
+| **Health và production NFR** | UC-14, NFR-009–011 | CI Gate (strict FE lint + Playwright UI Smoke), healthcheck khi PostgreSQL/Redis lỗi; tải `k6` 150 VU và diễn tập backup/restore trên Staging (PR #131); SLA và bảo mật nâng cao trước Production. | **P2** |
 
-# **4. Thứ tự xây dựng và chạy cuốn chiếu**
+## 4. Thứ tự xây dựng và chạy cuốn chiếu
 
 Không chờ viết xong toàn bộ test case mới bắt đầu chạy. Mỗi lát chức năng đi theo vòng **viết tối thiểu → review nhanh → chạy → ghi lỗi → sửa/chạy lại**. Thứ tự ưu tiên theo hạn demo; không giả định ngày demo cụ thể.
 
@@ -82,7 +82,7 @@ Không chờ viết xong toàn bộ test case mới bắt đầu chạy. Mỗi l
 
 > **Nguyên tắc demo:** P0 cần chạy và báo cáo trước demo; P1 chạy khi lát P0 ổn định; P2 chỉ chạy nhẹ theo checklist. Việc bổ sung automation tiếp tục song song theo từng PR và được cổng CI kiểm soát.
 
-# **5. Phân công 4 thành viên**
+## 5. Phân công 4 thành viên
 
 Mỗi thành viên phụ trách một mảng test; phần sửa lỗi do nhóm phát triển xử lý, không dùng thành viên sửa lỗi làm người duyệt nghiệm thu cho chính phần mình.
 
@@ -109,7 +109,7 @@ Mỗi thành viên phụ trách một mảng test; phần sửa lỗi do nhóm p
 - Tân lưu kết quả chạy, commit SHA, ngày chạy, môi trường và log bằng chứng.
 - Phân công có thể đổi trong tuần chạy test nhưng không bỏ qua kiểm thử chéo và không ghi tên người không tham gia.
 
-# **6. Tiêu chí hoàn thành bộ test case**
+## 6. Tiêu chí hoàn thành bộ test case
 
 - Bao phủ đủ **45 FR** (`FR-001`–`FR-082`, gồm `FR-008`): mỗi FR có ít nhất một case hoặc lý do Not Testable/Blocked.
 - **100% case P0** có tiền điều kiện, bước thực hiện, expected result và owner thuộc 4 thành viên Huy, Trâm, Trọng hoặc Tân.
@@ -119,24 +119,18 @@ Mỗi thành viên phụ trách một mảng test; phần sửa lỗi do nhóm p
 - Mỗi case tự động hóa có đường dẫn tới test file/test title hiện có hoặc backlog automation rõ ràng.
 - Bản test case được review trước khi dùng làm bằng chứng nghiệm thu.
 
-## **6.1 Tình trạng hiện tại và Cổng chất lượng CI (`01/01/2027`, `develop` sau PR #101–#124)**
+### 6.1 Tình trạng hiện tại và Cổng chất lượng CI (`02/01/2027`, commit `9489640`)
 
-- **Hạ tầng dữ liệu và API:** **24 bảng**, **10 enum** (`UserAuditAction` gồm **35 hành động** thuộc 6 nhóm), **11 migrations** (`backend/prisma/migrations/`), **16 controllers / 91 REST endpoints**.
-- **Cổng chất lượng CI (`.github/workflows/ci.yml`, PR #105 `8faf93a`):**
-  - Siết chặt **Frontend ESLint** (`npm run lint`, bỏ `|| true`) và production build Next.js (`NODE_ENV=production`).
-  - Tích hợp **Playwright UI Smoke (`npm run test:ui-smoke`)** trực tiếp vào job `Corporate LMS CI` (tự khởi động Backend + Frontend qua `e2e/playwright.ui.config.ts`) và upload artifact `playwright-ui-smoke-report` lưu 7 ngày song song `playwright-e2e-report`.
-- **Backend Unit Tests (Jest ESM — kiểm chứng ngày 01/01/2027):** **17 suites / 269/269 runtime tests PASS** (PR #124 bổ sung +4 test cho `quiz.service.spec.ts`; chi tiết từng suite tại [TEST-CASE-CATALOG.md](./TEST-CASE-CATALOG.md)).
-- **Playwright API E2E (`e2e/tests/`):** **7 files / 27 runtime tests** (`auth-session.spec.ts` 1, `lms-e2e.spec.ts` 6, `week4-hrm.spec.ts` 4, `week4-reports.spec.ts` 4, `week5-regression.spec.ts` 4, `week10-assignment-e2e.spec.ts` 3, `week10-rbac-matrix.spec.ts` 5 — đóng `GAP-07` và `GAP-08` ở PR #116).
-- **Playwright UI Smoke E2E (`e2e/ui-tests/`):** **5 files / 26 runtime tests** (`admin-users.spec.ts` 4, `ai-tutor.spec.ts` 2, `audit-logs.spec.ts` 5, `session.spec.ts` 2, `ui-ux-smoke.spec.ts` 13).
-- **Manual Functional UAT (`MT-001`–`MT-044`):** **44/44 PASS** (Tuần 9, xem [full-44-manual-test-results.md](./full-44-manual-test-results.md)).
-- **Content Bank & AI Tutor RAG trên Azure Staging (`31/12/2026`):** Đã nạp hoàn chỉnh **20/20 khóa học thật** (`40` học phần, `64` bài học / `20` PDF `6.4 MB`, `28` đề Quiz / **`380` câu hỏi**, `13` lộ trình, `150` học viên / `4` phòng ban, `936` lượt thi, `363` điểm năng lực) cùng **AI Tutor RAG `43/43` bài (`674` đoạn)** trả lời có trích dẫn chuẩn, `0` lỗi console.
-- **UAT chéo & các lỗi UI (`31/12/2026`):** Đã hoàn tất UAT chéo `/audit-logs` (`4/4 PASS`), `UI-R04-01..04` (`4/4 PASS`), 6 mục Admin/Staff mới PR #101–#106 (`6/6 PASS`); toàn bộ lỗi UI mở (`BUG-UI-02, 03, 04, 06, 07, 08, 10`) và tối ưu P1 đã sửa xong trong code & deploy Staging (PR #117, #118, #121).
-- **Các hạng mục còn lại trước Code Freeze (`04/01/2027`):** Hoàn tất 2 mục thủ công cuối (`UI-R07-11`, `UI-R13-09`) và Cross-UAT đóng phần còn lại (`BUG-UI-04, 06, 07, 08, 09, 10`) trên Azure Staging tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md) *(nhóm P1 đã đóng `5/5 PASS` ở PR #125 và `UI-R13-08` `PASS` ở PR #126 — tổng `115/122 PASS`)*.
+Số liệu chi tiết từng bộ test và bằng chứng vận hành được tổng hợp tập trung tại [QA-SUMMARY-REPORT.md](./QA-SUMMARY-REPORT.md) và [TEST-CASE-CATALOG.md](./TEST-CASE-CATALOG.md). Tóm tắt mốc hiện hành sau PR #101–#131:
 
-# **7. Quy tắc chạy và báo cáo**
+- **Kiểm thử tự động trên CI:** `279/279` Jest unit tests (17 suites, tăng +10 ca ở PR #129), `27/27` Playwright API E2E, `26/26` Playwright UI Smoke E2E, cùng Frontend ESLint nghiêm ngặt và kiểm tra Docker Staging (ngoài ra có `4` ca NestJS Supertest tại `backend/test/app.e2e-spec.ts` chạy riêng cục bộ).
+- **Kiểm thử thủ công & UI/UX:** `44/44` kịch bản chức năng (`MT-001`–`MT-044`) đạt PASS; checklist UI/UX đạt **`122/122` PASS (`100%`)** sau PR #125, #126, #130 và xác minh đóng nốt `BUG-UI-04` (`UI-R10-04`) ngày `01/01/2027`.
+- **Hiệu năng & Phục hồi trên Azure Staging (PR #131):** `k6` 150 VU đạt `16,113` yêu cầu, `0.00%` lỗi, `p95 = 809.76 ms` ([LOAD-TEST-150VU-REPORT.md](./LOAD-TEST-150VU-REPORT.md)); diễn tập Backup/Restore đạt Data Restore RTO `2.00s` khớp 100% 11/11 bảng và 20/20 PDF.
 
-- Chạy trên database test có thể seed/reset; không dùng production.
+## 7. Quy tắc chạy và báo cáo
+
+- Chạy trên database test có thể seed/reset; không dùng dữ liệu production.
 - Khi thực thi, ghi Pass/Fail/Blocked/Not Run, ngày chạy, commit SHA, môi trường và bằng chứng.
 - Fail phải tạo defect có bước tái hiện, mức độ, owner và liên kết test case.
 - Chạy lại case lỗi và regression liên quan sau khi sửa; không đánh dấu pass chỉ vì code đã được cập nhật.
-- Mục tiêu **150 concurrent** chỉ viết thành pass/fail sau khi PO duyệt workload, latency/error threshold và thời gian soak.
+- Mục tiêu **150 concurrent** đã có bằng chứng trên Azure Staging (`LOAD-TEST-150VU-REPORT.md`); khi mở rộng lên Production (`300+ VU`), cần chạy lại theo ngưỡng SLA và thời gian soak được PO duyệt.

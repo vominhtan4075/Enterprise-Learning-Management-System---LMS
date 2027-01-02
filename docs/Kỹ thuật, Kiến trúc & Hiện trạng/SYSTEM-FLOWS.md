@@ -1,6 +1,6 @@
 # Sơ đồ tổng quan và luồng nghiệp vụ Corporate LMS
 
-> Các sơ đồ mô tả luồng và đối tượng theo repository hiện tại (đồng bộ tới 01/01/2027, nhánh `develop` sau PR #101–#124), không phải thiết kế tương lai. Mã nguồn là căn cứ khi tài liệu thiết kế và hành vi triển khai khác nhau. Mermaid có thể xem trực tiếp trên GitHub hoặc trong Markdown preview của VS Code.
+> Các sơ đồ mô tả luồng và đối tượng theo repository hiện tại (đồng bộ ngày `02/01/2027`, nhánh `develop` sau PR #101–#131, commit `9489640`), không phải thiết kế tương lai. Mã nguồn là căn cứ khi tài liệu thiết kế và hành vi triển khai khác nhau. Mermaid có thể xem trực tiếp trên GitHub hoặc trong Markdown preview của VS Code.
 
 ## 1. Sơ đồ tổng quan hệ thống
 
@@ -18,8 +18,9 @@ flowchart LR
         FE["Next.js Web App - Dashboard, học tập, quản trị"]
     end
 
-    subgraph Edge["Cổng truy cập"]
-        NG["Nginx Reverse Proxy (staging)"]
+    subgraph Edge["Cổng truy cập (Azure Staging)"]
+        Caddy["Caddy v2 (HTTPS / TLS termination)"]
+        NG["Nginx Reverse Proxy (127.0.0.1:8080, X-Forwarded-Proto)"]
     end
 
     subgraph Server["Backend NestJS - REST /api/v1 (16 controllers, 91 endpoints)"]
@@ -46,8 +47,9 @@ flowchart LR
     HR --> Browser
     ADM --> Browser
     Browser --> FE
-    FE -->|"HTTP / JSON + Bearer JWT"| NG
-    NG -->|"Staging: chuyển tiếp"| API
+    FE -->|"HTTPS / JSON + Bearer JWT"| Caddy
+    Caddy -->|"HTTP nội bộ"| NG
+    NG -->|"Staging (TRUST_PROXY_HOPS=2)"| API
     FE -. "Local dev: gọi API trực tiếp" .-> API
     API --> Guards --> Auth
     Guards --> Learning
@@ -66,7 +68,7 @@ flowchart LR
     Ops -. "gửi email khi cấu hình" .-> SMTP
 ```
 
-**Ghi chú:** Local Docker Compose công bố frontend cổng 3001 và backend cổng 3000. Staging đưa frontend và API qua Nginx, mặc định cổng 8080. Mock HRM hiện là một phân hệ API trong backend, không phải hệ thống HRM bên ngoài đã tích hợp.
+**Ghi chú:** Local Docker Compose công bố frontend cổng 3001 và backend cổng 3000 (`TRUST_PROXY_HOPS=0`). Docker Staging cục bộ đưa frontend và API qua Nginx cổng 8080 (`TRUST_PROXY_HOPS=1`). Trên Azure VM Staging, Caddy v2 chịu trách nhiệm TLS/HTTPS rồi chuyển vào Nginx ở `127.0.0.1:8080` (`TRUST_PROXY_HOPS=2`, `nginx.conf` ánh xạ `$http_x_forwarded_proto`). Mock HRM hiện là một phân hệ API trong backend, không phải hệ thống HRM bên ngoài đã tích hợp.
 
 **Mô tả sơ đồ:** Người dùng thao tác trong trình duyệt thông qua ứng dụng Next.js. Ứng dụng gọi REST API của NestJS; trên staging, Nginx nhận request và chuyển tiếp đến các dịch vụ phía sau. Backend áp dụng các lớp kiểm soát truy cập trước khi chuyển request đến phân hệ nghiệp vụ. PostgreSQL lưu dữ liệu chính, Redis phục vụ cache, còn file PDF được lưu qua vùng lưu trữ của ứng dụng. Luồng local phát triển có thể gọi API trực tiếp, không đi qua Nginx.
 

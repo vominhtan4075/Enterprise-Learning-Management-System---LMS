@@ -1,22 +1,21 @@
-# Enterprise-Learning-Management-System---LMS
-# Corporate LMS - Nền Tảng Quản Lý Đào Tạo Nội Bộ & Đánh Giá Năng Lực (NovaTech Solutions)
+# Corporate LMS — Nền Tảng Quản Lý Đào Tạo Nội Bộ & Đánh Giá Năng Lực (NovaTech Solutions)
 
-> **Mã đề tài:** DT02 | **Quy mô:** 150 nhân viên
-> **Stack chính:** TypeScript, Next.js, NestJS, PostgreSQL, Prisma ORM, Redis, Docker, Nginx, GitHub Actions
+> **Mã đề tài:** DT02 | **Quy mô mục tiêu:** 150 nhân viên | **Staging:** `https://novatech-lms.duckdns.org`
+> **Stack chính:** TypeScript, Next.js, NestJS, PostgreSQL 16 + `pgvector`, Prisma ORM, Redis 7, Docker, Nginx, Caddy v2, GitHub Actions
 
 ---
 
 ## 1. Tổng Quan Dự Án & Bộ Công Nghệ
 
-Dự án **Corporate LMS** hướng tới số hóa toàn bộ quy trình đào tạo nội bộ và đánh giá năng lực nhân viên cho NovaTech Solutions, thay thế phương thức quản lý thủ công bằng bảng tính.
+Dự án **Corporate LMS** số hóa quy trình đào tạo nội bộ và đánh giá năng lực nhân sự cho NovaTech Solutions, thay thế quản lý thủ công bằng bảng tính. Toàn bộ chỉ mục tài liệu BA, kiến trúc, hợp đồng API, kiểm thử và đối chiếu chương báo cáo nằm tại [docs/README.md](./docs/README.md).
 
-- **Frontend:** Next.js (App Router, TypeScript, Tailwind CSS)
-- **Backend:** NestJS (Modular Monolith, TypeScript)
-- **Database & ORM:** PostgreSQL + Prisma ORM
-- **Cache & Memory:** Redis
-- **Containerization & Proxy:** Docker, Docker Compose & Nginx Reverse Proxy
-- **CI/CD:** GitHub Actions (`.github/workflows/ci.yml`)
-- **Testing:** Playwright (E2E tests) & Jest (unit tests)
+- **Frontend:** Next.js (App Router, TypeScript, Tailwind CSS — 20 trang, 12 service files)
+- **Backend:** NestJS (Modular Monolith — 16 controllers / 91 REST endpoints dưới `/api/v1`)
+- **Database & AI Vector:** PostgreSQL 16 + extension `pgvector` + Prisma ORM (24 bảng, 10 enum, 11 migrations)
+- **Cache & Rate Limit:** Redis 7
+- **Containerization & Proxy:** Docker, Docker Compose, Nginx Reverse Proxy (và Caddy v2 HTTPS trên Azure VM)
+- **CI/CD:** GitHub Actions ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml) và [`.github/workflows/cd.yml`](./.github/workflows/cd.yml))
+- **Testing & Load Test:** Jest (`279` unit tests + `4` Supertest E2E), Playwright (`27` API E2E + `26` UI Smoke) và Grafana `k6` (`e2e/load-test/lms-150vu.js`)
 
 ---
 
@@ -114,9 +113,10 @@ git push -u origin feature/chuc-nang-cua-ban
 GitHub Actions workflow tại `.github/workflows/ci.yml` tự động chạy trên `ubuntu-latest` (Node.js 22) kèm dịch vụ thật **PostgreSQL 16** và **Redis 7** mỗi khi có push hoặc Pull Request vào `main` / `develop`:
 
 - **Frontend:** Cài thư viện, kiểm tra ESLint nghiêm ngặt (`npm run lint`, 0 lỗi) và biên dịch production (`npm run build`).
-- **Backend:** Cài thư viện, chạy `oxlint` (0 lỗi), sinh Prisma Client, chạy `prisma migrate deploy`, nạp Master Seed Data (`prisma/seed.ts`), biên dịch NestJS (`npx nest build`) và chạy toàn bộ **269/269 Jest Unit Tests** (17 suites).
+- **Backend:** Cài thư viện, chạy `oxlint` (0 lỗi), sinh Prisma Client, chạy `prisma migrate deploy`, nạp Master Seed Data (`prisma/seed.ts`), biên dịch NestJS (`npx nest build`) và chạy toàn bộ **279/279 Jest Unit Tests** (17 suites; ngoài ra có `4` ca NestJS Supertest chạy cục bộ tại `backend/test/app.e2e-spec.ts`).
 - **Staging Config:** Kiểm tra cú pháp tệp đóng gói `docker-compose.staging.yml`.
 - **Playwright E2E:** Chạy tự động **27/27 kịch bản API hồi quy** (`e2e/tests/`, gồm `auth-session.spec.ts`, `week10-assignment-e2e.spec.ts` và `week10-rbac-matrix.spec.ts`) trực tiếp trên Backend và PostgreSQL thật, cùng bộ **26/26 Playwright UI Smoke E2E** (`e2e/ui-tests/`: `ui-ux-smoke`, `admin-users`, `audit-logs`, `ai-tutor`, `session`), lưu báo cáo HTML lên GitHub Actions Artifacts.
+- **CD & Kiểm chứng chịu tải Staging:** Workflow [`.github/workflows/cd.yml`](./.github/workflows/cd.yml) tự động triển khai nhánh `develop` lên Azure VM sau khi CI xanh. Kịch bản đo tải `k6` (`e2e/load-test/lms-150vu.js`) đạt **`16,113` yêu cầu (`0.00%` lỗi, `p95 = 809.76 ms`)** ở đỉnh 150 VU và diễn tập sao lưu/khôi phục đạt **Data Restore RTO `2.00s`** (chi tiết tại [QA-SUMMARY-REPORT.md](./docs/Ki%E1%BB%83m%20th%E1%BB%AD%20%28QA%20-%20Testing%29%20&%20Truy%20v%E1%BA%BFt/QA-SUMMARY-REPORT.md)).
 
 ---
 
@@ -184,13 +184,13 @@ docker compose stop
 
 ## 8. Triển Khai Môi Trường Staging v1.0 (Docker Compose + Nginx Reverse Proxy)
 
-Môi trường **Staging v1.0** (`docker-compose.staging.yml`) đóng gói **5 container** độc lập trong mạng nội bộ `lms_staging_net` (`lms_staging_postgres`, `lms_staging_redis`, `lms_staging_backend`, `lms_staging_frontend`, `lms_staging_nginx`). Các cổng dịch vụ nội bộ được cô lập hoàn toàn và chỉ mở duy nhất cổng truy cập qua **Nginx Reverse Proxy** (mặc định `8080`, có sẵn mẫu cấu hình HTTPS/TLS cổng `443` tại `nginx/nginx.conf`).
+Môi trường **Staging v1.0** (`docker-compose.staging.yml`) đóng gói **5 container** độc lập trong mạng nội bộ `lms_staging_net` (`lms_staging_postgres`, `lms_staging_redis`, `lms_staging_backend`, `lms_staging_frontend`, `lms_staging_nginx`). Các cổng dịch vụ nội bộ được cô lập hoàn toàn và chỉ mở duy nhất cổng truy cập qua **Nginx Reverse Proxy** (local dùng `8080`, trên Azure VM gắn `STAGING_HTTP_PORT=127.0.0.1:8080` đứng sau Caddy v2 HTTPS với `TRUST_PROXY_HOPS=2`, `THROTTLE_GLOBAL_LIMIT=200`, `ENABLE_SWAGGER=true`).
 
 ### Bước 1: Tạo tệp biến môi trường (tùy chọn)
 ```bash
-cp .env.staging.example .env.staging
+cp .env.staging.example .env
 ```
-*(Nếu không tạo `.env.staging`, hệ thống tự sử dụng các giá trị mặc định trong `docker-compose.staging.yml`.)*
+*(Nếu chạy cục bộ qua riêng Nginx, đặt `STAGING_HTTP_PORT=8080` và `TRUST_PROXY_HOPS=1`; nếu không tạo `.env`, Docker Compose tự dùng giá trị mặc định trong `docker-compose.staging.yml`.)*
 
 ### Bước 2: Build và khởi chạy 5 container Staging
 ```bash
@@ -199,18 +199,27 @@ docker compose -f docker-compose.staging.yml ps
 ```
 Đảm bảo toàn bộ 5 container (`lms_staging_postgres`, `lms_staging_redis`, `lms_staging_backend`, `lms_staging_frontend`, `lms_staging_nginx`) đều đạt trạng thái **`Up (healthy)`**.
 
-### Bước 3: Nạp Master Seed Data vào CSDL Staging
+### Bước 3: Nạp dữ liệu vào CSDL Staging
+- **Khuyến nghị cho Demo / Azure Staging (Content Bank 20 khóa thật + AI Tutor RAG):**
+```bash
+docker compose -f docker-compose.staging.yml exec backend npx tsx prisma/import-training-data.ts --confirm-reset=postgres:5432/corporate_lms
+```
+  *(Kết quả: `20` khóa học thật, `40` học phần, `64` bài học gồm `20` PDF `6.4 MB`, `28` đề Quiz / `380` câu hỏi, `13` lộ trình, `150` học viên / `4` phòng ban và chỉ mục AI Tutor RAG `43/43` bài.)*
+
+- **Hoặc nạp Legacy Master Seed Data (dùng riêng cho kiểm thử tự động CI):**
 ```bash
 docker compose -f docker-compose.staging.yml exec backend npx tsx prisma/seed.ts
 ```
-- **Chỉ tiêu dữ liệu sau khi seed:** `4 roles`, `100 users`, `5 learning_paths`, `20 courses`, `230 questions`, `200 competency_matrix`.
+  *(Kết quả: `4 roles`, `100 users`, `5 learning_paths`, `20 courses`, `230 questions`, `200 competency_matrix`.)*
+
 - **Mật khẩu tài khoản demo:** `Password123!` (ví dụ: `admin@novatech.com`, `hr@novatech.com`, `trainer@novatech.com`, `fresher.java@novatech.com`).
 
 ### Bước 4: Đường dẫn truy cập qua Nginx Reverse Proxy
 - **Ứng dụng Web (Frontend):** `http://localhost:8080`
 - **Healthcheck Nginx:** `http://localhost:8080/nginx-health`
 - **Healthcheck Backend API:** `http://localhost:8080/api/v1/health`
-- **Tài liệu Swagger UI:** `http://localhost:8080/api/docs`
+- **Tài liệu Swagger UI:** `http://localhost:8080/api/docs` (bật/tắt qua `ENABLE_SWAGGER`)
+- **Runbook vận hành, demo và Backup/Restore:** [staging-demo-runbook.md](./docs/K%E1%BB%B9%20thu%E1%BA%ADt%2C%20Ki%E1%BA%BFn%20tr%C3%BAc%20&%20Hi%E1%BB%87n%20tr%E1%BA%A1ng/staging-demo-runbook.md)
 
 ### Dừng môi trường Staging
 ```bash

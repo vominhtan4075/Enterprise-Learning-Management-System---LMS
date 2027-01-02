@@ -20,7 +20,7 @@ Luồng truy xuất RAG trong [rag-retrieval.service.ts](../../backend/src/ai/ra
 - **Đưa toàn bộ nội dung khóa học vào prompt của LLM (không dùng RAG):** Loại bỏ vì tốn token, chậm và không trích dẫn chính xác đoạn/tiêu đề bài học khi kho học liệu có 20 khóa (43 bài học văn bản/PDF, 674 đoạn).
 
 ## 4. Hệ quả và đánh đổi
-- **Lợi ích đạt được:** Đảm bảo tính nhất quán tức thì giữa quyền học (`BR-02`), trạng thái xuất bản/xóa mềm và tập dữ liệu tìm kiếm của AI nhờ `INNER JOIN` và `ON DELETE CASCADE` ngay trong PostgreSQL; quy mô 674 đoạn hiện tại truy vấn rất nhanh; không tăng thêm hạ tầng ngoài container Postgres sẵn có.
+- **Lợi ích đạt được:** Đảm bảo tính nhất quán tức thì giữa quyền học (`BR-02`), trạng thái xuất bản/xóa mềm và tập dữ liệu tìm kiếm của AI nhờ `INNER JOIN` và `ON DELETE CASCADE` ngay trong PostgreSQL; quy mô hiện tại trên Staging (674 đoạn đợt nạp ban đầu ngày 31/12/2026; 675 đoạn khi diễn tập backup ngày 01/01/2027) truy vấn rất nhanh; không tăng thêm hạ tầng ngoài container Postgres sẵn có.
 - **Đánh đổi chấp nhận:** Lưu và truy vấn vector dùng chung tài nguyên CPU/RAM với giao dịch OLTP của PostgreSQL. Khi kho học liệu mở rộng lên hàng trăm nghìn đoạn ở quy mô doanh nghiệp lớn, cần tối ưu thêm chỉ mục HNSW/IVFFlat hoặc tách read-replica / cụm vector riêng.
 
 ## 5. Bằng chứng triển khai trong mã nguồn

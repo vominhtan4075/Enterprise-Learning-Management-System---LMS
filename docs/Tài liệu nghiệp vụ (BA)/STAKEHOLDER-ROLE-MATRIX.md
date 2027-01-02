@@ -4,14 +4,14 @@
 
 Tài liệu xác định các bên liên quan của dự án, ma trận quyền hạn theo chức năng cho bốn vai trò ứng dụng (`EMPLOYEE`, `TRAINER`, `HR`, `ADMIN`) và bản đồ truy cập 20 trang giao diện App Router.
 
-Ma trận quyền được tổng hợp từ controller/guard backend, API Reference và frontend RBAC (`frontend/src/lib/rbac.ts`). Backend là nguồn thực thi quyền cuối cùng; việc ẩn/hiện menu trên frontend chỉ phục vụ trải nghiệm và không thay thế kiểm soát API.
+Ma trận quyền được tổng hợp từ controller/guard backend, API Reference, cấu hình phân quyền `frontend/src/lib/rbac.ts` và thanh điều hướng `frontend/src/components/layout/app-shell.tsx` (nơi khai báo nhãn `EMPLOYEE_HEADER_TABS` gồm `Khóa học của tôi`). Backend là nguồn thực thi quyền cuối cùng; việc ẩn/hiện menu trên frontend chỉ phục vụ trải nghiệm và không thay thế kiểm soát API.
 
 | Thuộc tính | Giá trị |
 |---|---|
 | Dự án | Corporate LMS — NovaTech Solutions |
-| Phiên bản | 1.2 — đồng bộ hiện trạng repository (24 bảng, 91 REST endpoints, 20 trang App Router) |
-| Ngày cập nhật | 01/01/2027 (`develop` sau PR #101–#124) |
-| Trạng thái | Đã triển khai theo baseline repository; các điểm mở mục 8 cần Product Owner/nghiệp vụ xác nhận |
+| Phiên bản | 1.3 — đồng bộ hiện trạng repository (24 bảng, 91 REST endpoints, 20 trang App Router) |
+| Ngày cập nhật | 02/01/2027 (nhánh `develop` sau PR #101–#131, commit `9489640`) |
+| Trạng thái | Đã triển khai theo baseline repository; các điểm mở cho Production ở mục 8 cần Product Owner xác nhận |
 | Cơ sở kỹ thuật | API dưới `/api/v1` (16 controllers / 91 endpoints), JWT/RBAC, PostgreSQL (24 bảng) và Next.js App Router (20 trang) |
 
 ## 2. Stakeholder register

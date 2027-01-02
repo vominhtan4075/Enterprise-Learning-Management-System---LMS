@@ -12,7 +12,7 @@
 - **Phía Backend:**
   - Khi đăng nhập (`POST /api/v1/auth/login`), hệ thống tạo 1 bản ghi `auth_sessions` với `id` (UUID), `userId`, `tokenVersion`, `refreshHash` (SHA-256 của chuỗi ngẫu nhiên 32 byte) và `expiresAt = now + 8 giờ` (`SESSION_MS`).
   - Refresh token trả về qua cookie `lms_refresh` với cờ `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/v1/auth`, kèm header `Cache-Control: no-store`.
-  - Khi cấp lại token (`POST /api/v1/auth/refresh`), backend kiểm tra `origin`, header `x-lms-session`, đối chiếu `refreshHash` trong `auth_sessions`, xoay vòng sang `refreshHash` mới nhưng giữ nguyên hạn phiên 8 giờ ban đầu.
+  - Khi cấp lại token (`POST /api/v1/auth/refresh`), backend kiểm tra `origin`, header `x-lms-session`, đối chiếu `refreshHash` trong `auth_sessions`, xoay vòng sang `refreshHash` mới nhưng giữ nguyên hạn phiên 8 giờ ban đầu. Từ PR #129, backend cấu hình thêm `TRUST_PROXY_HOPS` (đặt `2` trên Azure VM sau Caddy và Nginx) để `request.protocol` (phục vụ `checkOrigin`) và `clientIp` (phục vụ khóa đăng nhập sai `lms:login-fail:<ip>:<email>`) phản ánh đúng kết nối gốc của người dùng.
   - Khi đăng xuất (`POST /api/v1/auth/logout`), chỉ xóa bản ghi `auth_sessions` của trình duyệt hiện tại (`sid`); khi đổi mật khẩu, đổi vai trò hoặc khóa tài khoản, tăng `user.tokenVersion` và xóa toàn bộ phiên của tài khoản đó. Cron `@Cron('17 * * * *')` tự dọn các phiên đã hết hạn mỗi giờ.
 - **Phía Frontend:**
   - Lưu Access Token trong `sessionStorage`, chỉ chia sẻ `session.id` và `expiresAt` không nhạy cảm qua `localStorage`.

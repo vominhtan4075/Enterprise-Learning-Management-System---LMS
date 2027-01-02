@@ -2,10 +2,10 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.4 — đồng bộ hiện trạng repository (38 nhóm kịch bản `LMS-TC-01`–`LMS-TC-38`) |
-| Ngày cập nhật | 01/01/2027 (`develop` sau PR #101–#124 & deploy Azure Staging run `52883308646`) |
+| Phiên bản | 1.5 — đồng bộ hiện trạng repository (38 nhóm kịch bản `LMS-TC-01`–`LMS-TC-38`) |
+| Ngày cập nhật | 02/01/2027 (nhánh `develop` sau PR #101–#131, commit `9489640`) |
 | Mã dự án | DT02 — Corporate LMS (NovaTech Solutions) |
-| Phạm vi tự động hóa | 17 suites / 269/269 Jest unit tests, 7 files / 27 API E2E (`e2e/tests/`), 5 files / 26 UI Smoke E2E (`e2e/ui-tests/`, tích hợp CI từ PR #105) |
+| Phạm vi tự động hóa | 17 suites / 279/279 Jest unit tests (+ 4 NestJS Supertest E2E), 7 files / 27 API E2E (`e2e/tests/`), 5 files / 26 UI Smoke E2E (`e2e/ui-tests/`), 1 kịch bản tải `k6` 150 VU (`e2e/load-test/lms-150vu.js`) |
 
 ## 1. Mục đích và quy ước
 
@@ -323,14 +323,14 @@ tự động hoặc kiểm thử UAT. Mã `LMS-TC-xx` trong tài liệu này đ�
 - **Truy vết:** NFR-007; FR-005, FR-022–025.
 - **Thực hiện:** gửi payload sai, ID không tồn tại, trùng dữ liệu, query page/limit biên và lỗi nghiệp vụ; kiểm tra envelope khi bật/tắt cấu hình.
 - **Mong đợi:** status/errorCode/field lỗi ổn định theo hợp đồng; phân trang đúng, giới hạn query hợp lệ; không trả lỗi success-shaped hoặc stack trace nhạy cảm.
-- **Mức/bằng chứng:** Unit `common.spec.ts` (7 tests) và các service spec; API contract test tổng thể cho 91 endpoints còn thiếu.
+- **Mức/bằng chứng:** Unit `common.spec.ts` (17 tests — gồm 10 test cấu hình HTTP ở PR #129) và các service spec; API contract test tổng thể cho 91 endpoints còn thiếu.
 
 #### LMS-TC-30 — Cấu hình, bảo mật dữ liệu, triển khai và tải (P2)
 
-- **Truy vết:** NFR-004–006, NFR-008–012.
-- **Thực hiện:** xác minh production không dùng secret mặc định; rà log không có credential; xác minh giới hạn/định dạng PDF và `.md`; chạy smoke test Docker Compose/Nginx; sau khi PO chốt workload, chạy tải 150 người dùng đồng thời và kiểm tra latency/error threshold, backup/restore.
-- **Mong đợi:** cấu hình an toàn; log không lộ bí mật; upload bị giới hạn; deploy smoke test qua được. Hiệu năng/khả dụng chỉ được pass khi có ngưỡng được duyệt và kết quả đo.
-- **Mức/bằng chứng:** file cấu hình/CI (`ci.yml` PR #105, `cd.yml`) là evidence quy trình; load test 150 concurrent, backup/restore và production security review hiện là **gap**.
+- **Truy vết:** NFR-004–006, NFR-008–012; BRC-34.
+- **Thực hiện:** xác minh production không dùng secret mặc định và mặc định tắt Swagger (`ENABLE_SWAGGER=false`); rà log không có credential; xác minh giới hạn/định dạng PDF và `.md`; chạy smoke test Docker Compose/Nginx sau Caddy (`TRUST_PROXY_HOPS=2`); chạy kịch bản tải `k6` 150 VU và diễn tập backup/restore.
+- **Mong đợi:** cấu hình an toàn; log không lộ bí mật; upload bị giới hạn; tải 150 VU đạt lỗi `< 1%`, `p95 < 1,500 ms`; khôi phục dữ liệu toàn vẹn.
+- **Mức/bằng chứng:** CI (`ci.yml`), CD (`cd.yml`), `common.spec.ts` (17 tests), báo cáo tải `k6` 150 VU PASS (`LOAD-TEST-150VU-REPORT.md`: `16,113` req, `0.00%` lỗi, `p95 = 809.76 ms`) và diễn tập Backup/Restore RTO `2.00s` (`staging-demo-runbook.md` Mục 5.4). Phần Production security review (mã hóa tệp PDF at-rest `GAP-17`, backup off-site) vẫn mở cho Phase 2.
 
 #### LMS-TC-31 — AI Tutor RAG (P2 — Đã triển khai & verify Staging; ngoài 44 ca MVP)
 
@@ -345,7 +345,7 @@ tự động hoặc kiểm thử UAT. Mã `LMS-TC-xx` trong tài liệu này đ�
 - **Truy vết:** NFR-012; UC-01–13; AC-UC12-07.
 - **Thực hiện:** chạy các luồng đăng nhập, học, biên soạn, giao bài, báo cáo và quản trị trên UI bằng đúng role ở cả `1440×900` và `375×812`; kiểm tra trạng thái tải/rỗng/lỗi (`502` offline banner), điều hướng 3 nhóm PR #106 và màn hình 403.
 - **Mong đợi:** menu/trang phù hợp role; `0` lỗi console/hydration, `0px` tràn ngang; lỗi và kết quả thao tác rõ ràng; giao diện không thay thế các kiểm tra backend.
-- **Mức/bằng chứng:** Playwright UI E2E (CI) gồm 5 file / **26 runtime tests** (`ui-ux-smoke.spec.ts` 13, `audit-logs.spec.ts` 5, `admin-users.spec.ts` 4, `session.spec.ts` 2, `ai-tutor.spec.ts` 2); toàn bộ lỗi UI `BUG-UI-02..10` và nhóm P1 đã sửa xong trong code & deploy Staging (PR #117–#121, `BUG-UI-02`/`03` đã verify đóng 31/12), chờ Cross-UAT phần còn lại tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md).
+- **Mức/bằng chứng:** Playwright UI E2E (CI) gồm 5 file / **26 runtime tests** (`ui-ux-smoke.spec.ts` 13, `audit-logs.spec.ts` 5, `admin-users.spec.ts` 4, `session.spec.ts` 2, `ai-tutor.spec.ts` 2); Cross-UAT đạt **`122/122` PASS (`100%`)** trên Azure Staging (đóng sạch `BUG-UI-01..10`) tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md).
 
 ## 4. Ma trận truy vết đầy đủ Functional Requirements
 
@@ -388,21 +388,23 @@ tự động hoặc kiểm thử UAT. Mã `LMS-TC-xx` trong tài liệu này đ�
 | FR-071 | LMS-TC-26 |
 | FR-080–082 | LMS-TC-31 |
 
-## 5. Kết quả chạy và số liệu kiểm chứng (`01/01/2027`, `develop` sau PR #101–#124)
+## 5. Kết quả chạy và số liệu kiểm chứng (`02/01/2027`, `develop` sau PR #101–#131, commit `9489640`)
 
-### 5.1 Tổng hợp theo tầng kiểm thử và CI Gate (`.github/workflows/ci.yml`, PR #105 `8faf93a`)
+### 5.1 Tổng hợp theo tầng kiểm thử và CI Gate (`.github/workflows/ci.yml`)
 
 | Nhóm | Lệnh / phạm vi | Kết quả / trạng thái xác minh |
 |---|---|---|
-| Frontend ESLint & Build (CI Gate PR #105) | `cd frontend && npm run lint && npm run build` | **Pass trên CI (PR #124):** ESLint chạy nghiêm ngặt (bỏ `|| true`), production build Next.js đủ 20 routes. |
+| Frontend ESLint & Build | `cd frontend && npm run lint && npm run build` | **Pass trên CI:** ESLint chạy nghiêm ngặt (bỏ `|| true`), production build Next.js đủ 20 routes. |
 | Backend Lint & Build | `cd backend && npm run lint && npx nest build` | **Pass** trên CI; Prisma generate + migrate (11 migrations / 24 bảng / 10 enum) + seed chạy trước khi test. |
-| Backend Unit Tests (Jest ESM) | `cd backend && npm test` | **Pass (01/01/2027):** **17 suites / 269/269 runtime tests**. |
-| Playwright API E2E (`e2e/tests/`) | `cd e2e && npm run test:e2e` | **7 files / 27 runtime tests** (bổ sung `week10-assignment-e2e.spec.ts` `TC19–TC21` & `week10-rbac-matrix.spec.ts` `TC22–TC26` ở PR #116) chạy bắt buộc trong CI, upload `playwright-e2e-report` (7 ngày). |
-| Playwright UI Smoke E2E (`e2e/ui-tests/`) | `cd e2e && npm run test:ui-smoke` | **5 files / 26 runtime tests** (23 khai báo `test(` tĩnh), tích hợp trực tiếp vào `Corporate LMS CI` từ PR #105 (tự khởi động BE + FE qua `playwright.ui.config.ts`) và upload `playwright-ui-smoke-report` (7 ngày). |
-| Manual Functional & UI/UX UAT | 44 kịch bản chức năng (`MT-001`–`MT-044`) + 122 mục UI/UX | **44/44 MT PASS** (Tuần 9, [full-44-manual-test-results.md](./full-44-manual-test-results.md)). Nhóm tối ưu P1 đã đóng `5/5 PASS` (PR #125), `UI-R13-08` `PASS` (PR #126) và `UI-R06-04` đóng ở PR #90/#94, đạt **`115/122 PASS`**; còn Cross-UAT đóng `BUG-UI-04, 06, 07, 08, 09, 10` và 2 mục thủ công cuối (`UI-R07-11`, `UI-R13-09`) tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md). |
-| Content Bank & AI RAG Staging | `backend/prisma/content-bank/` & `import-training-data.ts` | **20/20 khóa (380 câu hỏi, 13 lộ trình, 20 PDF `6.4 MB`) + AI Tutor RAG `43/43` bài (`674` đoạn)** đã nạp thành công và xác minh trên Azure Staging (`31/12/2026`). |
+| Backend Unit Tests (Jest ESM) | `cd backend && npm test` | **Pass (02/01/2027):** **17 suites / 279/279 runtime tests** *(tăng +10 ca ở PR #129 trong `common.spec.ts`)*. |
+| NestJS Supertest E2E (cục bộ) | `cd backend && npm run test:e2e` | **1 suite / 4 tests** (`backend/test/app.e2e-spec.ts`, cập nhật ở PR #129; tách ngoài CI). |
+| Playwright API E2E (`e2e/tests/`) | `cd e2e && npm run test:e2e` | **7 files / 27 runtime tests** (gồm `TC19–TC26` đóng `GAP-07`/`GAP-08`) chạy bắt buộc trong CI, upload `playwright-e2e-report`. |
+| Playwright UI Smoke E2E (`e2e/ui-tests/`) | `cd e2e && npm run test:ui-smoke` | **5 files / 26 runtime tests** (23 khai báo `test(` tĩnh) chạy trực tiếp trong CI, upload `playwright-ui-smoke-report`. |
+| Load Test `k6` & Backup/Restore (PR #131) | `e2e/load-test/lms-150vu.js` & `pg_dump`/`pg_restore` | **PASS trên Azure Staging (`01/01/2027`):** `150 VU`, `16,113` req (`97.36 req/s`), `0.00%` lỗi, `p95 = 809.76 ms`; Data Restore RTO **`2.00s`**, khớp `11/11` bảng và `20/20` PDF. |
+| Manual Functional & UI/UX UAT | 44 kịch bản chức năng (`MT-001`–`MT-044`) + 122 mục UI/UX | **44/44 MT PASS** ([full-44-manual-test-results.md](../archive/full-44-manual-test-results.md)); **`122/122` UI/UX PASS (`100%`, đóng sạch `BUG-UI-01..10`)** tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md). |
+| Content Bank & AI RAG Staging | `backend/prisma/content-bank/` & `import-training-data.ts` | **20/20 khóa (380 câu hỏi, 13 lộ trình, 20 PDF `6.4 MB`) + AI Tutor RAG `43/43` bài (`674` đoạn)** đã nạp và xác minh trên Azure Staging (`31/12/2026`). |
 
-### 5.2 Phân bổ chi tiết 17 Backend Unit Test Suites (269/269 runtime tests)
+### 5.2 Phân bổ chi tiết 17 Backend Unit Test Suites (279/279 runtime tests)
 
 | File spec (`backend/src/`) | Số runtime test | Phạm vi chính |
 |---|---:|---|
@@ -420,10 +422,10 @@ tự động hoặc kiểm thử UAT. Mã `LMS-TC-xx` trong tài liệu này đ�
 | `learning-paths/learning-paths.service.spec.ts` | 12 | CRUD lộ trình, validator, `PATH_IN_USE`, `requiredLessons`, audit `PATH_*` |
 | `auth/auth.service.spec.ts` | 9 | Login, phiên 8h `auth_sessions`, xoay vòng refresh token, logout theo phiên, `MustChangePasswordGuard` |
 | `modules/modules.service.spec.ts` | 9 | CRUD học phần, thứ tự, bảo vệ cấu trúc và audit `MODULE_DELETE` |
-| `common/common.spec.ts` | 7 | Error filter, request ID, cấu trúc phản hồi lỗi và phân trang |
+| `common/common.spec.ts` | 17 | Error filter, request ID, cấu trúc phản hồi lỗi, phân trang và +10 ca cấu hình HTTP (`TRUST_PROXY_HOPS`, `THROTTLE_GLOBAL_LIMIT`, `ENABLE_SWAGGER` — PR #129) |
 | `files/files.service.spec.ts` | 7 | Magic bytes `%PDF-`, giới hạn 20 MB, phân quyền tải/xóa file |
 | `notifications/notifications.service.spec.ts` | 6 | Nhắc hạn D-3/D-1/D-0, quá hạn `OVERDUE`, dedupe, bỏ qua khóa đã xóa mềm |
-| **Tổng cộng (17 suites)** | **269** | **269/269 PASS** (đối chiếu ngày 01/01/2027 sau PR #124) |
+| **Tổng cộng (17 suites)** | **279** | **279/279 PASS** (đối chiếu trực tiếp ngày `02/01/2027` tại `9489640`) |
 
 ### 5.3 Phân bổ chi tiết Playwright E2E Suites (27 API E2E + 26 UI Smoke E2E)
 

@@ -62,13 +62,13 @@
 </head>
 <body>
   <div class="frame">
-    <p class="eyebrow">DEPLOYMENT · 3A1252C + LOCAL CHANGES · DOCKER COMPOSE STAGING</p>
+    <p class="eyebrow">DEPLOYMENT · 2DFFD78 · STAGING V1.0 · DOCKER + CADDY</p>
     <h1>Triển khai Docker Staging — 5 Containers (lms_staging_net)</h1>
 
     <div class="diagram-container">
       <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="lms-deploy-docker-title lms-deploy-docker-desc">
         <title id="lms-deploy-docker-title">Triển khai Docker Staging — 5 Containers</title>
-        <desc id="lms-deploy-docker-desc">Sơ đồ triển khai 5 container Staging trên mạng cô lập lms_staging_net gồm Nginx reverse proxy cổng 8080 định tuyến tới Frontend Next.js cổng 3001, Backend NestJS cổng 3000, PostgreSQL pgvector cổng 5432 và Redis cổng 6379.</desc>
+        <desc id="lms-deploy-docker-desc">Sơ đồ triển khai 5 container Staging trên mạng cô lập lms_staging_net đứng sau Caddy v2 HTTPS (:443) gồm Nginx reverse proxy cổng 127.0.0.1:8080 định tuyến tới Frontend Next.js cổng 3001, Backend NestJS cổng 3000, PostgreSQL pgvector cổng 5432 và Redis cổng 6379.</desc>
         <defs>
           <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475b6e"/></marker>
           <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#176552"/></marker>
@@ -80,9 +80,9 @@
         <!-- 3 Network Boundary Zones (drawn first) -->
         <rect x="40" y="64" width="208" height="416" rx="8"
               fill="rgba(21,34,28,0.02)" stroke="rgba(21,34,28,0.22)" stroke-width="0.8" stroke-dasharray="4,4"/>
-        <rect x="56" y="68" width="88" height="12" rx="2" fill="#f7f8f5"/>
-        <text x="100" y="77" fill="#51615a" font-size="7" font-family="'Geist Mono', monospace"
-              text-anchor="middle" letter-spacing="0.14em">EDGE · :8080</text>
+        <rect x="56" y="68" width="144" height="12" rx="2" fill="#f7f8f5"/>
+        <text x="128" y="77" fill="#51615a" font-size="7" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.14em">CADDY :443 -&gt; :8080</text>
 
         <rect x="304" y="64" width="284" height="416" rx="8"
               fill="rgba(21,34,28,0.02)" stroke="rgba(21,34,28,0.22)" stroke-width="0.8" stroke-dasharray="4,4"/>
@@ -135,8 +135,8 @@
         <text x="76" y="274" fill="#15221c" font-size="11" font-family="'Geist', system-ui, sans-serif">nginx</text>
         <text x="212" y="274" fill="#475b6e" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">1.27-alpine</text>
         <rect x="68" y="290" width="152" height="24" rx="4" fill="rgba(21,34,28,0.05)" stroke="#475b6e" stroke-width="0.8"/>
-        <text x="76" y="306" fill="#15221c" font-size="11" font-family="'Geist', system-ui, sans-serif">nginx.conf</text>
-        <text x="212" y="306" fill="#475b6e" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">:8080-&gt;:80</text>
+        <text x="76" y="306" fill="#15221c" font-size="11" font-family="'Geist', system-ui, sans-serif">Caddy TLS</text>
+        <text x="212" y="306" fill="#475b6e" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">:443-&gt;:8080</text>
 
         <!-- Node 2: Frontend Container -->
         <rect x="324" y="108" width="244" height="116" rx="6" fill="#f7f8f5"/>
@@ -180,8 +180,8 @@
         <text x="684" y="176" fill="#15221c" font-size="11" font-family="'Geist', system-ui, sans-serif">pgvector/pg16</text>
         <text x="884" y="176" fill="#475b6e" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">v16 · :5432</text>
         <rect x="676" y="192" width="216" height="24" rx="4" fill="rgba(21,34,28,0.05)" stroke="#475b6e" stroke-width="0.8"/>
-        <text x="684" y="208" fill="#15221c" font-size="11" font-family="'Geist', system-ui, sans-serif">staging_pg_data</text>
-        <text x="884" y="208" fill="#475b6e" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">volume</text>
+        <text x="684" y="208" fill="#15221c" font-size="10.5" font-family="'Geist', system-ui, sans-serif">staging_postgres_data</text>
+        <text x="884" y="208" fill="#475b6e" font-size="9" font-family="'Geist Mono', monospace" text-anchor="end">vol</text>
 
         <!-- Node 5: Redis Container -->
         <rect x="668" y="300" width="232" height="120" rx="6" fill="#f7f8f5"/>

@@ -4,11 +4,11 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.4 — bản cơ sở đồng bộ hiện trạng repository |
-| Ngày lập | 10/12/2026 (Cập nhật đồng bộ mã nguồn: 01/01/2027 — `develop` sau PR #101–#124 & deploy Azure Staging run `52883308646`) |
+| Phiên bản | 1.5 — đồng bộ hiện trạng repository |
+| Ngày lập | 10/12/2026 (Đồng bộ mã nguồn ngày 02/01/2027, nhánh `develop` sau PR #101–#131, commit `9489640`) |
 | Mã dự án | DT02 |
-| Trạng thái | Bản cập nhật theo mã nguồn hiện hành; các điểm mở ngoài MVP tại Mục 9 cần PO xác nhận trước Production |
-| Căn cứ | Mã nguồn frontend/backend, Prisma schema (24 bảng, 10 enum, 11 migrations), `API-REFERENCE.md` (16 controllers / 91 endpoints), CI/CD workflows, 269/269 Jest unit tests (17 suites), Playwright E2E (27 API + 26 UI Smoke chạy trong CI) và dữ liệu Content Bank 20 khóa / 380 câu + AI RAG 43/43 bài trên Azure Staging |
+| Trạng thái | Bản đồng bộ theo mã nguồn hiện hành; các điểm mở cho Production tại Mục 9 cần PO xác nhận trước khi vận hành chính thức |
+| Căn cứ | Mã nguồn frontend/backend, Prisma schema (24 bảng, 10 enum, 11 migrations), `API-REFERENCE.md` (16 controllers / 91 endpoints), CI/CD workflows, 279/279 Jest unit tests (17 suites) + 4 NestJS Supertest E2E, Playwright E2E (27 API + 26 UI Smoke trên CI), báo cáo chịu tải `k6` 150 VU + diễn tập Backup/Restore RTO `2.00s` và Content Bank 20 khóa / 380 câu + AI RAG 43/43 bài trên Azure Staging |
 
 ## 1. Giới thiệu
 
@@ -29,7 +29,7 @@ Hệ thống cung cấp cổng web và REST API để:
 
 Phạm vi hiện tại không chứng minh có tích hợp với một HRM sản xuất thực tế, hệ thống thanh toán, lớp học trực tuyến đồng bộ hoặc ứng dụng di động riêng (ứng dụng web hỗ trợ giao diện responsive mobile với Bottom Navigation Bar cho học viên từ PR #74 & #77).
 
-Các tài liệu đầu vào đặt mục tiêu dữ liệu MVP tối thiểu là 20 khóa học, 100 tài khoản, 200 câu hỏi và 5 lộ trình. Seed hiện kiểm tra 100 người dùng, 20 khóa học, 5 lộ trình và 230 câu hỏi; đây là tiêu chí dữ liệu seed, chưa phải bằng chứng về chất lượng nội dung triển khai hay năng lực tải. Về dạng câu hỏi, **MVP v1.0 đã chốt chỉ hỗ trợ trắc nghiệm 1 đáp án đúng (MCQ từ 2–6 lựa chọn A–F)**; câu tự luận ngắn chuyển sang Phase 2 (`DEC-QUIZ-01`).
+Tài liệu đầu vào đặt mục tiêu dữ liệu tối thiểu cho MVP là 20 khóa học, 100 tài khoản, 200 câu hỏi và 5 lộ trình. Trong repository hiện có hai bộ dữ liệu tách biệt: bộ seed mẫu `prisma/seed.ts` (100 tài khoản, 20 khóa học, 5 lộ trình, 230 câu hỏi) phục vụ chạy tự động trên CI, và bộ Content Bank thực tế `prisma/import-training-data.ts` đã nạp trên Azure Staging (150 học viên thuộc 4 phòng ban, 20 khóa học thật, 40 học phần, 64 bài học kèm 20 tệp PDF `6.4 MB`, 28 đề Quiz với 380 câu hỏi, 13 lộ trình và chỉ mục AI Tutor RAG trên 43/43 bài học). Về dạng câu hỏi, MVP v1.0 chốt chỉ hỗ trợ trắc nghiệm một đáp án đúng (MCQ từ 2 đến 6 lựa chọn A–F); câu tự luận ngắn chuyển sang Phase 2 (`DEC-QUIZ-01`).
 
 ### 1.3 Thuật ngữ
 
@@ -50,7 +50,7 @@ Các tài liệu đầu vào đặt mục tiêu dữ liệu MVP tối thiểu l�
 
 ### 2.1 Bối cảnh hệ thống
 
-Hệ thống là ứng dụng web gồm frontend Next.js (App Router, 20 trang/routes), backend REST API NestJS (91 endpoints / 16 controllers), cơ sở dữ liệu PostgreSQL (kèm extension `pgvector`, 24 bảng — xem [ERD.md](./ERD.md)) và Redis. API được đặt dưới tiền tố `/api/v1`; tài liệu tương tác Swagger được cấu hình tại `/api/docs`. Docker Compose cung cấp môi trường chạy ứng dụng cục bộ, đồng thời luồng CD tự động triển khai Staging lên Azure VM qua Nginx reverse proxy có kiểm tra HTTPS redirect và Swagger (PR #75, #76).
+Hệ thống là ứng dụng web gồm frontend Next.js (App Router, 20 trang), backend REST API NestJS (16 controllers / 91 endpoints), cơ sở dữ liệu PostgreSQL kèm extension `pgvector` (24 bảng, xem [ERD.md](./ERD.md)) và Redis. API dùng tiền tố `/api/v1`; Swagger UI tại `/api/docs` được bật hoặc tắt qua biến môi trường `ENABLE_SWAGGER` (mặc định tắt ở `production`, bật ở `development`, `test` và `staging`). Docker Compose dựng môi trường cục bộ và Staging (5 container qua Nginx reverse proxy), còn luồng CD tự động triển khai lên Azure VM đứng sau lớp Caddy v2 (HTTPS) với `TRUST_PROXY_HOPS=2` và kiểm tra tự động `/nginx-health`, `/api/v1/health`, `/login` và `/api/docs`.
 
 ### 2.2 Nhóm người dùng
 
@@ -184,7 +184,7 @@ Mức ưu tiên: **Cao** = thiết yếu cho luồng LMS; **Trung bình** = hỗ
 | BR-06 | Trạng thái ghi danh gồm IN_PROGRESS, COMPLETED và OVERDUE. |
 | BR-07 | Mỗi học phần có tối đa một quiz (`1-1`). Trong MVP v1.0, hệ thống đối xử đồng nhất mọi quiz theo cấp học phần (học phần cuối lộ trình bắt buộc có quiz published; tách riêng `FINAL` & `FINAL_FAILED_ALERT` dời sang Phase 2 theo `DEC-QUIZ-03`). |
 | BR-08 | Nội dung học liệu hỗ trợ VIDEO, PDF và MARKDOWN; upload PDF giới hạn 20 MB và kiểm tra magic bytes `%PDF-` (chặn đường dẫn video khi nhập URL PDF); upload `.md` giới hạn 1 MB, mã hóa UTF-8 hợp lệ không chứa byte null (PR #93). |
-| BR-09 | API dùng JWT và RBAC; backend áp dụng giới hạn tốc độ toàn cục cấu hình 200 yêu cầu mỗi 60 giây. |
+| BR-09 | API dùng JWT và RBAC; backend áp dụng giới hạn tốc độ toàn cục cấu hình qua `THROTTLE_GLOBAL_LIMIT` (mặc định 200 yêu cầu mỗi 60 giây theo IP) và nhận diện IP thật phía sau reverse proxy qua `TRUST_PROXY_HOPS` (`0` chạy trực tiếp, `1` qua Nginx, `2` trên Azure qua Caddy và Nginx — PR #129). |
 | BR-10 | Cấp bậc, vai trò và nguồn ghi danh được giới hạn bởi các enum tương ứng trong dữ liệu. |
 | BR-11 | *(AI Tutor RAG — PR #64–#66, #82)* Chỉ `EMPLOYEE` được phép gọi `/ai/chat`, `/ai/status`, `/ai/sessions`; bắt buộc kiểm tra `NOT_ENROLLED` (`403`) và `BR02_LOCK_CONSTRAINT` (`422`) trước khi truy vấn `pgvector`; xác minh lại quyền truy cập mọi `lessonId` trong lịch sử `citations` (`403 AUTH_FORBIDDEN` nếu không còn quyền) và xác minh trích dẫn `[Nguồn X]` trước khi trả lời; giới hạn 15 câu hỏi / 60 giây / `userId` qua Redis Lua script (`429 AI_RATE_LIMIT_EXCEEDED`, hoặc `503 AI_SERVICE_UNAVAILABLE` khi Redis gián đoạn). |
 | BR-12 | *(Phòng ban & Đồng bộ HRM — PR #101–#106)* Phòng ban được chuẩn hóa tại bảng `departments` (`btrim(name) <> ''`, duy nhất không phân biệt hoa/thường); đổi tên phòng ban đồng bộ sang `users.department` (`ON UPDATE CASCADE`), cấm xóa khi còn nhân sự (`ON DELETE RESTRICT`), điều chuyển nhân sự chạy trong giao dịch `Serializable` kèm `expectedCount`. Đồng bộ HRM (`POST /hrm/sync-users`) phải kiểm tra phòng ban tồn tại trong danh mục, bảo toàn trạng thái `isActive: false`, không gán lộ trình tự động cho tài khoản đang khóa và trả `FAILED` với tài khoản đã xóa mềm. |
@@ -231,15 +231,32 @@ Giao diện cần:
 | NFR-001 — Bảo mật | Mật khẩu phải được băm; API cần xác thực JWT và phân quyền theo vai trò. Mật khẩu mới theo yêu cầu hiện tại phải dài tối thiểu 8 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt. |
 | NFR-002 — Bảo mật | Token phải có thời hạn; đổi mật khẩu/đăng xuất phải vô hiệu hóa token theo cơ chế token version hiện có. |
 | NFR-003 — Bảo mật | Không trả đáp án đúng và lời giải quiz cho học viên trước khi nộp; kiểm tra quyền đọc file và nội dung học tập ở backend. |
-| NFR-004 — Bảo mật | Cấu hình production phải cung cấp bí mật JWT và thông tin kết nối riêng; log cần che thông tin xác thực và mật khẩu. |
-| NFR-005 — Tính toàn vẹn | CSDL phải duy trì ràng buộc quan hệ (gồm `departments` với `ON UPDATE CASCADE`/`ON DELETE RESTRICT` trên `users.department`, `quiz_sessions` với `ON DELETE RESTRICT` trên `quizzes`) và bảo toàn trạng thái lịch sử của ghi danh, lượt thi, snapshot/phiên bản đề; xóa người dùng, nội dung và câu hỏi dùng cơ chế xóa mềm ở các trường hợp đã thiết kế. |
-| NFR-006 — Khả năng quan sát | Backend phải ghi log có request ID; healthcheck báo trạng thái kết nối PostgreSQL/Redis. |
-| NFR-007 — Khả năng tương thích API | API phải trả lỗi có cấu trúc và hỗ trợ phân trang/lọc cho các danh sách lớn theo hợp đồng hiện hành. |
-| NFR-008 — Giới hạn tải tệp | Tệp PDF tải lên không vượt quá 20 MB và phải được xác minh định dạng ở backend. |
-| NFR-009 — Kiểm thử | CI Gate chạy bắt buộc trên `main`/`develop`: Frontend ESLint nghiêm ngặt (loại bỏ `|| true`), build frontend, lint/build/unit test backend (**269/269 Jest unit tests pass** trên 17 suites), migration/seed, **27/27 API E2E** (gồm `GAP-07` giao bài thủ công và `GAP-08` ma trận RBAC 4 vai trò) và **26 Playwright UI Smoke E2E** cùng PostgreSQL/Redis. |
-| NFR-010 — Triển khai | Hệ thống chạy bằng Docker Compose; Staging định tuyến frontend/API qua Nginx reverse proxy và có luồng CD tự động triển khai lên Azure VM kèm kiểm tra HTTPS redirect, `/nginx-health` và Swagger (PR #68, #75, #76). |
-| NFR-011 — Hiệu năng và độ sẵn sàng | Tài liệu tổng quan yêu cầu hỗ trợ ít nhất **150 tài khoản truy cập đồng thời**. Chưa có ngưỡng thời gian phản hồi/tỷ lệ lỗi, workload kiểm thử, uptime, RPO/RTO hoặc chính sách backup được phê duyệt; chưa thấy load-test chứng minh mức 150 đồng thời. Đây là mục tiêu được ghi trong tài liệu, chưa phải năng lực đã xác nhận. |
-| NFR-012 — Khả năng sử dụng | Giao diện phải phân biệt khu vực học viên và vận hành, cung cấp trạng thái thao tác rõ ràng và điều hướng phù hợp quyền người dùng. |
+| NFR-004 (Bảo mật cấu hình) | Môi trường production phải cung cấp `JWT_SECRET` (>= 32 ký tự) và thông tin kết nối riêng; tắt Swagger mặc định khi `NODE_ENV=production` qua biến `ENABLE_SWAGGER` (PR #129); cấu hình `TRUST_PROXY_HOPS` đúng số lớp proxy để tránh giả mạo IP; Pino log tự che `authorization`, `cookie`, `set-cookie`, `x-api-key` và các trường mật khẩu. |
+| NFR-005 (Tính toàn vẹn) | CSDL duy trì ràng buộc quan hệ (gồm `departments` với `ON UPDATE CASCADE`/`ON DELETE RESTRICT` trên `users.department`, `quiz_sessions` với `ON DELETE RESTRICT` trên `quizzes`) và bảo toàn lịch sử ghi danh, lượt thi, snapshot và phiên bản đề; xóa người dùng, nội dung và câu hỏi dùng xóa mềm theo thiết kế. |
+| NFR-006 (Khả năng quan sát) | Backend ghi structured JSON log kèm `x-request-id`; healthcheck `/api/v1/health` báo trạng thái backend, PostgreSQL và Redis; Nginx có `/nginx-health`. |
+| NFR-007 (Tương thích API) | API trả lỗi theo cấu trúc thống nhất (16 mã `ErrorCode` trong `error-codes.ts`) và hỗ trợ phân trang, lọc cho các danh sách lớn theo hợp đồng hiện hành. |
+| NFR-008 (Giới hạn tải tệp) | JSON body tối đa 1 MB; tệp `.md` tối đa 1 MB (UTF-8 hợp lệ, không chứa byte null); tệp Excel import tối đa 5 MB / 500 câu; tệp PDF tối đa 20 MB và xác minh magic bytes `%PDF-` ở backend. |
+| NFR-009 (Kiểm thử tự động) | CI Gate chạy bắt buộc trên `main` và `develop`: Frontend ESLint nghiêm ngặt và `next build`, Backend `oxlint`, build, migration/seed, **279/279 Jest unit tests** (17 suites, tăng +10 test ở PR #129 cho cấu hình HTTP), kiểm tra cấu hình Docker Staging, **27/27 Playwright API E2E** (đóng `GAP-07` và `GAP-08`) và **26 Playwright UI Smoke E2E** (ngoài ra có 4 ca NestJS Supertest tại `backend/test/app.e2e-spec.ts` chạy riêng cục bộ). |
+| NFR-010 (Triển khai) | Chạy bằng Docker Compose (4 container local, 5 container Staging qua Nginx reverse proxy); luồng CD tự động triển khai Azure VM đứng sau Caddy v2 (HTTPS) với `STAGING_HTTP_PORT=127.0.0.1:8080`, `TRUST_PROXY_HOPS=2`, `THROTTLE_GLOBAL_LIMIT=200`, `ENABLE_SWAGGER=true` (Staging) và tự kiểm tra sau deploy. |
+| NFR-011 (Hiệu năng và độ sẵn sàng) | Đã có bằng chứng định lượng trên Azure Staging (`Standard_B2ls_v2`, 2 vCPU / 4 GiB RAM — PR #131): kịch bản `k6` 150 người dùng đồng thời trong 2 phút 30 giây đạt **16,113 yêu cầu** (`97.36 req/s`), **0.00% lỗi**, `100%` checks đạt, **`p95 = 809.76 ms`** (`< 1,500 ms`), **`p99 = 1.32s`** (`< 3,000 ms`), còn dư `1,832 MiB` RAM; diễn tập sao lưu/khôi phục (`pg_dump` + `staging_uploads`) đạt **Data Restore RTO `2.00s`**, khớp 100% 11/11 bảng (675 đoạn `pgvector`) và 20/20 tệp PDF (`6.4 MB`). Các cam kết SLA uptime, RPO, backup tự động off-site và failover dài hạn vẫn cần phê duyệt trước khi vận hành Production. |
+| NFR-012 (Khả năng sử dụng) | Giao diện tách biệt rõ khu vực học viên (xanh lục, Top Tabs/Bottom Nav) và quản trị (xanh dương, Sidebar 3 nhóm), phản hồi thao tác bằng `Skeleton`, `EmptyState`, `Toast`, `ConfirmDialog` và điều hướng đúng theo vai trò. |
+
+### 6.1 Bảng tổng hợp kiểm chứng NFR theo bằng chứng thực tế
+
+| Mã NFR | Trạng thái kiểm chứng | Bằng chứng trực tiếp trong repository |
+| :--- | :--- | :--- |
+| `NFR-001` | Đã kiểm chứng | `auth.service.ts` (bcrypt 10 vòng, rule mật khẩu 5 tiêu chí), `jwt-auth.guard.ts`, `roles.guard.ts`, `week10-rbac-matrix.spec.ts` |
+| `NFR-002` | Đã kiểm chứng | `auth_sessions` hạn cố định 8 giờ, JWT `45m`, xoay vòng refresh token, `auth-session.spec.ts` và `session.spec.ts` |
+| `NFR-003` | Đã kiểm chứng | Ẩn câu hỏi trước `/start`, ẩn `correctAnswer`/`explanation` với `EMPLOYEE`/`HR`, kiểm tra `NOT_ENROLLED`/`BR-02` ở `files.service.ts` và `rag-retrieval.service.ts` |
+| `NFR-004` | Đã kiểm chứng (MVP) | `env.validation.ts` (`JWT_SECRET`, `ENABLE_SWAGGER`, `TRUST_PROXY_HOPS`), `common.spec.ts` (17 test), `app.module.ts` Pino redact |
+| `NFR-005` | Đã kiểm chứng | `schema.prisma` (24 bảng, 11 migrations), `ON UPDATE CASCADE`/`ON DELETE RESTRICT`, `quiz_sessions`, `user_audit_logs` (35 hành động) |
+| `NFR-006` | Đã kiểm chứng | `nestjs-pino` gắn `x-request-id`, `all-exceptions.filter.ts`, `GET /api/v1/health`, `/nginx-health` |
+| `NFR-007` | Đã kiểm chứng | 16 mã trong `error-codes.ts`, `AllExceptionsFilter`, phân trang chuẩn và `API-REFERENCE.md` (91 endpoints) |
+| `NFR-008` | Đã kiểm chứng | `main.ts` (`1mb`), `files.service.ts` (`%PDF-`, 20 MB), `lessons.service.ts` (`.md` UTF-8 <= 1 MB), `quiz.service.ts` (Excel <= 5 MB / 500 câu) |
+| `NFR-009` | Đã kiểm chứng trên CI | `.github/workflows/ci.yml`: ESLint/oxlint, `279/279` Jest (17 suites), `27/27` API E2E, `26/26` UI Smoke |
+| `NFR-010` | Đã kiểm chứng trên Staging | `docker-compose.staging.yml`, `nginx/nginx.conf`, `.github/workflows/cd.yml`, `staging-demo-runbook.md` |
+| `NFR-011` | Đạt Staging; mở cho Production | `LOAD-TEST-150VU-REPORT.md` (`150 VU`, `0%` lỗi, `p95 = 809.76 ms`), `staging-demo-runbook.md` Mục 5.4 (RTO `2.00s`); SLA/RPO Production chờ chốt |
+| `NFR-012` | Đã kiểm chứng (122/122 UI/UX) | `UI-UX-TEST-PLAN.md` (`122/122` PASS — đóng sạch `BUG-UI-01..10`), `e2e/ui-tests/` (26 kịch bản) |
 
 ## 7. Ma trận quyền ở mức nghiệp vụ
 
@@ -274,7 +291,7 @@ Quyền cụ thể phải được quyết định bởi backend; bảng này l�
 
 ## 9. Điểm cần xác nhận với chủ sở hữu nghiệp vụ
 
-1. **Cấu trúc và phân loại lộ trình:** tài liệu mô tả 4 học phần MODULE + 1 FINAL; các tài liệu khác vừa nói 5 cấp bậc (Intern, Fresher, Junior, Senior, Lead), vừa nêu lộ trình theo chuyên môn (Fresher Java, React, QA, BA, PM). Cần chốt 5 lộ trình là theo cấp bậc hay chức danh/chuyên môn, cấu trúc 5 chặng có bắt buộc không; validator hiện cho phép số lượng linh hoạt.
+1. **Cấu trúc và phân loại lộ trình (đã chốt baseline MVP v1.0 tại `TBC-03`, giữ mở cho Production):** Baseline MVP áp dụng 13 lộ trình đào tạo theo 5 cấp bậc (`INTERN` đến `LEAD`) kết hợp chuyên môn (5 lộ trình `isMandatory=true` cho tự động gán HRM), số chặng linh hoạt có Quiz bắt buộc ở học phần cuối (`validatePathStructure`). Nếu lên Production cần áp cấu trúc cứng (ví dụ 4 MODULE + 1 FINAL), PO cần phê duyệt riêng.
 2. **Quy tắc thứ tự học:** cấu hình `STRICT_LESSON_ORDER` mặc định là `false`, trong khi mô tả sản phẩm và E2E có nhắc đến khóa tuần tự theo lộ trình. Cần chốt quy tắc mặc định và phạm vi tuần tự (bài học, học phần hay khóa học).
 3. **Phân quyền HRM:** API guide trước đây ghi hai route mock là public; controller hiện dùng `@AllowApiKey()` + `ApiKeyGuard`, chấp nhận API key hoặc JWT HR/ADMIN. Cần xác nhận chính sách này có phù hợp khi tích hợp HRM thật.
 4. **Tích hợp HRM:** hiện là mock; cần chốt giao thức, xác thực, lịch đồng bộ, ánh xạ dữ liệu, xử lý nhân viên nghỉ việc và chính sách retry khi kết nối HRM thật. Tài liệu kỹ thuật có đề xuất dùng Redis cache khi HRM lỗi, nhưng chưa thấy luồng gọi HRM ngoài hoặc fallback này trong service hiện hành.
@@ -282,14 +299,14 @@ Quyền cụ thể phải được quyết định bởi backend; bảng này l�
 6. **Nhắc hạn:** cần xác nhận múi giờ, thời điểm gửi, kênh gửi (trong ứng dụng/email), chống gửi trùng và cách xử lý ngày nghỉ. Cấu hình hiện có cron mặc định 08:00 `Asia/Ho_Chi_Minh`; API guide mô tả mốc D-3/D-1/D-0.
 7. **Tiêu chí vận hành production:** cần đặt mục tiêu hiệu năng, tải đồng thời, uptime, sao lưu/khôi phục, lưu trữ dữ liệu và trình duyệt được hỗ trợ.
 8. **Các vai trò xem trước:** cần chốt liệu HR/ADMIN/TRAINER có chỉ được xem nội dung/quiz hay có quyền truy cập toàn bộ file và đáp án cho mọi khóa.
-9. **Dạng câu hỏi MVP (`Đã chốt — DEC-QUIZ-01`):** Chốt MVP v1.0 chỉ hỗ trợ trắc nghiệm 1 đáp án đúng (MCQ từ `2–6` lựa chọn `A–F`); dạng nhiều đáp án đúng và tự luận ngắn chuyển sang ngoài phạm vi MVP (Phase 2). Chi tiết xem [QUIZ-STATUS-AND-DECISIONS.md](./QUIZ-STATUS-AND-DECISIONS.md).
+9. **Dạng câu hỏi MVP (`Đã chốt — DEC-QUIZ-01`):** Chốt MVP v1.0 chỉ hỗ trợ trắc nghiệm 1 đáp án đúng (MCQ từ `2–6` lựa chọn `A–F`); dạng nhiều đáp án đúng và tự luận ngắn chuyển sang ngoài phạm vi MVP (Phase 2). Chi tiết xem [QUIZ-STATUS-AND-DECISIONS.md](../archive/QUIZ-STATUS-AND-DECISIONS.md).
 10. **Bảo vệ tài liệu đào tạo:** tài liệu kỹ thuật yêu cầu mã hóa dữ liệu nhạy cảm, gồm tài liệu nội bộ; cần xác định mã hóa ở tầng lưu trữ hay ứng dụng và yêu cầu quản lý khóa. Hiện file service ghi PDF trực tiếp vào thư mục upload; cần xác nhận thêm cấu hình mã hóa ở hạ tầng lưu trữ.
-11. **Chuẩn API:** tài liệu kỹ thuật ghi OpenAPI v4, trong khi API contract ghi OpenAPI 3.0.3. Cần thống nhất phiên bản và lấy Swagger được sinh từ backend làm hợp đồng triển khai.
+11. **Chuẩn API (đã đồng bộ hợp đồng triển khai tại `GAP-03`):** `API-REFERENCE.md`, `API-CONTRACT-EXAMPLES.md` và Swagger OpenAPI 3.0 sinh từ backend tại `/api/docs` là nguồn hợp đồng duy nhất cho 91 endpoints. Các tệp Word nguồn cũ trong `doc/tai-lieu-he-thong/` (`api-contract.docx`, `CongNgheSuDung.docx`) chỉ giữ ở trạng thái lưu trữ lịch sử, không dùng làm hợp đồng tích hợp.
 
 ## 10. Tài liệu và dấu vết tham chiếu
 
 - [Sơ đồ Thực thể – Liên kết (`ERD.md`)](./ERD.md): mô hình dữ liệu 24 bảng, 10 Enum, khóa ngoại và ràng buộc theo `schema.prisma`.
-- [Trạng thái & Quyết định phân hệ Quiz (`QUIZ-STATUS-AND-DECISIONS.md`)](./QUIZ-STATUS-AND-DECISIONS.md): 5 quyết định đã chốt cho MVP v1.0 (`DEC-QUIZ-01..05`).
+- [Trạng thái & Quyết định phân hệ Quiz (`QUIZ-STATUS-AND-DECISIONS.md`)](../archive/QUIZ-STATUS-AND-DECISIONS.md): 5 quyết định đã chốt cho MVP v1.0 (`DEC-QUIZ-01..05`).
 - [Stakeholder & Role Matrix](./STAKEHOLDER-ROLE-MATRIX.md): stakeholder, trách nhiệm và quyền theo vai trò.
 - [Project Vision / Scope](./PROJECT-VISION-SCOPE.md): bối cảnh, tầm nhìn, ranh giới phạm vi và tiêu chí thành công đề xuất.
 - [Business Process / BPMN](./BUSINESS-PROCESS.md): quy trình AS-IS mức giả thuyết, TO-BE và các luồng ngoại lệ cần xác nhận.
@@ -305,5 +322,5 @@ Quyền cụ thể phải được quyết định bởi backend; bảng này l�
 - [backend/guideAPI.md](../../backend/guideAPI.md): hợp đồng REST API, phân quyền và quy tắc nghiệp vụ.
 - [backend/prisma/schema.prisma](../../backend/prisma/schema.prisma): mô hình dữ liệu, trạng thái và enum.
 - [frontend/frontend_devplan.md](../../frontend/frontend_devplan.md): cấu trúc giao diện, vai trò và luồng người dùng.
-- [frontend/src/lib/rbac.ts](../../frontend/src/lib/rbac.ts): điều hướng và ma trận quyền frontend.
+- [frontend/src/lib/rbac.ts](../../frontend/src/lib/rbac.ts) và [frontend/src/components/layout/app-shell.tsx](../../frontend/src/components/layout/app-shell.tsx): điều hướng, nhãn tab học viên và ma trận quyền frontend.
 - [e2e/tests/week5-regression.spec.ts](../../e2e/tests/week5-regression.spec.ts): kiểm thử hồi quy về seed data, khóa tuần tự, ma trận năng lực và RBAC.

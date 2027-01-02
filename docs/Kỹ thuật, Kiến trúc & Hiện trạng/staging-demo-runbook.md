@@ -16,7 +16,7 @@ Xác nhận đủ 5 container ở trạng thái `Up (healthy)`:
 - `lms_staging_redis` (Redis 7 – nội bộ)
 - `lms_staging_backend` (NestJS API – nội bộ; hỗ trợ thêm `GEMINI_API_KEY` nếu demo AI Tutor RAG)
 - `lms_staging_frontend` (Next.js WebApp – nội bộ)
-- `lms_staging_nginx` (Nginx Reverse Proxy – mở cổng `8080:80`)
+- `lms_staging_nginx` (Nginx Reverse Proxy – local mở cổng `8080:80`; trên Azure VM gắn `STAGING_HTTP_PORT=127.0.0.1:8080` đứng sau Caddy v2 HTTPS)
 
 ### Bước 2: Nạp / Reset dữ liệu trước buổi Demo
 
@@ -96,7 +96,7 @@ Mật khẩu chung cho toàn bộ tài khoản mẫu: **`Password123!`**
 ## 4. Lệnh Chạy Kiểm Chứng Tự Động Trước Khi Bàn Giao
 
 ```bash
-# 1. Kiểm tra Lint & 269/269 Jest Unit Tests (17 suites, tại backend/)
+# 1. Kiểm tra Lint & 279/279 Jest Unit Tests (17 suites, tại backend/)
 cd backend && npm run lint && npm test
 
 # 2. Chạy toàn bộ 27/27 kịch bản Playwright API E2E (tại e2e/)
@@ -105,8 +105,88 @@ cd ../e2e && BACKEND_URL=http://localhost:3000 npm run test:e2e
 # 3. Chạy bộ 26 kịch bản Playwright UI Smoke E2E (ui-ux-smoke, admin-users, audit-logs, ai-tutor, session)
 npm run test:ui-smoke
 
-# 4. Dừng môi trường Staging sau khi Demo xong
+# 4. Chạy kịch bản đo tải k6 150 VU (xem chi tiết tại docs/Kiểm thử (QA - Testing) & Truy vết/LOAD-TEST-150VU-REPORT.md)
+k6 run -e BASE_URL=https://novatech-lms.duckdns.org load-test/lms-150vu.js
+
+# 5. Dừng môi trường Staging sau khi Demo xong
 cd .. && docker compose -f docker-compose.staging.yml down
 ```
 
 > **Lưu ý CI (PR #105):** Từ PR #105 (`8faf93a`), pipeline [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) tự động chạy cổng Frontend ESLint nghiêm ngặt (`cd frontend && npm run lint`, lỗi lint làm fail CI) và chạy toàn bộ bộ Playwright UI Smoke (`npm run test:ui-smoke`, xuất artifact `playwright-ui-smoke-report`) trên mọi push/PR vào `develop`/`main`.
+
+---
+
+## 5. Quy Trình Sao Lưu, Khôi Phục & Kết Quả Diễn Tập RTO (`GAP-04`)
+
+### 5.1 Cấu hình biến môi trường vận hành trên Azure VM (sau PR #129)
+
+Trên máy chủ Azure Staging đi qua **2 lớp proxy** (`Caddy v2 HTTPS → Nginx → Backend`), tệp `.env` cục bộ (`chmod 600`, không commit) phải thiết lập:
+```env
+TRUST_PROXY_HOPS=2
+THROTTLE_GLOBAL_LIMIT=200
+ENABLE_SWAGGER=true
+```
+*(Khi chạy Docker Staging trực tiếp qua 1 lớp Nginx ở local thì dùng mặc định `TRUST_PROXY_HOPS=1`; khi lên Production chính thức đổi `ENABLE_SWAGGER=false`.)*
+
+### 5.2 Quy trình Sao lưu (`pg_dump` + volume `staging_uploads`)
+
+```bash
+# Tạo thư mục chứa bản sao lưu theo dấu thời gian
+BACKUP_DIR="/tmp/lms-backup-$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$BACKUP_DIR"
+
+# 1. Sao lưu toàn bộ PostgreSQL (gồm dữ liệu nghiệp vụ & vector pgvector document_chunks)
+docker compose -f docker-compose.staging.yml exec -T postgres \
+  pg_dump -U lms_user -d corporate_lms --format=custom --compress=6 \
+  > "$BACKUP_DIR/corporate_lms.dump"
+
+# 2. Sao lưu toàn bộ học liệu PDF trong volume staging_uploads (/app/uploads)
+docker compose -f docker-compose.staging.yml exec -T backend \
+  tar -czf - -C /app uploads \
+  > "$BACKUP_DIR/staging_uploads.tar.gz"
+
+ls -lh "$BACKUP_DIR"
+```
+
+### 5.3 Quy trình Diễn tập Khôi phục sang CSDL tạm (Không ảnh hưởng Staging đang chạy)
+
+```bash
+# 1. Tạo CSDL tạm và khôi phục bản dump
+docker compose -f docker-compose.staging.yml exec -T postgres \
+  psql -U lms_user -d postgres -v ON_ERROR_STOP=1 \
+  -c "DROP DATABASE IF EXISTS corporate_lms_restore_drill;" \
+  -c "CREATE DATABASE corporate_lms_restore_drill;"
+
+docker compose -f docker-compose.staging.yml exec -T postgres \
+  pg_restore -U lms_user -d corporate_lms_restore_drill --no-owner --no-privileges \
+  < "$BACKUP_DIR/corporate_lms.dump"
+
+# 2. Giải nén thử gói tệp học liệu PDF sang thư mục tạm
+mkdir -p "$BACKUP_DIR/restored_uploads"
+tar -xzf "$BACKUP_DIR/staging_uploads.tar.gz" -C "$BACKUP_DIR/restored_uploads"
+
+# 3. Đối chiếu toàn vẹn số lượng bản ghi giữa CSDL gốc và CSDL khôi phục
+SQL="SELECT (SELECT count(*) FROM users) AS users, (SELECT count(*) FROM courses) AS courses, (SELECT count(*) FROM modules) AS modules, (SELECT count(*) FROM lessons) AS lessons, (SELECT count(*) FROM quizzes) AS quizzes, (SELECT count(*) FROM questions) AS questions, (SELECT count(*) FROM learning_paths) AS paths, (SELECT count(*) FROM quiz_attempts) AS attempts, (SELECT count(*) FROM competency_matrices) AS competencies, (SELECT count(*) FROM document_chunks) AS rag_chunks, (SELECT count(*) FROM files) AS files;"
+docker compose -f docker-compose.staging.yml exec -T postgres psql -U lms_user -d corporate_lms -c "$SQL"
+docker compose -f docker-compose.staging.yml exec -T postgres psql -U lms_user -d corporate_lms_restore_drill -c "$SQL"
+
+# 4. Dọn sạch CSDL tạm và tệp diễn tập sau khi kiểm tra
+docker compose -f docker-compose.staging.yml exec -T postgres \
+  psql -U lms_user -d postgres -c "DROP DATABASE corporate_lms_restore_drill;"
+rm -rf "$BACKUP_DIR"
+```
+
+### 5.4 Bằng chứng Diễn tập Thực tế trên Azure Staging (`01/01/2027`)
+
+- **Tài liệu đối chiếu chịu tải:** Xem báo cáo chi tiết 150 VU (`16,113` yêu cầu, `0.00%` lỗi, `p95 = 809.76 ms`) tại [LOAD-TEST-150VU-REPORT.md](../Ki%E1%BB%83m%20th%E1%BB%AD%20%28QA%20-%20Testing%29%20&%20Truy%20v%E1%BA%BFt/LOAD-TEST-150VU-REPORT.md).
+- **Người thực hiện:** Minh Tân (`SV05` — DevOps / QA) · **Commit:** `develop @ a424f7b` · **Máy chủ:** `vm-corporate-lms-jp` (`40.115.232.28`)
+
+| Hạng mục đo | Kết quả thực tế | Ghi chú |
+| :--- | :---: | :--- |
+| **Thời gian sao lưu PostgreSQL (`pg_dump -Fc -Z 6`)** | **`964 ms` (`0.96s`)** | Dung lượng gói dump: **`4.8 MB`** |
+| **Thời gian nén volume `staging_uploads`** | **`312 ms` (`0.31s`)** | Dung lượng nén: **`4.9 MB`** (`20` tệp PDF gốc `6.4 MB`) |
+| **Tổng thời gian sao lưu toàn hệ thống** | **`1.28 giây`** | Tổng dung lượng gói sao lưu: **`9.7 MB`** |
+| **Thời gian khôi phục dữ liệu đo được (Data Restore RTO)** | **`1,996 ms` (`2.00s`)** | Tạo DB tạm + `pg_restore` (gồm `pgvector`) + giải nén `20` PDF |
+| **RTO toàn dịch vụ ước tính (gồm restart container + healthcheck)** | **`~20–25 giây`** | Đạt xa ngưỡng mục tiêu Demo/Staging (`<= 15 phút`) |
+| **Đối chiếu toàn vẹn 11/11 bảng (Nguồn vs Khôi phục)** | **Khớp `100%`** | `users: 171`, `courses: 23`, `modules: 45`, `lessons: 67`, `quizzes: 30`, `questions: 382`, `paths: 14`, `attempts: 953`, `competencies: 363`, `rag_chunks (pgvector): 675`, `files: 20` |
+| **Đối chiếu tệp PDF `staging_uploads`** | **Khớp `20/20` tệp (`6.4 MB`)** | Đã xóa sạch `corporate_lms_restore_drill` & `/tmp` sau diễn tập |
