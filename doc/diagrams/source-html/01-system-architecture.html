@@ -62,13 +62,13 @@
 </head>
 <body>
   <div class="frame">
-    <p class="eyebrow">ARCHITECTURE · 3A1252C + LOCAL CHANGES · CORPORATE LMS</p>
+    <p class="eyebrow">ARCHITECTURE · 2DFFD78 · STAGING V1.0 · CORPORATE LMS</p>
     <h1>Kiến trúc tổng thể hệ thống Corporate LMS</h1>
 
     <div class="diagram-container">
       <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="lms-arch-overview-title lms-arch-overview-desc">
         <title id="lms-arch-overview-title">Kiến trúc tổng thể hệ thống Corporate LMS</title>
-        <desc id="lms-arch-overview-desc">Sơ đồ kiến trúc 4 tầng của Corporate LMS NovaTech từ bốn vai trò người dùng qua Nginx và Next.js 16 tới NestJS 12 API, PostgreSQL pgvector, Redis, lưu trữ PDF và dịch vụ AI/SMTP.</desc>
+        <desc id="lms-arch-overview-desc">Sơ đồ kiến trúc 4 tầng của Corporate LMS NovaTech từ bốn vai trò người dùng qua Caddy v2 HTTPS, Nginx và Next.js 16 tới NestJS 12 API, PostgreSQL pgvector, Redis, lưu trữ PDF và dịch vụ AI/SMTP.</desc>
         <defs>
           <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475b6e"/></marker>
           <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#176552"/></marker>
@@ -157,8 +157,8 @@
         <rect x="232" y="208" width="128" height="72" rx="6" fill="rgba(21,34,28,0.03)" stroke="rgba(21,34,28,0.30)" stroke-width="1"/>
         <rect x="240" y="216" width="36" height="12" rx="2" fill="transparent" stroke="rgba(21,34,28,0.22)" stroke-width="0.8"/>
         <text x="258" y="225" fill="#51615a" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">EDGE</text>
-        <text x="296" y="246" fill="#15221c" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Nginx Proxy</text>
-        <text x="296" y="264" fill="#475b6e" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">:8080 -&gt; :80/443</text>
+        <text x="296" y="246" fill="#15221c" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Caddy &amp; Nginx</text>
+        <text x="296" y="264" fill="#475b6e" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">:443 -&gt; :8080</text>
 
         <!-- Node 3: Next.js Web App -->
         <rect x="440" y="104" width="176" height="72" rx="6" fill="#f7f8f5"/>
@@ -190,7 +190,7 @@
         <rect x="744" y="204" width="44" height="12" rx="2" fill="transparent" stroke="rgba(71,91,110,0.50)" stroke-width="0.8"/>
         <text x="766" y="213" fill="#475b6e" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CACHE</text>
         <text x="820" y="234" fill="#15221c" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Redis 7</text>
-        <text x="820" y="252" fill="#475b6e" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">cache v6 · AI limit</text>
+        <text x="820" y="252" fill="#475b6e" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">cache v6 · limit · lock</text>
 
         <!-- Node 7: PDF Uploads -->
         <rect x="736" y="292" width="168" height="72" rx="6" fill="#f7f8f5"/>
