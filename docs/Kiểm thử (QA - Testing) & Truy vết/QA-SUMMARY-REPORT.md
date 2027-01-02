@@ -17,7 +17,7 @@
 | **Tầng 3 — Playwright UI Smoke E2E** | Playwright (`e2e/ui-tests/*.spec.ts`, chạy trên CI) | **5 files / 26 runtime tests** *(23 khai báo tĩnh, kiểm `1440px` & `375px`)* | **26/26 PASS** (`100%`) | [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md) |
 | **Tầng 4 — Static Analysis & Build** | `oxlint`, Frontend ESLint (strict), `nest build`, `next build`, Docker config check | Toàn bộ Backend (91 APIs) & Frontend (20 routes) | **0 lỗi** trên CI | [ci.yml](../../.github/workflows/ci.yml) |
 | **Tầng 5 — Kiểm thử chức năng thủ công** | Bộ 44 kịch bản 4 vai trò (`MT-001`–`MT-044`) | **44 kịch bản** (UAT chéo 4 thành viên) | **44/44 PASS** (`100%`) | [MANUAL-TEST-CASE-SUITE.md](./MANUAL-TEST-CASE-SUITE.md), [full-44-manual-test-results.md](../archive/full-44-manual-test-results.md) |
-| **Tầng 6 — Kiểm thử UI/UX theo Route** | Checklist 20 routes + Global Shell (`UI-SYS` & `UI-R01..R20`) | **122 hạng mục** (`1440px`, `1280px`, `768px`, `375px`) | **121/122 PASS** (`99.2%`, 1 mục chờ dữ liệu >15 TB) | [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md) |
+| **Tầng 6 — Kiểm thử UI/UX theo Route** | Checklist 20 routes + Global Shell (`UI-SYS` & `UI-R01..R20`) | **122 hạng mục** (`1440px`, `1280px`, `768px`, `375px`) | **122/122 PASS** (`100%`) | [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md) |
 | **Tầng 7 — Chịu tải (`NFR-011`)** | Grafana `k6 v2.4.0` (`e2e/load-test/lms-150vu.js`) | **150 VU đồng thời**, 15 endpoints, `2m30s` trên Azure Staging | **PASS** (`16,113` req, `0.00%` lỗi, `p95 = 809.76 ms`) | [LOAD-TEST-150VU-REPORT.md](./LOAD-TEST-150VU-REPORT.md) |
 | **Tầng 8 — Diễn tập Sao lưu/Khôi phục (`GAP-04`)** | `pg_dump -Fc` + `tar` volume `staging_uploads` + `pg_restore` | Toàn bộ 24 bảng (kiểm đếm 11 bảng chính + 675 vector) & 20 PDF (`6.4 MB`) | **PASS** (Data Restore RTO **`2.00s`**, khớp `100%`) | [staging-demo-runbook.md](../K%E1%BB%B9%20thu%E1%BA%ADt%2C%20Ki%E1%BA%BFn%20tr%C3%BAc%20&%20Hi%E1%BB%87n%20tr%E1%BA%A1ng/staging-demo-runbook.md) |
 
@@ -37,24 +37,23 @@
 | Đợt kiểm thử | Nhóm mã lỗi | Tổng phát hiện | Đã đóng (`Closed`) | Còn mở / Ngoại lệ | Ghi chú xử lý |
 | :--- | :--- | :---: | :---: | :---: | :--- |
 | Đợt 44 ca chức năng (Tuần 7–9) | `BUG-FE-01..04`, `BUG-BE-02..03`, `BUG-OPS-01..02` | 8 | **8** | 0 | Đã đóng sạch qua PR #68, #69, #71 và xác minh độc lập tại PR #100 (`full-44-manual-test-results.md`). |
-| Đợt UI/UX 122 mục (Tuần 8–10) | `BUG-UI-01..10` | 10 | **9** | **1** | Đã đóng `BUG-UI-01` & `05` (PR #94), `BUG-UI-02` & `03` (31/12), `BUG-UI-06..10` (PR #130). Duy nhất **`BUG-UI-04`** (`UI-R10-04` phân trang `/notifications` nhánh `EMPLOYEE`) đã sửa xong code (PR #117), chờ tạo >15 thông báo mẫu để verify chuyển trang trên Staging. |
+| Đợt UI/UX 122 mục (Tuần 8–10) | `BUG-UI-01..10` | 10 | **10** | 0 | Đã đóng sạch `BUG-UI-01` & `05` (PR #94), `BUG-UI-02` & `03` (31/12), `BUG-UI-06..10` (PR #130) và `BUG-UI-04` (`UI-R10-04`, Ngọc Trâm xác minh PASS với `18` thông báo trên `user-nv002` ngày `01/01/2027`). |
 | Nhóm tối ưu P1 (Tuần 10) | `UI-RISK-05`, `UI-RISK-07`, `UI-R09-04`, `UI-R12-04`, `UI-R13-04` | 5 | **5** | 0 | Đã sửa tại PR #117–#121 và Minh Tân xác minh **5/5 PASS** trên Azure Staging ngày `31/12/2026` (PR #125). |
-| **Tổng cộng** | | **23** | **22** | **1** | **Tỷ lệ đóng lỗi: `95.7%` (0 lỗi Critical/Blocker/Major mở trên mã nguồn).** |
+| **Tổng cộng** | | **23** | **23** | **0** | **Tỷ lệ đóng lỗi: `100%` (0 lỗi mở trên mã nguồn và Azure Staging).** |
 
 ---
 
 ## 4. Giới hạn đã biết và hạng mục ngoài phạm vi MVP v1.0
 
-1. **`BUG-UI-04` (`UI-R10-04`):** Đã hoàn thiện thanh phân trang trong mã nguồn (`frontend/src/app/(portal)/notifications/page.tsx:318-341`), trạng thái rỗng trên Staging sạch lỗi; cần sinh >15 thông báo mẫu cho tài khoản `EMPLOYEE` để hoàn tất xác minh chuyển trang đạt `122/122` trước Code Freeze `04/01/2027`.
-2. **AI Tutor RAG (`GAP-19`, `DEC-MVP-01`):** Đã có 32 Jest unit tests, 2 Playwright UI E2E chạy trên CI và xác minh trực tiếp trên Azure Staging với `GEMINI_API_KEY` thật, nhưng giữ tách riêng ngoài bộ 44 ca UAT chức năng MVP đợt đầu.
-3. **Các kiểm thử dành cho giai đoạn Production (Phase 2):** Tích hợp SMTP thật cho cron nhắc hạn (`GAP-09`), tích hợp HRM thật (`GAP-05`), mã hóa tệp PDF at-rest (`GAP-17`), chính sách vòng đời dữ liệu (`GAP-12`), unit/component test riêng cho Frontend (`GAP-13`), và sửa 2 điểm kỹ thuật nhỏ ghi nhận tại `GAP-03` (`GET /reports/quiz-scores` chưa lọc `department`/`position`, `AllExceptionsFilter` ghi đè payload `503` của `GET /health`).
+1. **AI Tutor RAG (`GAP-19`, `DEC-MVP-01`):** Đã có 32 Jest unit tests, 2 Playwright UI E2E chạy trên CI và xác minh trực tiếp trên Azure Staging với `GEMINI_API_KEY` thật, nhưng giữ tách riêng ngoài bộ 44 ca UAT chức năng MVP đợt đầu.
+2. **Các kiểm thử dành cho giai đoạn Production (Phase 2):** Tích hợp SMTP thật cho cron nhắc hạn (`GAP-09`), tích hợp HRM thật (`GAP-05`), mã hóa tệp PDF at-rest (`GAP-17`), chính sách vòng đời dữ liệu (`GAP-12`), unit/component test riêng cho Frontend (`GAP-13`), và sửa 2 điểm kỹ thuật nhỏ ghi nhận tại `GAP-03` (`GET /reports/quiz-scores` chưa lọc `department`/`position`, `AllExceptionsFilter` ghi đè payload `503` của `GET /health`).
 
 ---
 
 ## 5. Khung Biên bản Nghiệm thu UAT (Sẵn sàng ký xác nhận Tuần 11)
 
 - **Phiên bản đề xuất gắn tag:** `v1.0.0` (sau Code Freeze `04/01/2027`, từ nhánh `develop @ 9489640+`)
-- **Điều kiện nghiệm thu:** CI xanh 100%, 0 lỗi Critical/Blocker mở, 44/44 MT PASS, 121–122/122 UI/UX PASS, `k6` 150 VU PASS và Backup/Restore RTO `2.00s`.
+- **Điều kiện nghiệm thu:** CI xanh 100%, 0 lỗi Critical/Blocker mở, 44/44 MT PASS, 122/122 UI/UX PASS, `k6` 150 VU PASS và Backup/Restore RTO `2.00s`.
 
 | Vai trò / Phạm vi nghiệm thu | Người thực hiện chính | Người UAT chéo | Trạng thái xác nhận | Ngày ký |
 | :--- | :--- | :--- | :---: | :---: |

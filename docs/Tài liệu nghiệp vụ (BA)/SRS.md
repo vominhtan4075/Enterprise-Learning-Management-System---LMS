@@ -256,7 +256,7 @@ Giao diện cần:
 | `NFR-009` | Đã kiểm chứng trên CI | `.github/workflows/ci.yml`: ESLint/oxlint, `279/279` Jest (17 suites), `27/27` API E2E, `26/26` UI Smoke |
 | `NFR-010` | Đã kiểm chứng trên Staging | `docker-compose.staging.yml`, `nginx/nginx.conf`, `.github/workflows/cd.yml`, `staging-demo-runbook.md` |
 | `NFR-011` | Đạt Staging; mở cho Production | `LOAD-TEST-150VU-REPORT.md` (`150 VU`, `0%` lỗi, `p95 = 809.76 ms`), `staging-demo-runbook.md` Mục 5.4 (RTO `2.00s`); SLA/RPO Production chờ chốt |
-| `NFR-012` | Đã kiểm chứng (121/122 UI/UX) | `UI-UX-TEST-PLAN.md` (`121/122` PASS, còn 1 mục chờ dữ liệu >15 thông báo `BUG-UI-04`), `e2e/ui-tests/` (26 kịch bản) |
+| `NFR-012` | Đã kiểm chứng (122/122 UI/UX) | `UI-UX-TEST-PLAN.md` (`122/122` PASS — đóng sạch `BUG-UI-01..10`), `e2e/ui-tests/` (26 kịch bản) |
 
 ## 7. Ma trận quyền ở mức nghiệp vụ
 

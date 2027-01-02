@@ -124,7 +124,7 @@ Mỗi thành viên phụ trách một mảng test; phần sửa lỗi do nhóm p
 Số liệu chi tiết từng bộ test và bằng chứng vận hành được tổng hợp tập trung tại [QA-SUMMARY-REPORT.md](./QA-SUMMARY-REPORT.md) và [TEST-CASE-CATALOG.md](./TEST-CASE-CATALOG.md). Tóm tắt mốc hiện hành sau PR #101–#131:
 
 - **Kiểm thử tự động trên CI:** `279/279` Jest unit tests (17 suites, tăng +10 ca ở PR #129), `27/27` Playwright API E2E, `26/26` Playwright UI Smoke E2E, cùng Frontend ESLint nghiêm ngặt và kiểm tra Docker Staging (ngoài ra có `4` ca NestJS Supertest tại `backend/test/app.e2e-spec.ts` chạy riêng cục bộ).
-- **Kiểm thử thủ công & UI/UX:** `44/44` kịch bản chức năng (`MT-001`–`MT-044`) đạt PASS; checklist UI/UX đạt **`121/122` PASS** sau PR #125, #126, #130 (chỉ còn 1 mục `BUG-UI-04` chờ dữ liệu >15 thông báo cho `UI-R10-04`).
+- **Kiểm thử thủ công & UI/UX:** `44/44` kịch bản chức năng (`MT-001`–`MT-044`) đạt PASS; checklist UI/UX đạt **`122/122` PASS (`100%`)** sau PR #125, #126, #130 và xác minh đóng nốt `BUG-UI-04` (`UI-R10-04`) ngày `01/01/2027`.
 - **Hiệu năng & Phục hồi trên Azure Staging (PR #131):** `k6` 150 VU đạt `16,113` yêu cầu, `0.00%` lỗi, `p95 = 809.76 ms` ([LOAD-TEST-150VU-REPORT.md](./LOAD-TEST-150VU-REPORT.md)); diễn tập Backup/Restore đạt Data Restore RTO `2.00s` khớp 100% 11/11 bảng và 20/20 PDF.
 
 ## 7. Quy tắc chạy và báo cáo
