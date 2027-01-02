@@ -5,7 +5,7 @@
 Bộ test này gồm **44 kịch bản chức năng MVP v1.0** (`MT-001`–`MT-044`) dùng để test thủ công giao diện và API của Corporate LMS theo 4 vai trò:
 EMPLOYEE, TRAINER, HR và ADMIN.
 
-> **Trạng thái cập nhật (`02/01/2027`, commit `9489640`, sau PR #101–#131):** Toàn bộ 44/44 kịch bản trong bộ này đã được thực thi và chốt **44/44 PASS** tại [full-44-manual-test-results.md](../archive/full-44-manual-test-results.md) (giữ cố định mã `MT-001`–`MT-044` để khớp biểu mẫu Mục 11 Google Docs). Nhãn menu và nút chức năng đã đồng bộ theo bản chuẩn hóa PR #106. Bộ kiểm thử tự động hiện đạt **279/279 Jest unit tests** (17 suites, kèm `4` ca NestJS Supertest cục bộ), **27 API E2E**, **26 Playwright UI Smoke E2E** trên CI, `k6` 150 VU PASS (`0.00%` lỗi, `p95 = 809.76 ms`), Backup/Restore RTO `2.00s` và **`121/122` UI/UX PASS** tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md).
+> **Trạng thái cập nhật (`02/01/2027`, commit `9489640`, sau PR #101–#131):** Toàn bộ 44/44 kịch bản trong bộ này đã được thực thi và chốt **44/44 PASS** tại [full-44-manual-test-results.md](../archive/full-44-manual-test-results.md) (giữ cố định mã `MT-001`–`MT-044` để khớp biểu mẫu Mục 11 Google Docs). Nhãn menu và nút chức năng đã đồng bộ theo bản chuẩn hóa PR #106. Bộ kiểm thử tự động hiện đạt **279/279 Jest unit tests** (17 suites, kèm `4` ca NestJS Supertest cục bộ), **27 API E2E**, **26 Playwright UI Smoke E2E** trên CI, `k6` 150 VU PASS (`0.00%` lỗi, `p95 = 809.76 ms`), Backup/Restore RTO `2.00s` và **`122/122` UI/UX PASS (`100%`)** tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md).
 
 Tài liệu bám theo:
 

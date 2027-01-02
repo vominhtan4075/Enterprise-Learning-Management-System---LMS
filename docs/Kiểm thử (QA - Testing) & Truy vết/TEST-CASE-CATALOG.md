@@ -345,7 +345,7 @@ tự động hoặc kiểm thử UAT. Mã `LMS-TC-xx` trong tài liệu này đ�
 - **Truy vết:** NFR-012; UC-01–13; AC-UC12-07.
 - **Thực hiện:** chạy các luồng đăng nhập, học, biên soạn, giao bài, báo cáo và quản trị trên UI bằng đúng role ở cả `1440×900` và `375×812`; kiểm tra trạng thái tải/rỗng/lỗi (`502` offline banner), điều hướng 3 nhóm PR #106 và màn hình 403.
 - **Mong đợi:** menu/trang phù hợp role; `0` lỗi console/hydration, `0px` tràn ngang; lỗi và kết quả thao tác rõ ràng; giao diện không thay thế các kiểm tra backend.
-- **Mức/bằng chứng:** Playwright UI E2E (CI) gồm 5 file / **26 runtime tests** (`ui-ux-smoke.spec.ts` 13, `audit-logs.spec.ts` 5, `admin-users.spec.ts` 4, `session.spec.ts` 2, `ai-tutor.spec.ts` 2); Cross-UAT đạt **`121/122` PASS** sau PR #125, #126, #130 (chỉ còn 1 mục chờ dữ liệu >15 thông báo cho `BUG-UI-04`) tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md).
+- **Mức/bằng chứng:** Playwright UI E2E (CI) gồm 5 file / **26 runtime tests** (`ui-ux-smoke.spec.ts` 13, `audit-logs.spec.ts` 5, `admin-users.spec.ts` 4, `session.spec.ts` 2, `ai-tutor.spec.ts` 2); Cross-UAT đạt **`122/122` PASS (`100%`)** trên Azure Staging (đóng sạch `BUG-UI-01..10`) tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md).
 
 ## 4. Ma trận truy vết đầy đủ Functional Requirements
 
@@ -401,7 +401,7 @@ tự động hoặc kiểm thử UAT. Mã `LMS-TC-xx` trong tài liệu này đ�
 | Playwright API E2E (`e2e/tests/`) | `cd e2e && npm run test:e2e` | **7 files / 27 runtime tests** (gồm `TC19–TC26` đóng `GAP-07`/`GAP-08`) chạy bắt buộc trong CI, upload `playwright-e2e-report`. |
 | Playwright UI Smoke E2E (`e2e/ui-tests/`) | `cd e2e && npm run test:ui-smoke` | **5 files / 26 runtime tests** (23 khai báo `test(` tĩnh) chạy trực tiếp trong CI, upload `playwright-ui-smoke-report`. |
 | Load Test `k6` & Backup/Restore (PR #131) | `e2e/load-test/lms-150vu.js` & `pg_dump`/`pg_restore` | **PASS trên Azure Staging (`01/01/2027`):** `150 VU`, `16,113` req (`97.36 req/s`), `0.00%` lỗi, `p95 = 809.76 ms`; Data Restore RTO **`2.00s`**, khớp `11/11` bảng và `20/20` PDF. |
-| Manual Functional & UI/UX UAT | 44 kịch bản chức năng (`MT-001`–`MT-044`) + 122 mục UI/UX | **44/44 MT PASS** ([full-44-manual-test-results.md](../archive/full-44-manual-test-results.md)); **`121/122` UI/UX PASS** sau PR #125, #126, #130 (chỉ còn 1 mục `BUG-UI-04` chờ dữ liệu >15 thông báo) tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md). |
+| Manual Functional & UI/UX UAT | 44 kịch bản chức năng (`MT-001`–`MT-044`) + 122 mục UI/UX | **44/44 MT PASS** ([full-44-manual-test-results.md](../archive/full-44-manual-test-results.md)); **`122/122` UI/UX PASS (`100%`, đóng sạch `BUG-UI-01..10`)** tại [UI-UX-TEST-PLAN.md](./UI-UX-TEST-PLAN.md). |
 | Content Bank & AI RAG Staging | `backend/prisma/content-bank/` & `import-training-data.ts` | **20/20 khóa (380 câu hỏi, 13 lộ trình, 20 PDF `6.4 MB`) + AI Tutor RAG `43/43` bài (`674` đoạn)** đã nạp và xác minh trên Azure Staging (`31/12/2026`). |
 
 ### 5.2 Phân bổ chi tiết 17 Backend Unit Test Suites (279/279 runtime tests)
